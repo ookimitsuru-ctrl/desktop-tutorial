@@ -164,9 +164,11 @@ class GameAudio {
         rainN = NoiseCh("highpass", 3200.0, 0.5, noise); scrapeN = NoiseCh("bandpass", 3800.0, 1.6, noise)
         master.set(vol, 0.0); master.v = vol
     }
-    /** 音を出さずに合成だけ行う (テスト用) */
-    internal fun initOffline() { if (!ready) { build(); ready = true } }
+    /** 音を出さずに合成だけ行う (テスト・動画の書き出し用)。以後 init() は何もしない */
+    internal var offline = false; internal var fixedDt = -1.0
+    internal fun initOffline() { if (!ready) { build(); ready = true }; offline = true }
     fun init() {
+        if (offline) return
         if (track != null) { if (!running) start(); return }
         build()
         val minBuf = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
@@ -241,7 +243,7 @@ class GameAudio {
     fun update(session: Session, camRot: Double, dtFixed: Double = -1.0) {
         if (!ready) return
         val pl = session.player; val c = pl.car
-        val now = System.nanoTime(); val dt = if (dtFixed >= 0) dtFixed else if (lastT == 0L) 0.0 else clamp((now - lastT) / 1e9, 0.0, 0.1); lastT = now
+        val now = System.nanoTime(); val dt = if (dtFixed >= 0) dtFixed else if (fixedDt >= 0) fixedDt else if (lastT == 0L) 0.0 else clamp((now - lastT) / 1e9, 0.0, 0.1); lastT = now
         val cut = if (c.limiter && floor(now / 1e9 * 28).toLong() % 2 == 0L) 0.35 else 1.0
         val rf = clamp((c.rpm - 3000) / 9500, 0.0, 1.0)
         val target = if (pl.pit != null) 0.25 else max(clamp(c.throttle, 0.0, 1.0), 0.15 + 0.5 * rf)
