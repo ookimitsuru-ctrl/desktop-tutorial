@@ -85,7 +85,8 @@ private class Compressor(val threshold: Double, val knee: Double, val ratio: Dou
     private val aA = exp(-1.0 / (SR * attack)); private val aR = exp(-1.0 / (SR * release))
     fun run(l: Double, r: Double, out: DoubleArray) {
         val x = max(abs(l), abs(r))
-        env = if (x > env) aA * env + (1 - aA) * x else aR * env + (1 - aR) * x
+        // リミッター (アタック 1.5ms 以下) は立ち上がりに即座に追従させ、出力が 1 を超えないようにする
+        env = if (x > env) (if (attack <= 0.0015) x else aA * env + (1 - aA) * x) else aR * env + (1 - aR) * x
         val g = curveGain(env) * makeup
         out[0] = l * g; out[1] = r * g
     }

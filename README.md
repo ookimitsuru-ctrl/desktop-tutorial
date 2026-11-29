@@ -16,7 +16,7 @@
 
 | 方法 | 手順 |
 |---|---|
-| **Android (APK)** | `release/FormulaSimulator-2.0.0-debug.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。2.0.0 からは Kotlin のネイティブアプリ (下記) |
+| **Android (APK)** | `release/FormulaSimulator-2.0.1-debug.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。2.0.0 からは Kotlin のネイティブアプリ (下記) |
 | **ブラウザ** | `npm run dev` → `http://localhost:8080/` を開く。HTTPS で公開すればホーム画面に追加(PWA)も可能 |
 | **単体HTML** | `npm run build` で作られる `dist/index.html` 1ファイルだけで動作 |
 
@@ -61,7 +61,7 @@
 
 実在のサーキットを使わない別バージョンです。標準版と同じゲームを、本作で設計した架空の3コースで遊べます。自車 (OK RACING) は水色のカラーリングで、アイコンとUIのアクセント色も水色です。標準版とは別アプリ (`jp.okracing.original`) なので、両方を並べて入れられます。
 
-- APK: `release/FormulaSimulatorOriginal-2.0.0-debug.apk` (Kotlin のネイティブアプリ)
+- APK: `release/FormulaSimulatorOriginal-2.0.1-debug.apk` (Kotlin のネイティブアプリ)
 
 | コース | 全長 | 性格 | 元にした既存コースの性格 |
 |---|---|---|---|
