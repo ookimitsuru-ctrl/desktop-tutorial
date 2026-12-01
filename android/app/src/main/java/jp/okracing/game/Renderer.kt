@@ -46,6 +46,9 @@ class Renderer(var T: Track, var line: RacingLine) {
     var assist: ByteArray? = null
     var lineAssistOn = false
     private val paths = HashMap<Chunk, TrackPaths>()
+    private val visKey = ArrayList<Int>(); private val visKeyPrev = ArrayList<Int>(); private val mergeCache = HashMap<String, Path>()
+    private val visList = ArrayList<TrackPaths>(); private val visBridgeList = ArrayList<Boolean>()
+    private var pathGen = 0; private var mergeGen = -1
     lateinit var mark: Marks
     val scenery = ArrayList<Scenery>()
     private val treeGrid = HashMap<Long, ArrayList<Tree>>(); private val treeCell = 120.0
@@ -66,7 +69,7 @@ class Renderer(var T: Track, var line: RacingLine) {
     // ---------------------------------------------------------------- 静的ジオメトリ
     fun buildStatic() {
         val N = T.N; val L = line; val cr = T.cross
-        paths.clear()
+        paths.clear(); pathGen++
         for (ch in T.chunks) {
             val a = ch.a; val b = ch.b
             val P = TrackPaths()
@@ -291,7 +294,7 @@ class Renderer(var T: Track, var line: RacingLine) {
     /** 走行ライン表示 (ブレーキング区間を色分け) */
     fun setAssist(profile: FloatArray?) {
         val N = T.N; val L = line
-        if (profile == null) { assist = null; return }
+        if (profile == null) { assist = null; pathGen++; return }
         val cat = ByteArray(N)
         for (i in 0 until N) {
             val j = (i + 3) % N
@@ -304,11 +307,12 @@ class Renderer(var T: Track, var line: RacingLine) {
             for (q in ch.a until ch.b) { val i = q % N; val j = (q + 1) % N; val p = P[cat[i].toInt()]; p.mv(L.x[i].toDouble(), L.y[i].toDouble()); p.ln(L.x[j].toDouble(), L.y[j].toDouble()) }
             paths[ch]?.assist = P
         }
-        assist = cat
+        assist = cat; pathGen++
     }
 
     // ---------------------------------------------------------------- エフェクト
     fun addSkid(x1: Double, y1: Double, x2: Double, y2: Double, a: Double) {
+        skidVer++
         if (skids.size < SKID_MAX) skids.add(Skid(x1, y1, x2, y2, a))
         else { val o = skids[skidHead]; o.x1 = x1; o.y1 = y1; o.x2 = x2; o.y2 = y2; o.a = a; skidHead = (skidHead + 1) % SKID_MAX }
     }
@@ -316,7 +320,7 @@ class Renderer(var T: Track, var line: RacingLine) {
         if (parts.size >= PART_MAX) parts.removeAt(0)
         parts.add(Part(type, x, y, vx, vy, life, life, size, grow))
     }
-    fun clearEffects() { skids.clear(); skidHead = 0; parts.clear(); lastWheel.clear() }
+    fun clearEffects() { skids.clear(); skidHead = 0; skidVer++; parts.clear(); lastWheel.clear() }
 
     fun updateEffects(session: Session, dt: Double) {
         val wet = session.wet
@@ -438,9 +442,17 @@ class Renderer(var T: Track, var line: RacingLine) {
             ctx.fillStyle = grassPattern; ctx.fillRect(vx - vr, vy - vr, vr * 2, vr * 2)
             if (wet > 0.03) { ctx.fillStyle = Ctx2D.rgba(30, 60, 50, wet * 0.3); ctx.fillRect(vx - vr, vy - vr, vr * 2, vr * 2) }
         }
-        val vis = ArrayList<TrackPaths>(); val visBridge = ArrayList<Boolean>()
-        for (ch in T.chunks) { val dx = ch.cx - vx; val dy = ch.cy - vy; val rr = vr + ch.r; if (dx * dx + dy * dy < rr * rr) { vis.add(paths[ch]!!); visBridge.add(ch.bridge) } }
-        fun merge(key: String, bridge: Boolean): Path { val p = Path(); for (k in vis.indices) if (visBridge[k] == bridge) p.addPath(vis[k].get(key)); return p }
+        // 見えている区間の一覧。少し広めに取り、一覧が変わったときだけ区間をまとめたパスを作り直す
+        // (毎フレーム作り直すと、パスの組み立てと GPU 側の再計算でカクつきの原因になる)
+        val vr2 = vr + 15
+        visKey.clear()
+        for ((ci, ch) in T.chunks.withIndex()) { val dx = ch.cx - vx; val dy = ch.cy - vy; val rr = vr2 + ch.r; if (dx * dx + dy * dy < rr * rr) visKey.add(ci) }
+        if (visKey != visKeyPrev || mergeGen != pathGen) {
+            visKeyPrev.clear(); visKeyPrev.addAll(visKey); mergeCache.clear(); mergeGen = pathGen
+            visList.clear(); visBridgeList.clear(); for (ci in visKey) { val ch = T.chunks[ci]; visList.add(paths[ch]!!); visBridgeList.add(ch.bridge) }
+        }
+        val vis = visList; val visBridge = visBridgeList
+        fun merge(key: String, bridge: Boolean): Path = mergeCache.getOrPut(if (bridge) "B$key" else key) { val p = Path(); for (k in vis.indices) if (visBridge[k] == bridge) p.addPath(vis[k].get(key)); p }
         val nearPit = hypot(vx - mark.centerRef.x, vy - mark.centerRef.y) < 760 + vr
         val asphaltCol = mixColor("#43464c", "#26292f", wet)
         val lw = 1 / cam.scale
@@ -464,8 +476,7 @@ class Renderer(var T: Track, var line: RacingLine) {
             ctx.strokeStyle = "rgba(245,245,240,0.92)"; ctx.lineWidth = max(0.2, lw * 1.1)
             ctx.stroke(merge("lineL", bridge)); ctx.stroke(merge("lineR", bridge))
             if (assist != null && cfg.lineAssist) {
-                val pa = arrayOf(Path(), Path(), Path())
-                for (k in vis.indices) if (visBridge[k] == bridge) vis[k].assist?.let { a -> pa[0].addPath(a[0]); pa[1].addPath(a[1]); pa[2].addPath(a[2]) }
+                val pa = arrayOf(0, 1, 2).map { n -> mergeCache.getOrPut("A$n$bridge") { val p = Path(); for (k in vis.indices) if (visBridge[k] == bridge) vis[k].assist?.let { a -> p.addPath(a[n]) }; p } }
                 ctx.lineWidth = max(0.45, lw * 2.2)
                 ctx.strokeStyle = "rgba(90,230,150,0.42)"; ctx.stroke(pa[0])
                 ctx.strokeStyle = "rgba(255,214,60,0.62)"; ctx.stroke(pa[1])
@@ -548,13 +559,18 @@ class Renderer(var T: Track, var line: RacingLine) {
             ctx.restore()
         }
     }
+    private var skidVer = 0; private var skidBuilt = -1; private val skidP1 = Path(); private val skidP2 = Path(); private var skidCx = 0.0; private var skidCy = 0.0
     private fun drawSkids(ctx: Ctx2D, vx: Double, vy: Double, vr: Double) {
         if (skids.isEmpty()) return
-        val p1 = Path(); val p2 = Path(); val r2 = vr * vr
-        for (k in skids) { val dx = k.x1 - vx; val dy = k.y1 - vy; if (dx * dx + dy * dy > r2) continue; val p = if (k.a > 0.4) p2 else p1; p.mv(k.x1, k.y1); p.ln(k.x2, k.y2) }
+        // タイヤ痕のパスは、痕が増えたときか視点が大きく動いたときだけ作り直す
+        val r = vr * 1.5 + 30
+        if (skidBuilt != skidVer || hypot(vx - skidCx, vy - skidCy) > vr * 0.4) {
+            skidBuilt = skidVer; skidCx = vx; skidCy = vy; skidP1.rewind(); skidP2.rewind(); val r2 = r * r
+            for (k in skids) { val dx = k.x1 - vx; val dy = k.y1 - vy; if (dx * dx + dy * dy > r2) continue; val p = if (k.a > 0.4) skidP2 else skidP1; p.mv(k.x1, k.y1); p.ln(k.x2, k.y2) }
+        }
         ctx.lineCap = "round"; ctx.lineWidth = 0.34
-        ctx.strokeStyle = "rgba(12,12,14,0.3)"; ctx.stroke(p1)
-        ctx.strokeStyle = "rgba(12,12,14,0.5)"; ctx.stroke(p2)
+        ctx.strokeStyle = "rgba(12,12,14,0.3)"; ctx.stroke(skidP1)
+        ctx.strokeStyle = "rgba(12,12,14,0.5)"; ctx.stroke(skidP2)
     }
     private fun drawParts(ctx: Ctx2D, upper: Boolean) {
         if (parts.isEmpty() || upper) return   // 立体交差の上段に乗るパーティクルは無い (Web 版も同じ)

@@ -123,7 +123,7 @@ class Ctx2D(var canvas: Canvas) {
     fun resetState() { st = St(); stack.clear() }
 
     // ---- パス ----
-    fun beginPath() { path = Path() }
+    fun beginPath() { path.rewind() }   // 新しく作らず使い回す (毎フレーム大量に作ると GC でカクつく)
     fun closePath() = path.close()
     fun moveTo(x: Double, y: Double) = path.moveTo(x.toFloat(), y.toFloat())
     fun lineTo(x: Double, y: Double) = path.lineTo(x.toFloat(), y.toFloat())

@@ -29,6 +29,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); viewW = w; viewH = h; applyResolution() }
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        fixedW = 0; layoutDirty = true
         if (Build.VERSION.SDK_INT >= 28) {
             val c = insets.displayCutout
             if (c != null) safe = Safe(c.safeInsetLeft / density, c.safeInsetRight / density, c.safeInsetTop / density, c.safeInsetBottom / density)
@@ -36,13 +37,15 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         applyResolution()
         return super.onApplyWindowInsets(insets)
     }
+    /** 描画バッファの大きさ (dp × 倍率) を決める。ゲーム側の倍率は描画ループが実際のバッファから合わせる */
+    private var fixedW = 0; private var fixedH = 0
+    @Volatile private var layoutDirty = true
     private fun applyResolution() {
         if (viewW <= 0 || viewH <= 0) return
         val dpr = min(density, game.dprLimit())
         val wdp = viewW / density; val hdp = viewH / density
         val sw = (wdp * dpr).roundToInt(); val sh = (hdp * dpr).roundToInt()
-        holder.setFixedSize(sw, sh)
-        synchronized(game) { game.resize(wdp, hdp, sw / wdp, safe) }
+        if (sw != fixedW || sh != fixedH) { fixedW = sw; fixedH = sh; holder.setFixedSize(sw, sh) }
     }
 
     override fun surfaceCreated(h: SurfaceHolder) { surfaceOk = true; start() }
@@ -56,16 +59,33 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
     }
     fun stop() { running = false; thread?.join(500); thread = null }
 
+    /** 1 フレームの計測値 (自動テストの記録に使う): 前のフレームからの間隔と、ゲーム処理+描画にかかった時間 */
+    var onFrameStat: ((intervalMs: Double, workMs: Double, bufW: Int, bufH: Int) -> Unit)? = null
+
     private fun loop() {
         var last = System.nanoTime()
+        var bufW = 0; var bufH = 0
         while (running) {
             val now = System.nanoTime(); val dt = (now - last) / 1e9; last = now
             val canvas = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Exception) { null }
             if (canvas == null) { Thread.sleep(8); continue }
+            val t0 = System.nanoTime()
             try {
                 ctx.canvas = canvas
-                synchronized(game) { if (game.w > 0) game.frame(ctx, max(1e-4, dt)) }
+                synchronized(game) {
+                    // ゲームの描画倍率は、実際に受け取ったバッファの大きさから決める。
+                    // (解像度を切り替えた直後は、新しい大きさのバッファが届くまで古い大きさのものが来る。
+                    //  倍率だけ先に変えると、画面の一部に縮んだ絵が描かれて乱れる)
+                    val wdp = viewW / density; val hdp = viewH / density
+                    if (wdp > 0 && hdp > 0 && (layoutDirty || canvas.width != bufW || canvas.height != bufH || game.w != wdp || game.h != hdp)) {
+                        layoutDirty = false
+                        bufW = canvas.width; bufH = canvas.height
+                        game.resize(wdp, hdp, bufW / wdp, safe)
+                    }
+                    if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
+                }
             } finally { holder.unlockCanvasAndPost(canvas) }
+            onFrameStat?.invoke(dt * 1000, (System.nanoTime() - t0) / 1e6, bufW, bufH)
         }
     }
 

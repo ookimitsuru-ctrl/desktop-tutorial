@@ -30,6 +30,7 @@ class Hud {
     var t = 0.0; private var cornerName = ""; private var cornerT = 0.0; private var lastSection: String? = null
     private var posRight = 0.0; private var narrow = false; private var timingBottom = 0.0
     private var mapBottom = 0.0; private var mapX = 0.0; private var mapW = 0.0
+    private val gradCache = HashMap<String, Grad>()   // ペダルのグラデーションは毎フレーム作らずに使い回す
 
     fun message(s: String, color: String = "#fff", dur: Double = 2.4, big: Boolean = false) { msgs.add(Msg(s, color, 0.0, dur, big)); if (msgs.size > 3) msgs.removeAt(0) }
     fun reset() { msgs.clear(); secFlash = arrayOfNulls(3); lapFlash = null; cornerName = ""; lastSection = null }
@@ -215,8 +216,7 @@ class Hud {
         ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.save(); rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 11.0); ctx.clip()
         fun half(side: Int, v: Double, col: String) {
-            val g = ctx.createLinearGradient(mid, 0.0, mid + side * r.w / 2, 0.0)
-            g.addColorStop(0.0, col + "30"); g.addColorStop(1.0, col)
+            val g = gradCache.getOrPut("$side|$mid|${r.w}|$col") { ctx.createLinearGradient(mid, 0.0, mid + side * r.w / 2, 0.0).also { it.addColorStop(0.0, col + "30"); it.addColorStop(1.0, col) } }
             ctx.fillStyle = g; ctx.globalAlpha = 0.14; ctx.fillRect(if (side < 0) r.x else mid, r.y, r.w / 2, r.h)
             if (v > 0.001) { val fw = dead + span * v + (if (v >= 0.999) edge else 0.0); ctx.globalAlpha = 0.35 + 0.55 * v; ctx.fillRect(if (side < 0) mid - fw else mid, r.y, fw, r.h) }
             ctx.globalAlpha = 1.0

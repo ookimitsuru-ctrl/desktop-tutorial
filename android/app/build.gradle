@@ -5,7 +5,10 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 //               gradle -Pvariant=original assembleDebug … オリジナル版 (架空サーキット・水色の車)。別アプリとして並べて入れられる
 // コースのデータは assets/tracks.json (Web 版の定義から `node tools/export-kotlin-data.mjs` で書き出す)
 def ORIGINAL = project.findProperty('variant') == 'original'
-if (ORIGINAL) layout.buildDirectory = file('build-original')
+// 自動テスト版:  gradle -Pautotest=true assembleDebug (オリジナル版は -Pvariant=original も付ける)
+//   普通の版と並べて入れられる別アプリ。起動すると自動運転で全コースを回し続け、フレームレートなどを記録する
+def AUTOTEST = project.findProperty('autotest') == 'true'
+layout.buildDirectory = file('build' + (ORIGINAL ? '-original' : '') + (AUTOTEST ? '-autotest' : ''))
 
 android {
     namespace 'jp.okracing.game'
@@ -17,7 +20,11 @@ android {
         versionCode 38
         versionName '2.0.1'
         if (ORIGINAL) { applicationId 'jp.okracing.original'; versionCode 15; versionName '2.0.1' }
+        buildConfigField 'boolean', 'AUTOTEST', AUTOTEST ? 'true' : 'false'
+        manifestPlaceholders = [appLabel: AUTOTEST ? (ORIGINAL ? 'FS Original 自動テスト' : 'FS 自動テスト') : '@string/app_name']
+        if (AUTOTEST) { applicationId = applicationId + '.autotest'; versionName = versionName + '-autotest' }
     }
+    buildFeatures { buildConfig true }
     sourceSets { main { assets.srcDirs = [ORIGINAL ? 'src/original/assets' : 'src/main/assets']; res.srcDirs = [ORIGINAL ? 'src/original/res' : 'src/main/res'] } }
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.debug }
@@ -25,7 +32,7 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     // 画面の確認用テスト (Robolectric で Android の描画を PC 上で実行して画像に書き出す):  gradle :app:testDebugUnitTest
-    testOptions { unitTests { includeAndroidResources = true; all { it.systemProperty 'shotDir', project.findProperty('shotDir') ?: "${buildDir}/shots"; it.systemProperty 'videoDir', project.findProperty('videoDir') ?: ''; it.maxHeapSize = '3g' } } }
+    testOptions { unitTests { includeAndroidResources = true; all { it.systemProperty 'shotDir', project.findProperty('shotDir') ?: "${buildDir}/shots"; it.systemProperty 'videoDir', project.findProperty('videoDir') ?: ''; it.systemProperty 'autotestMinutes', project.findProperty('autotestMinutes') ?: '0'; it.maxHeapSize = '3g' } } }
 }
 // Robolectric が使う Android 本体 (android-all-instrumented の jar) は、プロキシ環境では自前のダウンロードが失敗するため、
 // 手元に置いたディレクトリ (-ProbolectricDir=...) からオフラインで読ませる

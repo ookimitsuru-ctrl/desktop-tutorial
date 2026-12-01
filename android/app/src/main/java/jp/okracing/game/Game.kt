@@ -47,7 +47,7 @@ class Game(context: Context) {
     private var gridPos = 0
     var w = 0.0; var h = 0.0; var dpr = 1.0; var safe = Safe()
     // 60fps を目標とした自動負荷調整 (画質「自動」のとき)
-    var dprCap = 2.5; private var perfLow = false; private var perfAcc = 0.0; private var perfN = 0; private var perfLevel = 0
+    var dprCap = 2.0; private var perfLow = false; private var perfAcc = 0.0; private var perfN = 0; private var perfLevel = 0
     var onResolution: (() -> Unit)? = null
     private var showcase: Bitmap? = null; private var showcaseKey = ""
     private var titleT = 0.0
@@ -167,7 +167,8 @@ class Game(context: Context) {
         val s = store.settings(); s.set(k, v); store.saveSettings(s); settingsChanged(s)
     }
     private fun settingsChanged(s: Settings) {
-        cfg = s; applyInputCfg(); onResolution?.invoke()
+        val qChanged = cfg.quality != s.quality
+        cfg = s; applyInputCfg(); if (qChanged) onResolution?.invoke()
         session?.let { val c = it.player.car; c.assistTC = s.assist; c.assistABS = s.assist; c.autoShift = s.autoShift; it.env.noDamage = !s.damage }
     }
     private fun setOption(k: String, v: Any) {
@@ -278,7 +279,7 @@ class Game(context: Context) {
                 "finish" -> { hud.message("チェッカーフラッグ  ${pl.pos}位", "#ffb347", 4.0, true); audio.best() }
                 "fastest" -> hud.message("ファステストラップ ${ev.e!!.d.name} ${fmtTime(ev.time)}", "#d58cff", 2.4)
                 "weather" -> hud.message(if (ev.rain > 0.2) "雨が降り始めた" else "雨が上がった", "#7fd6ff", 3.5, true)
-                "reset" -> hud.message("コースへ復帰", "#fff", 1.4)
+                "reset" -> { hud.message("コースへ復帰", "#fff", 1.4); autotest?.onEvent("reset") }
                 "results" -> resultsTimer = 0.01
                 "trainreport" -> reviewT = 0.8
                 "traincue" -> if (ev.sev == "urgent") audio.blip(1250.0, 0.08, 0.2, "square") else if (ev.sev == "good") audio.good() else audio.blip(700.0, 0.07, 0.12, "triangle")
@@ -301,6 +302,7 @@ class Game(context: Context) {
     // ---------------------------------------------------------------- メインループ (dt 秒ごとに 1 回)
     fun frame(ctx: Ctx2D, dt0: Double) {
         val dt = min(dt0, 0.1); if (dt <= 0) return
+        autotest?.tick(dt)
         val S = session
         ui.pending?.let { ui.pending = null; click(); it() }
         if (state == "drive" && S != null) {
@@ -311,21 +313,21 @@ class Game(context: Context) {
             handleEvents(); updateAssist()
             R.updateEffects(S, dt)
             R.updateCamera(S.player.car.x, S.player.car.y, S.player.car.yaw, S.player.car.speed, cfg.camera, cfg.zoom, dt)
-            R.render(ctx, S, rcfg(), dt)
+            if (drawEnabled) R.render(ctx, S, rcfg(), dt)
             if (cfg.quality == "auto") {
                 perfAcc += dt; perfN++
                 if (perfN >= 180) {
                     val avg = perfAcc / perfN; perfAcc = 0.0; perfN = 0
-                    if (avg > 1.0 / 50 && perfLevel < 3) { perfLevel++; if (perfLevel == 1) dprCap = 1.75 else if (perfLevel == 2) perfLow = true else dprCap = 1.25; onResolution?.invoke() }
+                    if (avg > 1.0 / 50 && perfLevel < 3) { perfLevel++; if (perfLevel == 1) dprCap = 1.6 else if (perfLevel == 2) perfLow = true else dprCap = 1.3; onResolution?.invoke() }
                 }
             }
             ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
-            hud.draw(ctx, layout!!, S, input, cfg, R, dt)
+            if (drawEnabled) hud.draw(ctx, layout!!, S, input, cfg, R, dt)
             audio.update(S, R.cam.rot)
             if (resultsTimer > 0) { resultsTimer += dt; if (resultsTimer > 1.2) { resultsTimer = 0.0; showResults() } }
             if (reviewT > 0) { reviewT -= dt; if (reviewT <= 0) { reviewT = 0.0; showTrainReview() } }
         } else if ((state == "pause" || state == "results" || state == "review") && S != null) {
-            R.render(ctx, S, rcfg(), 0.0)
+            if (drawEnabled) R.render(ctx, S, rcfg(), 0.0)
             if (state == "review" && autoT > 0) { autoT -= dt; if (autoT <= 0) trainRestart() }
         } else {
             if (demo == null) startDemo()
@@ -334,13 +336,24 @@ class Game(context: Context) {
             val tgt = d.order[min(2, d.order.size - 1)].car
             R.updateEffects(d, dt)
             R.updateCamera(tgt.x, tgt.y, tgt.yaw, 40.0, "north", "normal", dt)
-            R.render(ctx, d, Renderer.Cfg(quality = effQuality(), lineAssist = false, ghost = cfg.ghost), dt)
+            if (drawEnabled) R.render(ctx, d, Renderer.Cfg(quality = effQuality(), lineAssist = false, ghost = cfg.ghost), dt)
         }
         // メニュー
         ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
         val sc = screen
-        if (sc != null) { if (sc == "title") drawTitle(ctx, dt) else ui.drawScreen(ctx, buildScreen(sc), w, h, safe) }
+        if (sc != null && drawEnabled) { if (sc == "title") drawTitle(ctx, dt) else ui.drawScreen(ctx, buildScreen(sc), w, h, safe) }
+        if (drawEnabled) autotest?.drawOverlay(ctx, w)
     }
+
+    // ---------------------------------------------------------------- 自動テスト用
+    var autotest: AutoTest? = null
+    var drawEnabled = true
+    internal fun autoResume() = resume()
+    internal fun autoToMenu() = toMenu()
+    internal fun autoLoadTrack(id: String) { if (id != T.id) { loadTrack(id); startDemo() } }
+    fun qualityLabel() = effQuality() + if (cfg.quality == "auto") "(段階$perfLevel)" else ""
+    /** 描画中に例外が起きたとき: 記録してメニューへ戻り、続けられるようにする */
+    fun recover(e: Throwable) { autotest?.onError(e); try { session = null; state = "menu"; demo = null; screen = "menu" } catch (x: Throwable) { } }
     private fun effQuality() = if (cfg.quality == "auto" && perfLow) "low" else cfg.quality
     /** 描画用の設定。コース上の走行ラインはフリー走行とトレーニングだけで表示する */
     private fun rcfg(): Renderer.Cfg {

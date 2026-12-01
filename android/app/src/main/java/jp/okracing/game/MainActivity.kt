@@ -20,6 +20,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         game = Game(this)
         view = GameView(this, game)
+        if (BuildConfig.AUTOTEST) startAutoTest()
         setContentView(view)
         hideSystemUi()
     }
@@ -34,7 +35,36 @@ class MainActivity : Activity() {
         }
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
-    override fun onPause() { super.onPause(); synchronized(game) { game.onPauseApp() }; view.stop() }
+    override fun onPause() { super.onPause(); synchronized(game) { game.onPauseApp(); game.autotest?.flush(true) }; view.stop() }
+
+    /** 自動テスト版: 記録をダウンロードフォルダ (Download/FormulaSimAutoTest/) のテキストファイルに書き続ける */
+    private fun startAutoTest() {
+        val name = "autotest-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".txt"
+        val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var uri: android.net.Uri? = null
+        val sink: (String) -> Unit = { text ->
+            io.execute {
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        if (uri == null) {
+                            val v = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/FormulaSimAutoTest")
+                            }
+                            uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
+                        }
+                        uri?.let { u -> contentResolver.openOutputStream(u, "wt")?.use { it.write(text.toByteArray()) } }
+                    } else {
+                        java.io.File(getExternalFilesDir(null), name).writeText(text)
+                    }
+                } catch (e: Exception) { android.util.Log.w("autotest", e) }
+            }
+        }
+        val at = AutoTest(game, sink, game.defs.map { it.id })
+        game.autotest = at
+        view.onFrameStat = { iv, wk, bw, bh -> at.onFrame(iv, wk, bw, bh) }
+    }
     override fun onResume() { super.onResume(); hideSystemUi(); synchronized(game) { game.onResumeApp() }; view.start() }
     override fun onDestroy() { game.audio.release(); super.onDestroy() }
 

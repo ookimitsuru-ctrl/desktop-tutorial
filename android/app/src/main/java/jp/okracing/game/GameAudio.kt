@@ -75,7 +75,7 @@ private class Biquad(val type: String) {
 }
 /** DynamicsCompressorNode の近似 (ニー付きの圧縮カーブ + 自動メイクアップゲイン) */
 private class Compressor(val threshold: Double, val knee: Double, val ratio: Double, val attack: Double, val release: Double) {
-    private var env = 0.0
+    private var env = 0.0; private var gEnv = -1.0; private var gain = 1.0
     private val makeup = 1 / curveGain(1.0).pow(0.6)
     private fun curveGain(x: Double): Double {
         val xd = 20 * log10(max(x, 1e-9)); val t = threshold; val k = knee
@@ -87,8 +87,9 @@ private class Compressor(val threshold: Double, val knee: Double, val ratio: Dou
         val x = max(abs(l), abs(r))
         // リミッター (アタック 1.5ms 以下) は立ち上がりに即座に追従させ、出力が 1 を超えないようにする
         env = if (x > env) (if (attack <= 0.0015) x else aA * env + (1 - aA) * x) else aR * env + (1 - aR) * x
-        val g = curveGain(env) * makeup
-        out[0] = l * g; out[1] = r * g
+        // 圧縮量の計算 (対数・べき乗) は重いので、包絡線が 1% 以上変わったときだけやり直す
+        if (abs(env - gEnv) > gEnv * 0.01 + 1e-7) { gEnv = env; gain = curveGain(env) * makeup }
+        out[0] = l * gain; out[1] = r * gain
     }
 }
 
@@ -127,15 +128,17 @@ private class NoiseCh(type: String, freq: Double, val q: Double, noise: FloatArr
 }
 /** 効果音: 短い発振 / ノイズの破裂音 (blip / noiseBurst) */
 private class Voice(val kind: String, val freq: Double, val dur: Double, val vol: Double, val type: String, var delay: Int, noise: FloatArray?) {
-    var t = 0; var ph = 0.0
+    var t = 0; var ph = 0.0; var decay = vol
+    private val kN = (0.0008 / vol).pow(1.0 / max(1.0, dur * SR)); private val kO = (0.0008 / vol).pow(1.0 / max(1.0, max(1e-3, dur - 0.008) * SR))
     val nz = noise?.let { Noise(it) }; val f = Biquad(if (type == "bandpass") "bandpass" else "lowpass").also { it.setup(freq, if (type == "bandpass") 1.0 else 1.0) }
     val n = ((dur + 0.02) * SR).toInt()
     fun done() = t >= n
     fun sample(): Double {
         if (delay > 0) { delay--; return 0.0 }
         val tt = t.toDouble() / SR; t++
-        if (kind == "noise") { val env = vol * (0.0008 / vol).pow(min(1.0, tt / dur)); return f.run(nz!!.next().toDouble()) * env }
-        val env = if (tt < 0.008) vol * tt / 0.008 else vol * (0.0008 / vol).pow(min(1.0, (tt - 0.008) / max(1e-3, dur - 0.008)))
+        // 減衰は指数カーブ (0.0008 まで)。べき乗を毎サンプル計算せず、1 サンプルごとの倍率を掛けていく
+        if (kind == "noise") { if (tt < dur) decay *= kN; return f.run(nz!!.next().toDouble()) * decay }
+        val env = if (tt < 0.008) vol * tt / 0.008 else { if (tt - 0.008 < dur - 0.008) decay *= kO; decay }
         ph += freq / SR; ph -= floor(ph)
         val s = when (type) { "square" -> if (ph < 0.5) 1.0 else -1.0; "sawtooth" -> 2 * ph - 1; "triangle" -> 1 - 4 * abs(ph - 0.5); else -> sin(2 * PI * ph) }
         return s * env
