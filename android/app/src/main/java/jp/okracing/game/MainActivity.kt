@@ -63,7 +63,7 @@ class MainActivity : Activity() {
         }
         val at = AutoTest(game, sink, game.defs.map { it.id })
         game.autotest = at
-        view.onFrameStat = { iv, wk, bw, bh -> at.onFrame(iv, wk, bw, bh) }
+        view.onFrameStat = { iv, wk, bw, bh, hz -> at.onFrame(iv, wk, bw, bh, hz) }
     }
     override fun onResume() { super.onResume(); hideSystemUi(); synchronized(game) { game.onResumeApp() }; view.start() }
     override fun onDestroy() { game.audio.release(); super.onDestroy() }

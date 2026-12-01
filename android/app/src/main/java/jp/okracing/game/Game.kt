@@ -29,6 +29,7 @@ class Game(context: Context) {
     private val trackIds = defs.map { it.id }
     val accent = (if (variant.id == "original") "#2fb3e3" else "#f47a1f").also { C_OR = it }
     val store = Store(context, variant.storageKey, trackIds[0])
+    private val trackCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Track, RacingLine>>()   // コースデータの先読み (下の trackData)
     var T: Track; var line: RacingLine
     val R: Renderer
     val hud = Hud()
@@ -57,13 +58,31 @@ class Game(context: Context) {
         val l = store.last()
         val id = if (l.track in trackIds) l.track else trackIds[0]
         store.currentTrack = id
-        T = Track(defs.first { it.id == id }); line = computeRacingLine(T)
+        val tl = trackData(id); T = tl.first; line = tl.second
         R = Renderer(T, line)
         input.onShift = { dir -> onShift(dir) }
         input.onButton = { id2 -> onButton(id2) }
         startDemo()
+        preload()
     }
     private fun curDef() = T.def
+
+    // ---------------------------------------------------------------- コースデータの先読み
+    // コースの形の計算は端末で 0.5〜1 秒かかり、コースを選んだ瞬間に画面が止まっていた。
+    // 起動時に裏のスレッドで全コース分を作っておき (お手本ラップも)、選んだときはそれを使う。
+    private fun trackData(id: String): Pair<Track, RacingLine> = synchronized(trackCache) {
+        trackCache.getOrPut(id) { val t = Track(defs.first { it.id == id }); Pair(t, computeRacingLine(t)) }
+    }
+    private fun preload() {
+        Thread({
+            try {
+                for (id in trackIds) { val (t, l) = trackData(id); val last = store.last(); buildReference(t, l, last.setup, last.tyre, 0.0) }
+            } catch (e: Throwable) { }
+        }, "preload").apply { priority = Thread.MIN_PRIORITY; isDaemon = true; start() }
+    }
+    /** 目標フレームレート (0 = 端末の最大) */
+    fun targetFps(): Int = if (cfg.fps == "max") 0 else 60
+    var onFrameRate: (() -> Unit)? = null
 
     // ---------------------------------------------------------------- 画面サイズ
     fun resize(w: Double, h: Double, dpr: Double, safe: Safe) {
@@ -77,7 +96,7 @@ class Game(context: Context) {
     private fun loadTrack(id: String) {
         if (id == T.id || id !in trackIds) return
         store.currentTrack = id
-        T = Track(defs.first { it.id == id }); line = computeRacingLine(T)
+        val tl = trackData(id); T = tl.first; line = tl.second
         R.setTrack(T, line)
         val l = store.last(); l.track = id; store.saveLast(l)
         session = null; demo = null; lastOpts = null; assistKey = ""
@@ -167,8 +186,8 @@ class Game(context: Context) {
         val s = store.settings(); s.set(k, v); store.saveSettings(s); settingsChanged(s)
     }
     private fun settingsChanged(s: Settings) {
-        val qChanged = cfg.quality != s.quality
-        cfg = s; applyInputCfg(); if (qChanged) onResolution?.invoke()
+        val qChanged = cfg.quality != s.quality; val fChanged = cfg.fps != s.fps
+        cfg = s; applyInputCfg(); if (qChanged) onResolution?.invoke(); if (fChanged) onFrameRate?.invoke()
         session?.let { val c = it.player.car; c.assistTC = s.assist; c.assistABS = s.assist; c.autoShift = s.autoShift; it.env.noDamage = !s.damage }
     }
     private fun setOption(k: String, v: Any) {
@@ -466,9 +485,10 @@ class Game(context: Context) {
             Heading("表示"), seg("lineAssist", s.lineAssist, listOf(SegOpt(true, "走行ライン表示 ON", "フリー走行・トレーニングのみ。赤=ブレーキ 黄=旋回"), SegOpt(false, "OFF")), "set"),
             seg("ghost", s.ghost, listOf(SegOpt(true, "ゴースト ON"), SegOpt(false, "OFF")), "set"),
             seg("quality", s.quality, listOf(SegOpt("auto", "画質 自動", "60fpsを保つよう調整"), SegOpt("high", "高画質"), SegOpt("low", "軽量")), "set"),
+            seg("fps", s.fps, listOf(SegOpt("60", "60fps 固定 (標準)", "動きが一定でなめらか"), SegOpt("max", "端末の最大", "120Hz 画面向け。重い場面で揺れることがある")), "set"),
             Heading("ダメージ"), seg("damage", s.damage, listOf(SegOpt(true, "あり"), SegOpt(false, "なし")), "set"),
             Heading("音量"), RangeItem(s.volume, "${jsRound(s.volume * 100)}%") { v -> setSetting("volume", v) },
-            Btns(listOf(Btn("設定を初期化") { store.saveSettings(Settings()); cfg = store.settings(); applyInputCfg(); onResolution?.invoke() }), 200.0),
+            Btns(listOf(Btn("設定を初期化") { store.saveSettings(Settings()); cfg = store.settings(); applyInputCfg(); onResolution?.invoke(); onFrameRate?.invoke() }), 200.0),
         )
         return Screen("設定", "SETTINGS", back = { if (inGame) show("pause", mapOf("mode" to session!!.mode)) else backScreen() }, items = items)
     }

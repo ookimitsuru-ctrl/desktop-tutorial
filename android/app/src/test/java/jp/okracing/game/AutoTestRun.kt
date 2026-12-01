@@ -44,7 +44,7 @@ class AutoTestRun {
             repeat(12) { g.audio.renderBlock() }
             val ms = (System.nanoTime() - t0) / 1e6
             if (draw) { drawMs += ms; nDraw++ } else { simMs += ms; nSim++ }
-            at.onFrame(1000.0 / 60, ms, bmp.width, bmp.height)
+            at.onFrame(1000.0 / 60, ms, bmp.width, bmp.height, 60.0)
             if (draw && i % (60 * 60 * 2) == 0L) { FileOutputStream(File(dir, String.format("at-%03d.png", shot++))).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             if (i % (60 * 60 * 5) == 0L) println("t=${i / 3600}min state=${g.state} sim=${"%.2f".format(simMs / maxOf(1, nSim))}ms draw=${"%.1f".format(drawMs / maxOf(1, nDraw))}ms mem=${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576}MB")
         }

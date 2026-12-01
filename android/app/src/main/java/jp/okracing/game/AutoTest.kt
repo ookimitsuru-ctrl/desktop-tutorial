@@ -23,7 +23,7 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     private val df = SimpleDateFormat("HH:mm:ss", Locale.US)
     // 統計 (10 秒ごと)
     private val intervals = ArrayList<Double>(); private val works = ArrayList<Double>()
-    private var winStart = System.nanoTime(); private var bufW = 0; private var bufH = 0
+    private var winStart = System.nanoTime(); private var bufW = 0; private var bufH = 0; private var hz = 0.0
     var summary = "AUTO TEST 準備中"; private set
     // 全体の集計
     private var totFrames = 0L; private var totJank = 0L; private var totBig = 0L; private var worst = 0.0; private var errors = 0; private var segsDone = 0
@@ -32,7 +32,7 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     init {
         val l = g.store.last(); l.laps = 5; l.gridMode = "mid"; l.trainSec = 1; g.store.saveLast(l)
         line("# Formula simulator 自動テスト  開始 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
-        line("# 10秒ごとの記録: 時刻, 経過分, コース, モード, 状態, 周, fps, カクつき(>25ms), 大きな停止(>50ms), 最大間隔ms, 処理時間 平均/95%ms, Javaメモリ MB, ネイティブメモリ MB, 描画バッファ, 倍率, 画質")
+        line("# 10秒ごとの記録: 時刻, 経過分, コース, モード, 状態, 周, fps, カクつき(>25ms), 大きな停止(>50ms), 最大間隔ms, 処理時間(画面待ちを除く) 平均/95%ms, Javaメモリ MB, ネイティブメモリ MB, 描画バッファ, 倍率, 画質, 画面Hz, 目標fps")
     }
 
     private fun line(s: String) { synchronized(log) { log.append(s).append('\n') }; flush(false) }
@@ -94,8 +94,8 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     }
 
     /** 1 フレームの計測値 (描画スレッドから) */
-    fun onFrame(intervalMs: Double, workMs: Double, bw: Int, bh: Int) {
-        synchronized(intervals) { intervals.add(intervalMs); works.add(workMs); bufW = bw; bufH = bh }
+    fun onFrame(intervalMs: Double, workMs: Double, bw: Int, bh: Int, hzNow: Double) {
+        synchronized(intervals) { intervals.add(intervalMs); works.add(workMs); bufW = bw; bufH = bh; hz = hzNow }
         val now = System.nanoTime()
         if (now - winStart >= 10_000_000_000L) { window((now - winStart) / 1e9); winStart = now }
     }
@@ -114,8 +114,8 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
         val expW = (g.w * g.dpr).roundToInt()
         val mm = if (bufW > 0 && abs(expW - bufW) > 2) { mismatch++; " ★不一致 game=${expW}px" } else ""
         val min = (System.currentTimeMillis() - t0) / 60000.0
-        line(String.format(Locale.US, "%s, %.1f, %s, %s, %s, %d, %.1f, %d, %d, %.0f, %.1f/%.1f, %.0f, %.0f, %dx%d, %.2f, %s%s",
-            df.format(Date()), min, sg?.track ?: "-", sg?.mode ?: "-", g.state, S?.player?.lap ?: 0, fps, jank, big, mx, wAvg, w95, jMem, nMem, bufW, bufH, g.dpr, g.qualityLabel(), mm))
+        line(String.format(Locale.US, "%s, %.1f, %s, %s, %s, %d, %.1f, %d, %d, %.0f, %.1f/%.1f, %.0f, %.0f, %dx%d, %.2f, %s, %.0f, %s%s",
+            df.format(Date()), min, sg?.track ?: "-", sg?.mode ?: "-", g.state, S?.player?.lap ?: 0, fps, jank, big, mx, wAvg, w95, jMem, nMem, bufW, bufH, g.dpr, g.qualityLabel(), hz, if (g.targetFps() > 0) g.targetFps().toString() else "max", mm))
         summary = String.format(Locale.US, "AUTO TEST %d:%02d  %s %s  %.0ffps  カクつき%d  最大%.0fms  処理%.1fms  %.0fMB  %dx%d  区間%d  エラー%d",
             min.toInt() / 60, min.toInt() % 60, sg?.track ?: "-", MODE_NAME[sg?.mode] ?: "", fps, jank, mx, wAvg, jMem + nMem, bufW, bufH, segsDone, errors)
         if (min.toInt() > 0 && (min * 6).roundToInt() % 30 == 0) totals()

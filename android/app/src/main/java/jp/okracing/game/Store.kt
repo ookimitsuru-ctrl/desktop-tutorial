@@ -19,18 +19,19 @@ class Settings(
     var difficulty: String = "normal",
     var volume: Double = 0.8,
     var quality: String = "auto",          // auto / high / low
+    var fps: String = "60",                // 60 (一定) / max (端末の最大)
     var showBoard: Boolean = true,
     var trainAuto: Boolean = true,
     var trainGuide: Boolean = true,
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf("pedalAccelRight" to pedalAccelRight, "pedalRelease" to pedalRelease, "autoShift" to autoShift, "assist" to assist, "camera" to camera, "zoom" to zoom,
-        "lineAssist" to lineAssist, "ghost" to ghost, "damage" to damage, "difficulty" to difficulty, "volume" to volume, "quality" to quality, "showBoard" to showBoard, "trainAuto" to trainAuto, "trainGuide" to trainGuide)
+        "lineAssist" to lineAssist, "ghost" to ghost, "damage" to damage, "difficulty" to difficulty, "volume" to volume, "quality" to quality, "fps" to fps, "showBoard" to showBoard, "trainAuto" to trainAuto, "trainGuide" to trainGuide)
     fun set(k: String, v: Any?) {
         when (k) {
             "pedalAccelRight" -> pedalAccelRight = v as Boolean; "pedalRelease" -> pedalRelease = v as String; "autoShift" -> autoShift = v as Boolean
             "assist" -> assist = v as Boolean; "camera" -> camera = v as String; "zoom" -> zoom = v as String; "lineAssist" -> lineAssist = v as Boolean
             "ghost" -> ghost = v as Boolean; "damage" -> damage = v as Boolean; "difficulty" -> difficulty = v as String; "volume" -> volume = (v as Number).toDouble()
-            "quality" -> quality = v as String; "showBoard" -> showBoard = v as Boolean; "trainAuto" -> trainAuto = v as Boolean; "trainGuide" -> trainGuide = v as Boolean
+            "quality" -> quality = v as String; "fps" -> fps = v as String; "showBoard" -> showBoard = v as Boolean; "trainAuto" -> trainAuto = v as Boolean; "trainGuide" -> trainGuide = v as Boolean
         }
     }
     fun get(k: String): Any? = toMap()[k]

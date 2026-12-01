@@ -25,6 +25,26 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         holder.addCallback(this)
         isFocusable = true; isFocusableInTouchMode = true
         game.onResolution = { post { applyResolution() } }
+        game.onFrameRate = { post { applyFrameRate() } }
+    }
+
+    // ---- フレームレート ----
+    // 120Hz などの画面で上限なしに回すと、重い場面だけ 1 フレームおきに間に合わず 120↔60fps を行き来して、
+    // 動きがガタつく (端末の自動テストで 86〜120fps の揺れを確認)。標準は 60fps 固定で一定の間隔に揃える。
+    @Volatile private var targetPeriod = 1.0 / 60
+    @Volatile private var refreshHz = 60.0
+    private fun displayHz(): Double = try {
+        val d = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
+        d?.refreshRate?.toDouble()?.takeIf { it in 20.0..500.0 } ?: 60.0
+    } catch (e: Throwable) { 60.0 }
+    private fun applyFrameRate() {
+        val fps = game.targetFps()
+        targetPeriod = if (fps > 0) 1.0 / fps else 0.0
+        if (Build.VERSION.SDK_INT >= 30 && surfaceOk) try {
+            // 画面側にも 60Hz を希望する (対応端末では画面の書き換え自体が 60Hz になり、電池と発熱も減る)
+            holder.surface.setFrameRate(if (fps > 0) fps.toFloat() else 0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        } catch (e: Throwable) { }
+        refreshHz = displayHz()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); viewW = w; viewH = h; applyResolution() }
@@ -48,7 +68,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         if (sw != fixedW || sh != fixedH) { fixedW = sw; fixedH = sh; holder.setFixedSize(sw, sh) }
     }
 
-    override fun surfaceCreated(h: SurfaceHolder) { surfaceOk = true; start() }
+    override fun surfaceCreated(h: SurfaceHolder) { surfaceOk = true; applyFrameRate(); start() }
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { surfW = w; surfH = hh }
     override fun surfaceDestroyed(h: SurfaceHolder) { surfaceOk = false; stop() }
 
@@ -59,17 +79,45 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
     }
     fun stop() { running = false; thread?.join(500); thread = null }
 
-    /** 1 フレームの計測値 (自動テストの記録に使う): 前のフレームからの間隔と、ゲーム処理+描画にかかった時間 */
-    var onFrameStat: ((intervalMs: Double, workMs: Double, bufW: Int, bufH: Int) -> Unit)? = null
+    /** 1 フレームの計測値 (自動テストの記録に使う): 前のフレームからの間隔、ゲーム処理+描画命令の時間 (画面待ちを除く)、バッファの大きさ、画面のリフレッシュレート */
+    var onFrameStat: ((intervalMs: Double, workMs: Double, bufW: Int, bufH: Int, hz: Double) -> Unit)? = null
 
     private fun loop() {
         var last = System.nanoTime()
         var bufW = 0; var bufH = 0
+        var err = 0.0; var hzCheck = 0; var nextT = 0L
         while (running) {
-            val now = System.nanoTime(); val dt = (now - last) / 1e9; last = now
+            // 60fps 固定: 画面の書き換え間隔の整数倍の決まった時刻まで待ってから描き、間隔を一定にする。
+            // 画面が 60Hz に切り替わった端末では、ここで待つことはほとんどない
+            val tp = targetPeriod
+            if (tp > 0) {
+                val vs = 1.0 / refreshHz
+                val k = floor(tp / vs + 0.02)   // 120Hz→2 回に 1 回、144Hz→2 回に 1 回 (72fps)、90Hz→毎回 (90fps)
+                if (k >= 2) {
+                    val per = (k * vs * 1e9).toLong()
+                    val n0 = System.nanoTime()
+                    if (nextT == 0L || n0 - nextT > per) nextT = n0   // 大きく遅れたら仕切り直す
+                    val waitNs = nextT - n0
+                    if (waitNs > 300_000) try { Thread.sleep(waitNs / 1_000_000, (waitNs % 1_000_000).toInt()) } catch (e: InterruptedException) { }
+                    nextT += per
+                } else nextT = 0L
+            } else nextT = 0L
             val canvas = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Exception) { null }
-            if (canvas == null) { Thread.sleep(8); continue }
-            val t0 = System.nanoTime()
+            if (canvas == null) { Thread.sleep(8); last = System.nanoTime(); continue }
+            val now = System.nanoTime()
+            val raw = (now - last) / 1e9; last = now
+            // 経過時間を画面の書き換え間隔の整数倍にそろえる (計測の揺れで車の動きが細かくガタつかないように)。
+            // ずれは err に貯めて、半フレーム分を超えたら 1 フレーム分だけ補正する
+            if (++hzCheck >= 120) { hzCheck = 0; refreshHz = displayHz() }
+            val vs = 1.0 / refreshHz
+            var dt = raw
+            if (raw < 0.1) {
+                val n = max(1.0, Math.round(raw / vs).toDouble())
+                dt = n * vs; err += raw - dt
+                if (err > vs * 0.5) { dt += vs; err -= vs } else if (err < -vs * 0.5 && n > 1) { dt -= vs; err += vs }
+                if (abs(err) > 0.05) err = 0.0
+            } else err = 0.0
+            val t0 = System.nanoTime(); var work = 0.0
             try {
                 ctx.canvas = canvas
                 synchronized(game) {
@@ -84,8 +132,9 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
                     }
                     if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
                 }
+                work = (System.nanoTime() - t0) / 1e6
             } finally { holder.unlockCanvasAndPost(canvas) }
-            onFrameStat?.invoke(dt * 1000, (System.nanoTime() - t0) / 1e6, bufW, bufH)
+            onFrameStat?.invoke(raw * 1000, work, bufW, bufH, refreshHz)
         }
     }
 

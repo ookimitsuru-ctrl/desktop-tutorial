@@ -15,7 +15,7 @@ class Reference(val key: String, val N: Int, val s0: Double, val i0: Int, val we
     var ratios = DoubleArray(7)
 }
 
-private val refCache = HashMap<String, Reference>()
+private val refCache = java.util.concurrent.ConcurrentHashMap<String, Reference>()
 
 fun buildReference(T: Track, line: RacingLine, setup: String = "mid", tyre: String = "soft", wet: Double = 0.0): Reference {
     val key = "${T.id}|$setup|$tyre|${jsRound(wet * 20)}"

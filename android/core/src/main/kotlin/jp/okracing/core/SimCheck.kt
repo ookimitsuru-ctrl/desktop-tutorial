@@ -51,6 +51,15 @@ fun main(args: Array<String>) {
         }
         println(if (fail > 0) "$fail 件失敗" else "すべて成功")
     }
+    if (mode == "perf") for (rep in 0 until 3) for (def in loadDefs("main")) {
+        fun ms(t: Long) = "%.0f".format((System.nanoTime() - t) / 1e6)
+        var t = System.nanoTime(); val T = Track(def); val a = ms(t)
+        t = System.nanoTime(); val line = computeRacingLine(T); val b = ms(t)
+        t = System.nanoTime(); Session(T, line, SessionOpts(mode = "race", laps = 5, weather = "dry", setup = "mid", tyre = "soft", difficulty = "normal", damage = true, grid = DRIVERS.indices.toList())); val c = ms(t)
+        t = System.nanoTime(); val rf = buildReference(T, line, "mid", "soft", 0.0); val d = ms(t)
+        t = System.nanoTime(); Session(T, line, SessionOpts(mode = "train", weather = "dry", setup = "mid", tyre = "soft", damage = false, reference = rf, trainSection = 1)); val e = ms(t)
+        println("${def.id} track=$a line=$b race=$c ref=$d train=$e")
+    }
     if (mode == "track") for (v in listOf("main", "original")) for (def in loadDefs(v)) {
         val T = Track(def)
         var wsum = 0.0; var ksum = 0.0; var bsum = 0.0; for (i in 0 until T.N) { wsum += T.wallL[i] + T.wallR[i]; ksum += T.kerbL[i] + T.kerbR[i]; bsum += T.bumpy[i] }
