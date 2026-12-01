@@ -342,7 +342,7 @@ class Game(context: Context) {
         ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
         val sc = screen
         if (sc != null && drawEnabled) { if (sc == "title") drawTitle(ctx, dt) else ui.drawScreen(ctx, buildScreen(sc), w, h, safe) }
-        if (drawEnabled) autotest?.drawOverlay(ctx, w)
+        if (drawEnabled) autotest?.drawOverlay(ctx, w, h)
     }
 
     // ---------------------------------------------------------------- 自動テスト用

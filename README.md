@@ -16,7 +16,7 @@
 
 | 方法 | 手順 |
 |---|---|
-| **Android (APK)** | `release/FormulaSimulator-2.0.1-debug.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。2.0.0 からは Kotlin のネイティブアプリ (下記) |
+| **Android (APK)** | `release/FormulaSimulator-2.0.2-debug.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。2.0.0 からは Kotlin のネイティブアプリ (下記) |
 | **ブラウザ** | `npm run dev` → `http://localhost:8080/` を開く。HTTPS で公開すればホーム画面に追加(PWA)も可能 |
 | **単体HTML** | `npm run build` で作られる `dist/index.html` 1ファイルだけで動作 |
 
@@ -61,7 +61,7 @@
 
 実在のサーキットを使わない別バージョンです。標準版と同じゲームを、本作で設計した架空の3コースで遊べます。自車 (OK RACING) は水色のカラーリングで、アイコンとUIのアクセント色も水色です。標準版とは別アプリ (`jp.okracing.original`) なので、両方を並べて入れられます。
 
-- APK: `release/FormulaSimulatorOriginal-2.0.1-debug.apk` (Kotlin のネイティブアプリ)
+- APK: `release/FormulaSimulatorOriginal-2.0.2-debug.apk` (Kotlin のネイティブアプリ)
 
 | コース | 全長 | 性格 | 元にした既存コースの性格 |
 |---|---|---|---|
@@ -136,6 +136,10 @@ gradle :core:sim -Pargs=test                      # 中身のテスト (全 6 �
 gradle :core:sim -Pargs=lap                       # AI 単独ラップ (Web 版と同じ値になることを確認)
 gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric)
 ```
+
+### 自動テスト版 (端末で長時間テスト)
+
+`release/FormulaSimulator-2.0.2-autotest.apk` (オリジナル版は `FormulaSimulatorOriginal-2.0.2-autotest.apk`) は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 全コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。ビルドは `gradle -Pautotest=true assembleDebug`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
 
 `-ProbolectricDir` には Robolectric が使う `android-all-instrumented-14-robolectric-10818077-i7.jar` と `android-all-instrumented-15-robolectric-12650502-i7.jar` を置いたディレクトリを指定します (ネット経由の自動取得が使えない環境向け)。
 

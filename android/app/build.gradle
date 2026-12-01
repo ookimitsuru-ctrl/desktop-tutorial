@@ -17,9 +17,9 @@ android {
         applicationId 'jp.okracing.game'
         minSdk 24
         targetSdk 35
-        versionCode 38
-        versionName '2.0.1'
-        if (ORIGINAL) { applicationId 'jp.okracing.original'; versionCode 15; versionName '2.0.1' }
+        versionCode 39
+        versionName '2.0.2'
+        if (ORIGINAL) { applicationId 'jp.okracing.original'; versionCode 16; versionName '2.0.2' }
         buildConfigField 'boolean', 'AUTOTEST', AUTOTEST ? 'true' : 'false'
         manifestPlaceholders = [appLabel: AUTOTEST ? (ORIGINAL ? 'FS Original 自動テスト' : 'FS 自動テスト') : '@string/app_name']
         if (AUTOTEST) { applicationId = applicationId + '.autotest'; versionName = versionName + '-autotest' }

@@ -130,10 +130,11 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
         flush(true)
     }
 
-    fun drawOverlay(ctx: Ctx2D, w: Double) {
+    fun drawOverlay(ctx: Ctx2D, w: Double, h: Double) {
+        val y = h - 118   // 画面下 (速度計の上)。上部の警告やタイム表示と重ならないように
         setFont(ctx, 10.5, "700")
         val tw = ctx.measureText(summary)
-        ctx.fillStyle = "rgba(120,0,90,0.72)"; ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 8, 70.0, tw + 16, 18.0, 5.0); ctx.fill()
-        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(summary, w / 2, 79.0); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"
+        ctx.fillStyle = "rgba(120,0,90,0.72)"; ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 8, y, tw + 16, 18.0, 5.0); ctx.fill()
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(summary, w / 2, y + 9); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"
     }
 }
