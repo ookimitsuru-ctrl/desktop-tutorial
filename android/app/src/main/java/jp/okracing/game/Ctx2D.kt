@@ -31,6 +31,9 @@ class Ctx2D(var canvas: Canvas) {
     companion object {
         private val colorCache = HashMap<String, Int>()
         fun color(s: String): Int = colorCache.getOrPut(s) { parse(s) }
+        /** 覚えておいた色の箱 (Integer) をそのまま返す。Int を Any に入れると毎回新しい箱ができるため */
+        private val colorBox = HashMap<String, Any>()
+        fun colorObj(s: String): Any { val o = colorBox[s]; if (o != null) return o; val b: Any = color(s); colorBox[s] = b; return b }
         private fun parse(s0: String): Int {
             val s = s0.trim()
             if (s.startsWith("#")) {
@@ -70,10 +73,13 @@ class Ctx2D(var canvas: Canvas) {
     private class St(var fill: Any = Color.BLACK, var stroke: Any = Color.BLACK, var lineWidth: Float = 1f, var cap: Paint.Cap = Paint.Cap.BUTT, var join: Paint.Join = Paint.Join.MITER,
                      var alpha: Float = 1f, var font: String = "10px sans-serif", var align: String = "start", var baseline: String = "alphabetic", var srcIn: Boolean = false,
                      var shadowBlur: Float = 0f, var shadowColor: Int = 0) {
-        fun copy() = St(fill, stroke, lineWidth, cap, join, alpha, font, align, baseline, srcIn, shadowBlur, shadowColor)
+        fun copyFrom(o: St): St { fill = o.fill; stroke = o.stroke; lineWidth = o.lineWidth; cap = o.cap; join = o.join; alpha = o.alpha; font = o.font; align = o.align; baseline = o.baseline; srcIn = o.srcIn; shadowBlur = o.shadowBlur; shadowColor = o.shadowColor; return this }
     }
+    private val DEFAULT = St()
+    private val pool = ArrayList<St>()   // save/restore の状態を使い回す (毎フレーム数十個作っていた)
     private var st = St()
     private val stack = ArrayList<St>()
+    private val fmBuf = Paint.FontMetrics()
     private val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -84,8 +90,8 @@ class Ctx2D(var canvas: Canvas) {
     private val mtx = Matrix(); private val mv = FloatArray(9)
 
     // ---- スタイル ----
-    var fillStyle: Any get() = st.fill; set(v) { st.fill = if (v is String) color(v) else v }
-    var strokeStyle: Any get() = st.stroke; set(v) { st.stroke = if (v is String) color(v) else v }
+    var fillStyle: Any get() = st.fill; set(v) { st.fill = if (v is String) colorObj(v) else v }
+    var strokeStyle: Any get() = st.stroke; set(v) { st.stroke = if (v is String) colorObj(v) else v }
     var lineWidth: Double get() = st.lineWidth.toDouble(); set(v) { st.lineWidth = v.toFloat() }
     var lineCap: String get() = st.cap.name.lowercase(); set(v) { st.cap = when (v) { "round" -> Paint.Cap.ROUND; "square" -> Paint.Cap.SQUARE; else -> Paint.Cap.BUTT } }
     var lineJoin: String get() = st.join.name.lowercase(); set(v) { st.join = when (v) { "round" -> Paint.Join.ROUND; "bevel" -> Paint.Join.BEVEL; else -> Paint.Join.MITER } }
@@ -110,8 +116,8 @@ class Ctx2D(var canvas: Canvas) {
     private fun strokePaint(): Paint { applyStyle(sp, st.stroke); sp.strokeWidth = st.lineWidth; sp.strokeCap = st.cap; sp.strokeJoin = st.join; return sp }
 
     // ---- 状態と変換 ----
-    fun save() { stack.add(st.copy()); canvas.save() }
-    fun restore() { if (stack.isNotEmpty()) st = stack.removeAt(stack.size - 1); canvas.restore() }
+    fun save() { val s = if (pool.isEmpty()) St() else pool.removeAt(pool.size - 1); stack.add(s.copyFrom(st)); canvas.save() }
+    fun restore() { if (stack.isNotEmpty()) { pool.add(st); st = stack.removeAt(stack.size - 1) }; canvas.restore() }
     fun translate(x: Double, y: Double) = canvas.translate(x.toFloat(), y.toFloat())
     fun rotate(a: Double) = canvas.rotate(Math.toDegrees(a).toFloat())
     fun scale(x: Double, y: Double) = canvas.scale(x.toFloat(), y.toFloat())
@@ -120,7 +126,7 @@ class Ctx2D(var canvas: Canvas) {
         mv[0] = a.toFloat(); mv[1] = c.toFloat(); mv[2] = e.toFloat(); mv[3] = b.toFloat(); mv[4] = d.toFloat(); mv[5] = f.toFloat(); mv[6] = 0f; mv[7] = 0f; mv[8] = 1f
         mtx.setValues(mv); canvas.setMatrix(mtx)
     }
-    fun resetState() { st = St(); stack.clear() }
+    fun resetState() { st.copyFrom(DEFAULT); pool.addAll(stack); stack.clear() }
 
     // ---- パス ----
     fun beginPath() { path.rewind() }   // 新しく作らず使い回す (毎フレーム大量に作ると GC でカクつく)
@@ -178,7 +184,7 @@ class Ctx2D(var canvas: Canvas) {
         val k = if (size < 6) 40f / size else 1f
         val p = textPaint(size * k)
         applyStyle(p, st.fill)
-        val fm = p.fontMetrics
+        p.getFontMetrics(fmBuf); val fm = fmBuf   // (毎回新しく作らない)
         val by = when (st.baseline) { "middle" -> -(fm.ascent + fm.descent) / 2; "top", "hanging" -> -fm.ascent; "bottom", "ideographic" -> -fm.descent; else -> 0f }
         if (k != 1f) { canvas.save(); canvas.scale(1 / k, 1 / k); canvas.drawText(s, x.toFloat() * k, y.toFloat() * k + by, p); canvas.restore() }
         else canvas.drawText(s, x.toFloat(), y.toFloat() + by, p)

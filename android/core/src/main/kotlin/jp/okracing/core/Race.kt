@@ -60,8 +60,8 @@ fun fmtTime(t0: Double?, showMin: Boolean = true): String {
     if (t0 == null || !t0.isFinite()) return "-:--.---"
     val neg = t0 < 0; val t = abs(t0)
     val m = floor(t / 60).toInt(); val s = t - m * 60
-    val ss = String.format(java.util.Locale.US, "%06.3f", s)
-    return (if (neg) "-" else "") + (if (showMin || m != 0) "$m:$ss" else String.format(java.util.Locale.US, "%.3f", s))
+    val s3 = fixed(s, 3); val ss = if (s3.length < 6) "0".repeat(6 - s3.length) + s3 else s3   // "%06.3f"
+    return (if (neg) "-" else "") + (if (showMin || m != 0) "$m:$ss" else s3)
 }
 
 const val GHOST_DT = 0.1
@@ -78,6 +78,8 @@ class PitState(var state: String, var s: Double, var v: Double, val d0: Double, 
 class LapRec(val t: Double, val valid: Boolean, val tyre: String)
 
 class Entry(val di: Int, val d: DriverInfo, val team: Team, val car: Car, val isPlayer: Boolean, var slot: Int) {
+    /** AI への指示 (毎ステップ作らずに使い回す) */
+    val info = DriveInfo()
     var ai: Driver? = null; var pilot: Driver? = null
     var dist = 0.0; var lap = 0; var lapStart = 0.0; var lastLap: Double? = null; var lastValid = true; var bestLap: Double? = null; var lapValid = true
     val lapTimes = ArrayList<LapRec>()
@@ -247,7 +249,8 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 if (e.pilot == null) e.pilot = Driver(c, T, line, skill = 1.0, aggr = 1.0, steerOnly = true)
                 if (state == "green") {
                     val toPit = T.sDiff(T.pit.sEntry, c.s)
-                    e.pilot!!.update(dt, wet, cars, DriveInfo(keepRight = e.pitRequest && toPit > 0 && toPit < 230))
+                    val info = e.info; info.blue = false; info.vmax = 0.0; info.caution = false; info.keepRight = e.pitRequest && toPit > 0 && toPit < 230
+                    e.pilot!!.update(dt, wet, cars, info)
                 } else c.steerIn = 0.0
                 c.throttle = inp.throttle; c.brake = inp.brake
                 if (state == "grid" || state == "lights") {
@@ -260,7 +263,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 else if (state == "green" && stateT < ai.reaction && !e.started) { c.throttle = 0.0; c.brake = 1.0 }
                 else {
                     e.started = true
-                    val info = DriveInfo(blue = e.blue, vmax = if (e.finished) 45.0 else if (e.retired) 0.01 else 0.0, caution = mode == "race" && raceTime < 40)
+                    val info = e.info; info.blue = e.blue; info.vmax = if (e.finished) 45.0 else if (e.retired) 0.01 else 0.0; info.caution = mode == "race" && raceTime < 40; info.keepRight = false
                     if (e.pitRequest && !e.finished && !e.retired) { val toPit = T.sDiff(T.pit.sEntry, c.s); if (toPit > 0 && toPit < 260) { info.keepRight = true; info.vmax = 70.0 } }
                     ai.update(dt, wet, cars, info)
                     if (e.finished) c.throttle = min(c.throttle, 0.5)

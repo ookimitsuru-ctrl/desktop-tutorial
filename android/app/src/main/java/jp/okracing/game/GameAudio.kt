@@ -152,6 +152,7 @@ class GameAudio {
     @Volatile private var running = false
     private val noise = FloatArray(SR * 2) { (Math.random() * 2 - 1).toFloat() }
     private lateinit var player: Engine; private val others = ArrayList<Engine>()
+    private val nearD = DoubleArray(3); private val nearX = DoubleArray(3); private val nearY = DoubleArray(3); private val nearC = arrayOfNulls<Car>(3)
     private lateinit var squeal: NoiseCh; private lateinit var wind: NoiseCh; private lateinit var rumble: NoiseCh; private lateinit var rainN: NoiseCh; private lateinit var scrapeN: NoiseCh
     private val master = Param(0.8); private val satG = Param(1.0); private val cleanG = Param(0.0)
     private val masterSat = Shaper { x -> tanh(x * 1.9) / tanh(1.9) * 0.96 + x * 0.04 }
@@ -261,12 +262,22 @@ class GameAudio {
         setEngine(player, c.rpm, load, (0.16 + 0.26 * load) * cut * (1 + 0.25 * dnT))
         run { val hw = if (pl.pit != null) 0.0 else highBand(c.rpm); satG.set(1 - hw, 0.05); cleanG.set(hw * MASTER_CLEAN_K, 0.05) }
         // 近い他車 3 台
-        val near = session.entries.filter { it !== pl && !it.out }.map { e -> val dx = e.car.x - c.x; val dy = e.car.y - c.y; Triple(e, dx * dx + dy * dy, doubleArrayOf(dx, dy)) }.filter { it.second < 150 * 150 }.sortedBy { it.second }
-        for (k in others.indices) {
-            val n = near.getOrNull(k); val o = others[k]
-            if (n == null) { o.out.set(0.0, 0.1); continue }
-            val d = sqrt(n.second); val g = 0.2 / (1 + d * d / 500)
-            val oc = n.first.car; val ndx = n.third[0]; val ndy = n.third[1]
+        // (毎フレームのリスト・並べ替えをやめ、決まった配列に近い順で差し込む)
+        val K = others.size
+        for (k in 0 until K) { nearD[k] = Double.MAX_VALUE; nearC[k] = null }
+        for (ei in 0 until session.entries.size) {
+            val e = session.entries[ei]; if (e === pl || e.out) continue
+            val dx = e.car.x - c.x; val dy = e.car.y - c.y; val d2 = dx * dx + dy * dy
+            if (d2 >= 150 * 150 || d2 >= nearD[K - 1]) continue
+            var j = K - 1
+            while (j > 0 && nearD[j - 1] > d2) { nearD[j] = nearD[j - 1]; nearC[j] = nearC[j - 1]; nearX[j] = nearX[j - 1]; nearY[j] = nearY[j - 1]; j-- }
+            nearD[j] = d2; nearC[j] = e.car; nearX[j] = dx; nearY[j] = dy
+        }
+        for (k in 0 until K) {
+            val oc = nearC[k]; val o = others[k]
+            if (oc == null) { o.out.set(0.0, 0.1); continue }
+            val d = sqrt(nearD[k]); val g = 0.2 / (1 + d * d / 500)
+            val ndx = nearX[k]; val ndy = nearY[k]
             val rel = ((oc.vx * cos(oc.yaw) - c.vx * cos(c.yaw)) * ndx + (oc.vx * sin(oc.yaw) - c.vx * sin(c.yaw)) * ndy) / (d + 1)
             val dop = 1 - clamp(rel / 340, -0.25, 0.25)
             val sx = cos(camRot) * ndx - sin(camRot) * ndy

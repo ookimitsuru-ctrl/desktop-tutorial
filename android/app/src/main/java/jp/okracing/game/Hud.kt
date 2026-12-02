@@ -6,20 +6,21 @@ import kotlin.math.*
 // HUD 描画 (Web 版 src/hud.js の移植。画面座標 = dp)
 
 private const val FONT = "Roboto Condensed"
+private val SLABEL = arrayOf("S1", "S2", "S3")
 private val TYRE_IDS = listOf("soft", "medium", "hard", "rain")
 val MODE_NAME = mapOf("free" to "フリー走行", "ta" to "タイムアタック", "quali" to "予選", "race" to "決勝", "train" to "トレーニング")
 
 fun rr(ctx: Ctx2D, x: Double, y: Double, w: Double, h: Double, r: Double) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r) }
 fun panel(ctx: Ctx2D, x: Double, y: Double, w: Double, h: Double, r: Double = 8.0, a: Double = 0.55) { rr(ctx, x, y, w, h, r); ctx.fillStyle = Ctx2D.rgba(8, 12, 22, a); ctx.fill() }
 fun text(ctx: Ctx2D, s: String, x: Double, y: Double, size: Double, col: Any = "#fff", align: String = "left", weight: String = "700", italic: Boolean = false) {
-    ctx.font = "${if (italic) "italic " else ""}$weight ${size}px $FONT"; ctx.textAlign = align; ctx.fillStyle = col; ctx.fillText(s, x, y)
+    setFont(ctx, size, weight, italic); ctx.textAlign = align; ctx.fillStyle = col; ctx.fillText(s, x, y)
 }
 private fun tempColor(ty: Tyre, t: Double): String {
     val d = t - ty.opt
     return if (d < -35) "#4aa3ff" else if (d < -18) "#6fd0e8" else if (d < 14) "#4be07a" else if (d < 30) "#f2c230" else "#ff5040"
 }
-private fun f1(v: Double) = String.format(java.util.Locale.US, "%.1f", v)
-private fun f2(v: Double) = String.format(java.util.Locale.US, "%.2f", v)
+private fun f1(v: Double) = fixed(v, 1)
+private fun f2(v: Double) = fixed(v, 2)
 
 class Flash(val time: Double, val col: String, val t0: Double)
 
@@ -30,7 +31,19 @@ class Hud {
     var t = 0.0; private var cornerName = ""; private var cornerT = 0.0; private var lastSection: String? = null
     private var posRight = 0.0; private var narrow = false; private var timingBottom = 0.0
     private var mapBottom = 0.0; private var mapX = 0.0; private var mapW = 0.0
-    private val gradCache = HashMap<String, Grad>()   // ペダルのグラデーションは毎フレーム作らずに使い回す
+    // ペダルのグラデーションは毎フレーム作らずに使い回す (探すときも文字列のキーを作らない)
+    private class GradEnt(val side: Int, val mid: Double, val w: Double, val col: String, val g: Grad)
+    private val gradCache = ArrayList<GradEnt>()
+    private fun pedalGrad(ctx: Ctx2D, side: Int, mid: Double, w: Double, col: String): Grad {
+        for (i in 0 until gradCache.size) { val e = gradCache[i]; if (e.side == side && e.mid == mid && e.w == w && e.col == col) return e.g }
+        if (gradCache.size > 16) gradCache.clear()
+        val g = ctx.createLinearGradient(mid, 0.0, mid + side * w / 2, 0.0).also { it.addColorStop(0.0, col + "30"); it.addColorStop(1.0, col) }
+        gradCache.add(GradEnt(side, mid, w, col, g)); return g
+    }
+    // 値が変わったときだけ作り直す文字列 (前回・ベストのラップなど)
+    private class Memo { var k = Double.NaN; var s = "" }
+    private inline fun Memo.of(key: Double, make: () -> String): String { if (key != k || s.isEmpty()) { k = key; s = make() }; return s }
+    private val mLast = Memo(); private val mBest = Memo(); private val mRace = Memo()
 
     fun message(s: String, color: String = "#fff", dur: Double = 2.4, big: Boolean = false) { msgs.add(Msg(s, color, 0.0, dur, big)); if (msgs.size > 3) msgs.removeAt(0) }
     fun reset() { msgs.clear(); secFlash = arrayOfNulls(3); lapFlash = null; cornerName = ""; lastSection = null }
@@ -91,15 +104,15 @@ class Hud {
             val bx = lx + 2; val by = L.pause.y; val bh = L.pause.h
             val s1: String; val s2: String
             if (S.mode == "race") { s1 = "P${pl.pos}"; s2 = "/${S.entries.size}" } else { s1 = MODE_NAME[S.mode] ?: ""; s2 = "" }
-            ctx.font = "italic 800 ${22 * u}px $FONT"; val w1 = ctx.measureText(s1)
-            ctx.font = "700 ${12 * u}px $FONT"; val w2 = ctx.measureText(s2)
+            setFont(ctx, 22 * u, "800", true); val w1 = ctx.measureText(s1)
+            setFont(ctx, 12 * u, "700"); val w2 = ctx.measureText(s2)
             val lapStr = if (S.mode == "train") "${S.trainer!!.sec.short}  ${S.trainer!!.runs}回目" else if (S.mode == "race") "LAP ${min(max(pl.lap, 1), S.laps)}/${S.laps}" else if (S.mode == "quali") "LAP ${max(0, min(pl.lap, S.laps))}/${S.laps}" else "LAP ${max(0, pl.lap)}"
-            ctx.font = "700 ${13 * u}px $FONT"; val w3 = ctx.measureText(lapStr)
+            setFont(ctx, 13 * u, "700"); val w3 = ctx.measureText(lapStr)
             val pw = w1 + w2 + w3 + 34
             panel(ctx, bx, by, pw, bh, 8.0); posRight = bx + pw
             ctx.textBaseline = "middle"
             text(ctx, s1, bx + 10, by + bh / 2 + 1, (if (S.mode == "race") 22.0 else 14.0) * u, if (S.mode == "race") "#ffb347" else "#fff", "left", "800", true)
-            ctx.font = "italic 800 ${(if (S.mode == "race") 22.0 else 14.0) * u}px $FONT"; val ww = ctx.measureText(s1)
+            setFont(ctx, (if (S.mode == "race") 22.0 else 14.0) * u, "800", true); val ww = ctx.measureText(s1)
             text(ctx, s2, bx + 12 + ww, by + bh / 2 + 4, 12 * u, "rgba(255,255,255,0.7)")
             text(ctx, lapStr, bx + pw - 10, by + bh / 2 + 1, 13 * u, "#fff", "right")
             ctx.textBaseline = "alphabetic"
@@ -118,7 +131,7 @@ class Hud {
             cornerT -= dt; val a = sat(cornerT / 0.5) * sat((2.6 - cornerT) / 0.25)
             ctx.globalAlpha = a * 0.95
             val cy = h * 0.115 + 62 * u + 44 * u
-            ctx.font = "italic 800 ${17 * u}px $FONT"; val tw = ctx.measureText(cornerName)
+            setFont(ctx, 17 * u, "800", true); val tw = ctx.measureText(cornerName)
             rr(ctx, w / 2 - tw / 2 - 14, cy - 15 * u, tw + 28, 24 * u, 12 * u); ctx.fillStyle = "rgba(8,12,22,0.55)"; ctx.fill()
             text(ctx, cornerName, w / 2, cy + 3 * u, 17 * u, "#fff", "center", "800", true)
             ctx.globalAlpha = 1.0
@@ -180,7 +193,7 @@ class Hud {
         else if (S.mode == "race" && S.leaderFinished && !pl.finished) { warn = "ファイナルラップ"; wcol = "#fff" }
         if (warn != null) {
             val y = h * 0.2
-            ctx.font = "800 ${14 * u}px $FONT"; val tw = ctx.measureText(warn)
+            setFont(ctx, 14 * u, "800"); val tw = ctx.measureText(warn)
             rr(ctx, w / 2 - tw / 2 - 14, y - 16 * u, tw + 28, 24 * u, 6.0); ctx.fillStyle = "rgba(8,12,22,0.72)"; ctx.fill()
             text(ctx, warn, w / 2, y + 1 * u, 14 * u, wcol, "center", "800")
         }
@@ -193,7 +206,7 @@ class Hud {
             val a = sat(m.t / 0.15) * sat((m.dur - m.t) / 0.4)
             ctx.globalAlpha = a
             val sz = (if (m.big) 34.0 else 20.0) * u
-            ctx.font = "italic 800 ${sz}px $FONT"; val tw = ctx.measureText(m.text)
+            setFont(ctx, sz, "800", true); val tw = ctx.measureText(m.text)
             rr(ctx, w / 2 - tw / 2 - 18, my - sz * 0.95, tw + 36, sz * 1.4, 8.0); ctx.fillStyle = "rgba(8,12,22,0.7)"; ctx.fill()
             text(ctx, m.text, w / 2, my, sz, m.color, "center", "800", true)
             ctx.globalAlpha = 1.0; my += sz * 1.6
@@ -216,7 +229,7 @@ class Hud {
         ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 1.5; ctx.stroke()
         ctx.save(); rr(ctx, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 11.0); ctx.clip()
         fun half(side: Int, v: Double, col: String) {
-            val g = gradCache.getOrPut("$side|$mid|${r.w}|$col") { ctx.createLinearGradient(mid, 0.0, mid + side * r.w / 2, 0.0).also { it.addColorStop(0.0, col + "30"); it.addColorStop(1.0, col) } }
+            val g = pedalGrad(ctx, side, mid, r.w, col)
             ctx.fillStyle = g; ctx.globalAlpha = 0.14; ctx.fillRect(if (side < 0) r.x else mid, r.y, r.w / 2, r.h)
             if (v > 0.001) { val fw = dead + span * v + (if (v >= 0.999) edge else 0.0); ctx.globalAlpha = 0.35 + 0.55 * v; ctx.fillRect(if (side < 0) mid - fw else mid, r.y, fw, r.h) }
             ctx.globalAlpha = 1.0
@@ -233,7 +246,7 @@ class Hud {
         fun lab(side: Int, name: String, v: Double) {
             val x = if (side < 0) r.x + 12 else r.x + r.w - 12; val al = if (side < 0) "left" else "right"
             text(ctx, if (side < 0) "◀ $name" else "$name ▶", x, r.y + 17 * u, 11 * u, "rgba(255,255,255,0.8)", al, "800", true)
-            text(ctx, "${jsRound(v * 100)}", x, r.y + 42 * u, 22 * u, if (v > 0.001) "#fff" else "rgba(255,255,255,0.35)", al, "800", true)
+            text(ctx, istr(jsRound(v * 100)), x, r.y + 42 * u, 22 * u, if (v > 0.001) "#fff" else "rgba(255,255,255,0.35)", al, "800", true)
         }
         lab(if (swap) 1 else -1, "ACCEL", thr); lab(if (swap) -1 else 1, "BRAKE", brk)
         val alert = if (c.lockedF && c.speed > 4) "LOCK" else if (c.kR > 0.3 && c.speed > 2) "SPIN" else null
@@ -271,9 +284,9 @@ class Hud {
         val gtxt = if (c.gear == 0) "R" else (if (c.shiftT > 0) (if (c.nextGear == 0) "R" else c.nextGear.toString()) else c.gear.toString())
         text(ctx, gtxt, cx, by + 2, 36 * u, if (c.limiter) "#ff5040" else "#fff", "center", "800", true)
         val kmh = jsRound(abs(c.speed) * 3.6)
-        text(ctx, kmh.toString(), x0 + cw * 0.3, by, 25 * u, "#fff", "right", "800", true)
+        text(ctx, istr(kmh), x0 + cw * 0.3, by, 25 * u, "#fff", "right", "800", true)
         text(ctx, "km/h", x0 + cw * 0.3 + 3, by, 8.5 * u, "rgba(255,255,255,0.65)", "left", "700")
-        text(ctx, "${jsRound(rpm / 10) * 10}", x0 + cw - 30 * u, by, 13 * u, "rgba(255,255,255,0.9)", "right", "700")
+        text(ctx, istr(jsRound(rpm / 10) * 10), x0 + cw - 30 * u, by, 13 * u, "rgba(255,255,255,0.9)", "right", "700")
         text(ctx, "rpm", x0 + cw - 27 * u, by, 8.5 * u, "rgba(255,255,255,0.6)", "left", "700")
     }
 
@@ -294,8 +307,8 @@ class Hud {
             text(ctx, v, rxe, y + 8.5 * u, 10 * u, if (warn) "#ff5040" else "#fff", "right", "700")
         }
         var y = y0 + 6
-        bar("F", 1 - c.wearF, tempColor(ty, c.tempF), "${jsRound((1 - c.wearF) * 100)}", c.wearF > 0.72, y); y += rh
-        bar("R", 1 - c.wearR, tempColor(ty, c.tempR), "${jsRound((1 - c.wearR) * 100)}", c.wearR > 0.72, y); y += rh
+        bar("F", 1 - c.wearF, tempColor(ty, c.tempF), istr(jsRound((1 - c.wearF) * 100)), c.wearF > 0.72, y); y += rh
+        bar("R", 1 - c.wearR, tempColor(ty, c.tempR), istr(jsRound((1 - c.wearR) * 100)), c.wearR > 0.72, y); y += rh
         val cap = if (S.mode == "race") S.laps * S.T.fuelPerLap * 1.04 + 4 else 40.0; val low = c.fuel < S.T.fuelPerLap * 1.2
         bar("燃", sat(c.fuel / cap), if (low) "#ff5040" else "#7fb6ff", "${f1(c.fuel / S.T.fuelPerLap)}周", low, y); y += rh
         val dmg = c.dmgF + c.dmgR + c.dmgS; val sy = y + 9.5 * u
@@ -354,7 +367,7 @@ class Hud {
             val big = cue.sev == "urgent"
             ctx.globalAlpha = a
             val sz = (if (big) 22.0 else 15.0) * u
-            ctx.font = "800 ${sz}px $FONT"; val tw = ctx.measureText(cue.text)
+            setFont(ctx, sz, "800"); val tw = ctx.measureText(cue.text)
             val bw = tw + 58 * u; val bh = (if (big) 34.0 else 28.0) * u; val bx = w / 2 - bw / 2; val by = L.pause.y + 61 * u
             rr(ctx, bx, by, bw, bh, bh / 2); ctx.fillStyle = "rgba(8,12,22,0.82)"; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2.0; ctx.stroke()
             ctx.beginPath(); ctx.arc(bx + bh / 2, by + bh / 2, bh * 0.36, 0.0, 6.3); ctx.fillStyle = col; ctx.fill()
@@ -404,14 +417,14 @@ class Hud {
         if (dl != null && running && !flashing) {
             val col = if (dl <= 0) "#3fe07f" else "#ff5a4a"
             text(ctx, (if (dl >= 0) "+" else "−") + f2(abs(dl)), cx + pw / 2 - 12, y0 + 24 * u, 17 * u, col, "right", "800", true)
-        } else if (S.mode == "race") { val rt = fmtTime(S.raceTime); text(ctx, rt.substring(0, rt.length - 2), cx + pw / 2 - 12, y0 + 22 * u, 12 * u, "rgba(255,255,255,0.7)", "right", "700") }
-        text(ctx, "LAST ${fmtTime(pl.lastLap)}", cx - pw / 2 + 12, y0 + 40 * u, 10.5 * u, if (pl.lastLap != null && !pl.lastValid) "#ffd23a" else "rgba(255,255,255,0.85)", "left", "700")
-        text(ctx, "BEST ${fmtTime(pl.bestLap)}", cx + pw / 2 - 12, y0 + 40 * u, 10.5 * u, "#d7a6ff", "right", "700")
+        } else if (S.mode == "race") { val rts = mRace.of(floor(S.raceTime * 10)) { val rt = fmtTime(S.raceTime); rt.substring(0, rt.length - 2) }; text(ctx, rts, cx + pw / 2 - 12, y0 + 22 * u, 12 * u, "rgba(255,255,255,0.7)", "right", "700") }
+        text(ctx, mLast.of(pl.lastLap ?: -1.0) { "LAST ${fmtTime(pl.lastLap)}" }, cx - pw / 2 + 12, y0 + 40 * u, 10.5 * u, if (pl.lastLap != null && !pl.lastValid) "#ffd23a" else "rgba(255,255,255,0.85)", "left", "700")
+        text(ctx, mBest.of(pl.bestLap ?: -1.0) { "BEST ${fmtTime(pl.bestLap)}" }, cx + pw / 2 - 12, y0 + 40 * u, 10.5 * u, "#d7a6ff", "right", "700")
         val sw = (pw - 24 - 8) / 3
         for (k in 0 until 3) {
             val x = cx - pw / 2 + 12 + k * (sw + 4); val y = y0 + 45 * u
             val f = secFlash[k]
-            var col = "rgba(255,255,255,0.14)"; var label = "S${k + 1}"
+            var col = "rgba(255,255,255,0.14)"; var label = SLABEL[k]
             val tcur = pl.curSec[k]
             if (tcur != null) { col = f?.col ?: "#f2c230"; label = f2(tcur) }
             else if (f != null && t - f.t0 < 4) { col = f.col; label = f2(f.time) }

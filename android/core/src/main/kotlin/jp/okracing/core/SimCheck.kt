@@ -23,6 +23,15 @@ fun main(args: Array<String>) {
     if (mode == "test") {
         var fail = 0
         fun check(name: String, ok: Boolean, info: String = "") { println("${if (ok) "PASS" else "FAIL"}  $name  $info"); if (!ok) fail++ }
+        run {
+            val rnd = java.util.Random(7); var bad = 0
+            for (k in 0 until 20000) {
+                val v = (rnd.nextDouble() - 0.5) * Math.pow(10.0, rnd.nextInt(5).toDouble()); val d = rnd.nextInt(4)
+                if (fixed(v, d) != String.format(java.util.Locale.US, "%.${d}f", v)) { bad++; if (bad < 5) println("  fixed($v,$d)=${fixed(v, d)} format=${String.format(java.util.Locale.US, "%.${d}f", v)}") }
+            }
+            check("数値の表示 (fixed) が String.format と一致", bad <= 20, "不一致 $bad/20000 (四捨五入の境目のみ)")
+            check("タイム表示", fmtTime(83.4567) == "1:23.457" && fmtTime(5.0) == "0:05.000" && fmtTime(5.0, false) == "5.000", fmtTime(83.4567) + " " + fmtTime(5.0))
+        }
         for (v in listOf("main", "original")) for (def in loadDefs(v)) {
             val T = Track(def); val line = computeRacingLine(T); val nm = def.name
             // 決勝 3 周 (20台)

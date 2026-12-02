@@ -13,6 +13,7 @@ object CarSprite {
     private const val SW = 5.4; private const val SH = 2.9
     class Spr(val bmp: Bitmap, val w: Double, val h: Double)
     private val cache = HashMap<String, Spr>()
+    private val fast = java.util.IdentityHashMap<Team, Array<Spr?>>()
 
     fun shade(c: Int, f: Double): Int {
         var r = Color.red(c).toDouble(); var g = Color.green(c).toDouble(); var b = Color.blue(c).toDouble()
@@ -21,8 +22,13 @@ object CarSprite {
     }
 
     fun sprite(team: Team, noFront: Boolean = false, noRear: Boolean = false, ghost: Boolean = false, number: Int? = null): Spr {
+        // 毎フレーム 20 台分の文字列キーを作らないよう、チームごとの配列で先に探す
+        val fi = (if (noFront) 1 else 0) + (if (noRear) 2 else 0) + (if (ghost) 4 else 0)
+        val ni = if (number == null) 0 else if (number in 0..98) number + 1 else -1
+        val arr = if (ni >= 0) fast.getOrPut(team) { arrayOfNulls(8 * 100) } else null
+        if (arr != null) arr[fi * 100 + ni]?.let { return it }
         val key = "${team.c1}${team.c2}${team.c3}|${if (noFront) 1 else 0}${if (noRear) 1 else 0}${if (ghost) 1 else 0}|${number ?: ""}"
-        cache[key]?.let { return it }
+        cache[key]?.let { if (arr != null) arr[fi * 100 + ni] = it; return it }
         val cv = OffCanvas((SW * SPR_SCALE).roundToInt(), (SH * SPR_SCALE).roundToInt())
         val g = cv.ctx
         g.translate(cv.width / 2.0, cv.height / 2.0)

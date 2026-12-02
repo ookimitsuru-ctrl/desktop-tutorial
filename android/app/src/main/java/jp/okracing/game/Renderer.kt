@@ -25,7 +25,9 @@ private fun rnd() = Math.random()
 
 class Cam { var x = 0.0; var y = 0.0; var ang = 0.0; var scale = 4.0; var init = false; var shake = 0.0; var lx = 0.0; var ly = 0.0; var rot = 0.0; var ax = 0.0; var ay = 0.0; var mode = "up" }
 class Skid(var x1: Double, var y1: Double, var x2: Double, var y2: Double, var a: Double)
-class Part(val type: Int, var x: Double, var y: Double, var vx: Double, var vy: Double, var life: Double, val max: Double, var size: Double, val grow: Double)
+class Part(var type: Int, var x: Double, var y: Double, var vx: Double, var vy: Double, var life: Double, var max: Double, var size: Double, var grow: Double) {
+    fun set(type: Int, x: Double, y: Double, vx: Double, vy: Double, life: Double, size: Double, grow: Double): Part { this.type = type; this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.life = life; max = life; this.size = size; this.grow = grow; return this }
+}
 class TrackPaths { val asphalt = Path(); val lineL = Path(); val lineR = Path(); val kerbA = Path(); val kerbB = Path(); val gravel = Path(); val wall = Path(); val tyre = Path(); val tyreW = Path(); val rubber = Path(); val deck = Path(); val patch = Path(); val seam = Path(); var assist: Array<Path>? = null
     fun get(k: String): Path = when (k) { "asphalt" -> asphalt; "lineL" -> lineL; "lineR" -> lineR; "kerbA" -> kerbA; "kerbB" -> kerbB; "gravel" -> gravel; "wall" -> wall; "tyre" -> tyre; "tyreW" -> tyreW; "rubber" -> rubber; "deck" -> deck; "patch" -> patch; else -> seam } }
 class Box(val team: Team, val rect: Path, val bar: Path, val door: Path)
@@ -40,18 +42,20 @@ class Renderer(var T: Track, var line: RacingLine) {
     var dpr = 1.0; var w = 0.0; var h = 0.0
     val cam = Cam()
     val skids = ArrayList<Skid>(); var skidHead = 0; val SKID_MAX = 1400
-    val parts = ArrayList<Part>(); val PART_MAX = 420
+    val parts = ArrayList<Part>(); val PART_MAX = 420; private val partPool = ArrayList<Part>(); private val streakP = arrayOf(Path(), Path())
     val lastWheel = HashMap<Car, DoubleArray>()
     var time = 0.0
     var assist: ByteArray? = null
     var lineAssistOn = false
     private val paths = HashMap<Chunk, TrackPaths>()
-    private val visKey = ArrayList<Int>(); private val visKeyPrev = ArrayList<Int>(); private val mergeCache = HashMap<String, Path>()
+    private var visKey = IntArray(0); private var visKeyPrev = IntArray(0); private var visN = 0; private var visNPrev = -1; private val mergeCache = HashMap<String, Path>()
     private val visList = ArrayList<TrackPaths>(); private val visBridgeList = ArrayList<Boolean>()
     private var pathGen = 0; private var mergeGen = -1
     lateinit var mark: Marks
     val scenery = ArrayList<Scenery>()
     private val treeGrid = HashMap<Long, ArrayList<Tree>>(); private val treeCell = 120.0
+    // 木の格子を配列にしたもの (描画時に HashMap<Long> を引くと毎回 Long を作るため)
+    private var treeArr: Array<Array<Tree>?> = emptyArray(); private var treeX0 = 0L; private var treeY0 = 0L; private var treeNX = 0; private var treeNY = 0
     lateinit var minimap: Minimap
     private val treeSpr = ArrayList<Bitmap>(); private val partSpr = ArrayList<Bitmap>()
     private lateinit var grassPattern: Pattern; private lateinit var gravelPattern: Pattern; private lateinit var crowdPattern: Pattern
@@ -241,6 +245,10 @@ class Renderer(var T: Track, var line: RacingLine) {
             val t = Tree(x, y, size, kind)
             treeGrid.getOrPut(floor(x / treeCell).toLong() * 100003L + floor(y / treeCell).toLong()) { ArrayList() }.add(t)
         }
+        treeX0 = floor((T.minX - 170) / treeCell).toLong(); treeY0 = floor((T.minY - 170) / treeCell).toLong()
+        treeNX = (floor((T.maxX + 170) / treeCell).toLong() - treeX0 + 1).toInt(); treeNY = (floor((T.maxY + 170) / treeCell).toLong() - treeY0 + 1).toInt()
+        treeArr = arrayOfNulls(treeNX * treeNY)
+        for (gx in 0 until treeNX) for (gy in 0 until treeNY) treeGrid[(gx + treeX0) * 100003L + (gy + treeY0)]?.let { treeArr[gx * treeNY + gy] = it.toTypedArray() }
     }
 
     private fun buildSprites() {
@@ -317,8 +325,9 @@ class Renderer(var T: Track, var line: RacingLine) {
         else { val o = skids[skidHead]; o.x1 = x1; o.y1 = y1; o.x2 = x2; o.y2 = y2; o.a = a; skidHead = (skidHead + 1) % SKID_MAX }
     }
     fun addPart(type: Int, x: Double, y: Double, vx: Double, vy: Double, life: Double, size: Double, grow: Double) {
-        if (parts.size >= PART_MAX) parts.removeAt(0)
-        parts.add(Part(type, x, y, vx, vy, life, life, size, grow))
+        // 消えた粒は partPool に戻して使い回す (火花・煙は毎秒数百個出るため)
+        val p = if (parts.size >= PART_MAX) parts.removeAt(0) else if (partPool.isNotEmpty()) partPool.removeAt(partPool.size - 1) else null
+        parts.add(p?.set(type, x, y, vx, vy, life, size, grow) ?: Part(type, x, y, vx, vy, life, life, size, grow))
     }
     fun clearEffects() { skids.clear(); skidHead = 0; skidVer++; parts.clear(); lastWheel.clear() }
 
@@ -383,7 +392,7 @@ class Renderer(var T: Track, var line: RacingLine) {
         var i = parts.size - 1
         while (i >= 0) {
             val p = parts[i]; p.life -= dt
-            if (p.life <= 0) { parts[i] = parts[parts.size - 1]; parts.removeAt(parts.size - 1); i--; continue }
+            if (p.life <= 0) { partPool.add(p); parts[i] = parts[parts.size - 1]; parts.removeAt(parts.size - 1); i--; continue }
             p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2.2; p.vy *= 1 - dt * 2.2; p.size += p.grow * dt
             i--
         }
@@ -394,15 +403,16 @@ class Renderer(var T: Track, var line: RacingLine) {
         val v = tspeed
         val zf = if (zoom == "near") 0.78 else if (zoom == "far") 1.3 else 1.0
         val t = sat((v - 6) / 84); val tt = (t * t * (3 - 2 * t)).pow(1.3)
-        val scale: Double; val ax: Double; val ay: Double; val targetAng: Double?
-        if (mode == "right") { scale = w / (lerp(70.0, 330.0, tt) * zf); ax = w * 0.3; ay = h * 0.47; targetAng = tyaw }
-        else if (mode == "north") { scale = h / (lerp(95.0, 290.0, tt) * zf); ax = w * 0.5; ay = h * 0.47; targetAng = null }
-        else { scale = h / (lerp(32.0, 176.0, tt) * zf); ax = w * 0.5; ay = h * 0.68; targetAng = tyaw }
+        // (向きは Double? にすると毎フレーム箱詰めのオブジェクトができるので、有無を別に持つ)
+        val scale: Double; val ax: Double; val ay: Double; val hasAng = mode != "north"; val targetAng = tyaw
+        if (mode == "right") { scale = w / (lerp(70.0, 330.0, tt) * zf); ax = w * 0.3; ay = h * 0.47 }
+        else if (mode == "north") { scale = h / (lerp(95.0, 290.0, tt) * zf); ax = w * 0.5; ay = h * 0.47 }
+        else { scale = h / (lerp(32.0, 176.0, tt) * zf); ax = w * 0.5; ay = h * 0.68 }
         if (!cam.init || snap) {
-            cam.x = tx; cam.y = ty; cam.scale = scale; cam.ang = targetAng ?: 0.0; cam.init = true; cam.lx = 0.0; cam.ly = 0.0
+            cam.x = tx; cam.y = ty; cam.scale = scale; cam.ang = if (hasAng) targetAng else 0.0; cam.init = true; cam.lx = 0.0; cam.ly = 0.0
         } else {
             cam.scale += (scale - cam.scale) * min(1.0, dt * 1.8)
-            if (targetAng != null) {
+            if (hasAng) {
                 val d = atan2(sin(targetAng - cam.ang), cos(targetAng - cam.ang))
                 cam.ang += clamp(d * min(1.0, dt * 6.5), -dt * 3.2, dt * 3.2)
             }
@@ -445,11 +455,16 @@ class Renderer(var T: Track, var line: RacingLine) {
         // 見えている区間の一覧。少し広めに取り、一覧が変わったときだけ区間をまとめたパスを作り直す
         // (毎フレーム作り直すと、パスの組み立てと GPU 側の再計算でカクつきの原因になる)
         val vr2 = vr + 15
-        visKey.clear()
-        for ((ci, ch) in T.chunks.withIndex()) { val dx = ch.cx - vx; val dy = ch.cy - vy; val rr = vr2 + ch.r; if (dx * dx + dy * dy < rr * rr) visKey.add(ci) }
-        if (visKey != visKeyPrev || mergeGen != pathGen) {
-            visKeyPrev.clear(); visKeyPrev.addAll(visKey); mergeCache.clear(); mergeGen = pathGen
-            visList.clear(); visBridgeList.clear(); for (ci in visKey) { val ch = T.chunks[ci]; visList.add(paths[ch]!!); visBridgeList.add(ch.bridge) }
+        // (番号は Int の配列で持つ。ArrayList<Int> だと毎フレーム箱詰めのオブジェクトができる)
+        val nCh = T.chunks.size
+        if (visKey.size < nCh) { visKey = IntArray(nCh); visKeyPrev = IntArray(nCh); visNPrev = -1 }
+        visN = 0
+        for (ci in 0 until nCh) { val ch = T.chunks[ci]; val dx = ch.cx - vx; val dy = ch.cy - vy; val rr = vr2 + ch.r; if (dx * dx + dy * dy < rr * rr) visKey[visN++] = ci }
+        var same = visN == visNPrev
+        if (same) for (q in 0 until visN) if (visKey[q] != visKeyPrev[q]) { same = false; break }
+        if (!same || mergeGen != pathGen) {
+            System.arraycopy(visKey, 0, visKeyPrev, 0, visN); visNPrev = visN; mergeCache.clear(); mergeGen = pathGen
+            visList.clear(); visBridgeList.clear(); for (cj in 0 until visN) { val ci = visKey[cj]; val ch = T.chunks[ci]; visList.add(paths[ch]!!); visBridgeList.add(ch.bridge) }
         }
         val vis = visList; val visBridge = visBridgeList
         fun merge(key: String, bridge: Boolean): Path = mergeCache.getOrPut(if (bridge) "B$key" else key) { val p = Path(); for (k in vis.indices) if (visBridge[k] == bridge) p.addPath(vis[k].get(key)); p }
@@ -538,10 +553,10 @@ class Renderer(var T: Track, var line: RacingLine) {
         val M = mark
         ctx.strokeStyle = "rgba(245,245,240,0.85)"; ctx.lineWidth = max(0.18, lw); ctx.stroke(M.pitLineA)
         ctx.strokeStyle = "rgba(250,210,60,0.9)"; ctx.stroke(M.pitLineB)
-        for (b in M.boxes) { ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = max(0.14, lw); ctx.stroke(b.rect); ctx.fillStyle = b.team.c1; ctx.fill(b.bar) }
+        for (bi in 0 until M.boxes.size) { val b = M.boxes[bi]; ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = max(0.14, lw); ctx.stroke(b.rect); ctx.fillStyle = b.team.c1; ctx.fill(b.bar) }
         ctx.fillStyle = "#d5d8dc"; ctx.fill(M.garage)
         ctx.fillStyle = "#8f959d"; ctx.fill(M.garageRoof)
-        for (b in M.boxes) { ctx.fillStyle = b.team.c1; ctx.fill(b.door) }
+        for (bi in 0 until M.boxes.size) { val b = M.boxes[bi]; ctx.fillStyle = b.team.c1; ctx.fill(b.door) }
         ctx.strokeStyle = "#eceff2"; ctx.lineWidth = 0.9; ctx.lineCap = "butt"; ctx.stroke(M.pitWall)
         ctx.strokeStyle = "#2b5fb8"; ctx.lineWidth = 0.28; ctx.stroke(M.pitWall)
         ctx.fillStyle = "#f4f4f4"; ctx.fill(M.checkA); ctx.fillStyle = "#111"; ctx.fill(M.checkB)
@@ -551,11 +566,11 @@ class Renderer(var T: Track, var line: RacingLine) {
         M.gantryLights.forEachIndexed { k, p -> ctx.fillStyle = if (k < on) "#ff2a1a" else if (session.lightsOut && session.stateT < 2.5) "#2bff6a" else "#3a0d0a"; ctx.beginPath(); ctx.arc(p.x, p.y, 0.55, 0.0, TAU); ctx.fill() }
     }
     private fun drawBoards(ctx: Ctx2D, vx: Double, vy: Double, vr: Double) {
-        for (b in mark.boards) {
+        for (bi in 0 until mark.boards.size) { val b = mark.boards[bi]
             val dx = b.x - vx; val dy = b.y - vy; if (dx * dx + dy * dy > vr * vr) continue
             ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.h + PI / 2)
             ctx.fillStyle = "#f5f5f5"; ctx.fillRect(-1.5, -0.9, 3.0, 1.8)
-            ctx.fillStyle = "#111"; ctx.font = "bold 1.5px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(b.n.toString(), 0.0, 0.08)
+            ctx.fillStyle = "#111"; ctx.font = "bold 1.5px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(istr(b.n), 0.0, 0.08)
             ctx.restore()
         }
     }
@@ -566,7 +581,7 @@ class Renderer(var T: Track, var line: RacingLine) {
         val r = vr * 1.5 + 30
         if (skidBuilt != skidVer || hypot(vx - skidCx, vy - skidCy) > vr * 0.4) {
             skidBuilt = skidVer; skidCx = vx; skidCy = vy; skidP1.rewind(); skidP2.rewind(); val r2 = r * r
-            for (k in skids) { val dx = k.x1 - vx; val dy = k.y1 - vy; if (dx * dx + dy * dy > r2) continue; val p = if (k.a > 0.4) skidP2 else skidP1; p.mv(k.x1, k.y1); p.ln(k.x2, k.y2) }
+            for (ki in 0 until skids.size) { val k = skids[ki]; val dx = k.x1 - vx; val dy = k.y1 - vy; if (dx * dx + dy * dy > r2) continue; val p = if (k.a > 0.4) skidP2 else skidP1; p.mv(k.x1, k.y1); p.ln(k.x2, k.y2) }
         }
         ctx.lineCap = "round"; ctx.lineWidth = 0.34
         ctx.strokeStyle = "rgba(12,12,14,0.3)"; ctx.stroke(skidP1)
@@ -575,8 +590,8 @@ class Renderer(var T: Track, var line: RacingLine) {
     private fun drawParts(ctx: Ctx2D, upper: Boolean) {
         if (parts.isEmpty() || upper) return   // 立体交差の上段に乗るパーティクルは無い (Web 版も同じ)
         val px = 1 / cam.scale
-        val streak = arrayOf(Path(), Path())
-        for (p in parts) {
+        val streak = streakP; streak[0].rewind(); streak[1].rewind()
+        for (pi in 0 until parts.size) { val p = parts[pi]
             val a = p.life / p.max; ctx.globalAlpha = if (p.type == 4) min(1.0, a * 2) else a
             val sz = if (p.type == 4) max(p.size, px * 2.2) else max(0.1, p.size)
             ctx.drawImage(partSpr[p.type], p.x - sz, p.y - sz, sz * 2, sz * 2)
@@ -590,13 +605,13 @@ class Renderer(var T: Track, var line: RacingLine) {
     }
     private fun drawScenery(ctx: Ctx2D, vx: Double, vy: Double, vr: Double, cfg: Cfg) {
         val lw = 1 / cam.scale
-        for (o in scenery) {
+        for (oi in 0 until scenery.size) { val o = scenery[oi]
             val dx = o.x - vx; val dy = o.y - vy; val rr = vr + o.r; if (dx * dx + dy * dy > rr * rr) continue
             when (o.type) {
                 "stand" -> {
                     ctx.fillStyle = o.col; ctx.fill(o.body)
                     if (cfg.quality != "low") { ctx.fillStyle = crowdPattern; ctx.fill(o.body) }
-                    ctx.strokeStyle = "rgba(30,34,40,0.4)"; ctx.lineWidth = 0.4; for (r in o.rows) ctx.stroke(r)
+                    ctx.strokeStyle = "rgba(30,34,40,0.4)"; ctx.lineWidth = 0.4; for (ri in 0 until o.rows.size) ctx.stroke(o.rows[ri])
                     ctx.fillStyle = "rgba(225,230,236,0.92)"; ctx.fill(o.roof)
                     ctx.strokeStyle = "rgba(40,44,50,0.5)"; ctx.lineWidth = max(0.2, lw); ctx.stroke(o.body)
                 }
@@ -629,8 +644,8 @@ class Renderer(var T: Track, var line: RacingLine) {
         }
         if (cfg.quality == "low") return
         val G = treeCell; val x0 = floor((vx - vr) / G).toLong(); val x1 = floor((vx + vr) / G).toLong(); val y0 = floor((vy - vr) / G).toLong(); val y1 = floor((vy + vr) / G).toLong()
-        for (gx in x0..x1) for (gy in y0..y1) {
-            val a = treeGrid[gx * 100003L + gy] ?: continue
+        for (gx in max(x0, treeX0)..min(x1, treeX0 + treeNX - 1)) for (gy in max(y0, treeY0)..min(y1, treeY0 + treeNY - 1)) {
+            val a = treeArr[((gx - treeX0) * treeNY + (gy - treeY0)).toInt()] ?: continue
             for (t in a) { val s = t.size; ctx.drawImage(treeSpr[t.kind], t.x - s, t.y - s, s * 2.13, s * 2.13) }
         }
     }

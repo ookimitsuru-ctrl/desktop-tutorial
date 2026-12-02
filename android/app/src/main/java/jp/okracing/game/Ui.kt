@@ -32,7 +32,16 @@ fun wrapText(ctx: Ctx2D, s: String, maxW: Double): List<String> {
     }
     return out
 }
-fun setFont(ctx: Ctx2D, size: Double, weight: String = "700", italic: Boolean = false) { ctx.font = "${if (italic) "italic " else ""}$weight ${size}px $UFONT" }
+fun setFont(ctx: Ctx2D, size: Double, weight: String = "700", italic: Boolean = false) { ctx.font = fontStr(size, weight, italic) }
+// フォント指定の文字列は毎フレーム数十回作っていたので、最近使った 96 通りを覚えておく
+private val fcSize = DoubleArray(96); private val fcW = arrayOfNulls<String>(96); private val fcIt = BooleanArray(96); private val fcStr = arrayOfNulls<String>(96); private var fcN = 0; private var fcNext = 0
+private fun fontStr(size: Double, weight: String, italic: Boolean): String {
+    for (k in 0 until fcN) if (fcSize[k] == size && fcIt[k] == italic && fcW[k] == weight) return fcStr[k]!!
+    val s = "${if (italic) "italic " else ""}$weight ${size}px $UFONT"
+    val k = fcNext; fcNext = (fcNext + 1) % 96; if (fcN < 96) fcN++
+    fcSize[k] = size; fcW[k] = weight; fcIt[k] = italic; fcStr[k] = s
+    return s
+}
 
 /** タイトルロゴ: 「Formula」(オレンジの箱) +「simulator」 */
 fun drawLogo(ctx: Ctx2D, cx: Double, baseY: Double, size: Double, accent: String) {
@@ -343,3 +352,7 @@ class UiRoot {
     }
     fun resetScroll() { scroll = 0.0; vel = 0.0 }
 }
+
+/** 整数の文字列 (0〜20000 は一度作ったものを使い回す。速度・回転数・残量の表示が毎フレーム新しい文字列を作らないように) */
+private val istrCache = arrayOfNulls<String>(20001)
+fun istr(n: Int): String { if (n < 0 || n > 20000) return n.toString(); return istrCache[n] ?: n.toString().also { istrCache[n] = it } }

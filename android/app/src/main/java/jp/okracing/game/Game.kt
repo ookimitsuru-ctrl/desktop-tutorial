@@ -328,11 +328,15 @@ class Game(context: Context) {
             input.showTyres = input.showPit && (S.player.pitRequest || (S.player.pit != null && S.player.pit!!.state != "out"))
             input.update(dt)
             S.playerInput.throttle = input.throttle.pow(1.25); S.playerInput.brake = input.brake
+            prof?.invoke(0)
             S.update(dt)
+            prof?.invoke(1)
             handleEvents(); updateAssist()
             R.updateEffects(S, dt)
             R.updateCamera(S.player.car.x, S.player.car.y, S.player.car.yaw, S.player.car.speed, cfg.camera, cfg.zoom, dt)
+            prof?.invoke(2)
             if (drawEnabled) R.render(ctx, S, rcfg(), dt)
+            prof?.invoke(3)
             if (cfg.quality == "auto") {
                 perfAcc += dt; perfN++
                 if (perfN >= 180) {
@@ -342,7 +346,9 @@ class Game(context: Context) {
             }
             ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
             if (drawEnabled) hud.draw(ctx, layout!!, S, input, cfg, R, dt)
+            prof?.invoke(4)
             audio.update(S, R.cam.rot)
+            prof?.invoke(5)
             if (resultsTimer > 0) { resultsTimer += dt; if (resultsTimer > 1.2) { resultsTimer = 0.0; showResults() } }
             if (reviewT > 0) { reviewT -= dt; if (reviewT <= 0) { reviewT = 0.0; showTrainReview() } }
         } else if ((state == "pause" || state == "results" || state == "review") && S != null) {
@@ -367,6 +373,8 @@ class Game(context: Context) {
     // ---------------------------------------------------------------- 自動テスト用
     var autotest: AutoTest? = null
     var drawEnabled = true
+    /** 計測用 (ProfTest): 1 フレームの区切りごとに呼ぶ。0=入力 1=シミュレーション 2=効果・カメラ 3=コース描画 4=HUD 5=音 */
+    var prof: ((Int) -> Unit)? = null
     internal fun autoResume() = resume()
     internal fun autoToMenu() = toMenu()
     internal fun autoLoadTrack(id: String) { if (id != T.id) { loadTrack(id); startDemo() } }
