@@ -13,7 +13,6 @@ import kotlin.math.*
 @SuppressLint("ViewConstructor")
 class GameView(context: Context, private val game: Game) : SurfaceView(context), SurfaceHolder.Callback {
     @Volatile private var running = false
-    private var thread: Thread? = null
     private val density = resources.displayMetrics.density.toDouble()
     @Volatile private var viewW = 0; @Volatile private var viewH = 0
     @Volatile private var surfW = 0; @Volatile private var surfH = 0
@@ -72,70 +71,67 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
     override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { surfW = w; surfH = hh }
     override fun surfaceDestroyed(h: SurfaceHolder) { surfaceOk = false; stop() }
 
+    // ---- 描画ループ ----
+    // 画面の書き換えの合図 (Choreographer の vsync) に合わせて 1 フレームずつ描く専用スレッド。
+    // 以前は自前のループで経過時間を測っていたが、バッファ待ちの揺れで「26ms → 7ms」のような計測のばらつきが出て、
+    // 実際の表示間隔は一定なのに車が 1 フレーム分前後にずれ、カクついて見えていた (端末の自動テストで 25ms 超が約 0.9%)。
+    // vsync の時刻は表示の時刻そのものなので、その差を経過時間に使う。
+    private var looper: android.os.HandlerThread? = null
+    private var choreo: Choreographer? = null
+    private var lastVs = 0L; private var hzCheck = 0
+    private var bufW = 0; private var bufH = 0
+    private val frameCb = object : Choreographer.FrameCallback {
+        override fun doFrame(t: Long) {
+            if (!running) return
+            choreo?.postFrameCallback(this)
+            try { renderFrame(t) } catch (e: Throwable) { }
+        }
+    }
+
     fun start() {
         if (running || !surfaceOk) return
-        running = true
-        thread = Thread({ loop() }, "game").apply { start() }
+        running = true; lastVs = 0L
+        val ht = android.os.HandlerThread("game", android.os.Process.THREAD_PRIORITY_DISPLAY); ht.start(); looper = ht
+        android.os.Handler(ht.looper).post { choreo = Choreographer.getInstance(); choreo!!.postFrameCallback(frameCb) }
     }
-    fun stop() { running = false; thread?.join(500); thread = null }
+    fun stop() {
+        running = false
+        val ht = looper ?: return
+        android.os.Handler(ht.looper).post { choreo?.removeFrameCallback(frameCb) }
+        ht.quitSafely(); try { ht.join(500) } catch (e: InterruptedException) { }
+        looper = null; choreo = null
+    }
 
-    /** 1 フレームの計測値 (自動テストの記録に使う): 前のフレームからの間隔、ゲーム処理+描画命令の時間 (画面待ちを除く)、バッファの大きさ、画面のリフレッシュレート */
+    /** 1 フレームの計測値 (自動テストの記録に使う): 前に描いたフレームからの表示間隔、ゲーム処理+描画命令の時間 (画面待ちを除く)、バッファの大きさ、画面のリフレッシュレート */
     var onFrameStat: ((intervalMs: Double, workMs: Double, bufW: Int, bufH: Int, hz: Double) -> Unit)? = null
 
-    private fun loop() {
-        var last = System.nanoTime()
-        var bufW = 0; var bufH = 0
-        var err = 0.0; var hzCheck = 0; var nextT = 0L
-        while (running) {
-            // 60fps 固定: 画面の書き換え間隔の整数倍の決まった時刻まで待ってから描き、間隔を一定にする。
-            // 画面が 60Hz に切り替わった端末では、ここで待つことはほとんどない
-            val tp = targetPeriod
-            if (tp > 0) {
-                val vs = 1.0 / refreshHz
-                val k = floor(tp / vs + 0.02)   // 120Hz→2 回に 1 回、144Hz→2 回に 1 回 (72fps)、90Hz→毎回 (90fps)
-                if (k >= 2) {
-                    val per = (k * vs * 1e9).toLong()
-                    val n0 = System.nanoTime()
-                    if (nextT == 0L || n0 - nextT > per) nextT = n0   // 大きく遅れたら仕切り直す
-                    val waitNs = nextT - n0
-                    if (waitNs > 300_000) try { Thread.sleep(waitNs / 1_000_000, (waitNs % 1_000_000).toInt()) } catch (e: InterruptedException) { }
-                    nextT += per
-                } else nextT = 0L
-            } else nextT = 0L
-            val canvas = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Exception) { null }
-            if (canvas == null) { Thread.sleep(8); last = System.nanoTime(); continue }
-            val now = System.nanoTime()
-            val raw = (now - last) / 1e9; last = now
-            // 経過時間を画面の書き換え間隔の整数倍にそろえる (計測の揺れで車の動きが細かくガタつかないように)。
-            // ずれは err に貯めて、半フレーム分を超えたら 1 フレーム分だけ補正する
-            if (++hzCheck >= 120) { hzCheck = 0; refreshHz = displayHz() }
-            val vs = 1.0 / refreshHz
-            var dt = raw
-            if (raw < 0.1) {
-                val n = max(1.0, Math.round(raw / vs).toDouble())
-                dt = n * vs; err += raw - dt
-                if (err > vs * 0.5) { dt += vs; err -= vs } else if (err < -vs * 0.5 && n > 1) { dt -= vs; err += vs }
-                if (abs(err) > 0.05) err = 0.0
-            } else err = 0.0
-            val t0 = System.nanoTime(); var work = 0.0
-            try {
-                ctx.canvas = canvas
-                synchronized(game) {
-                    // ゲームの描画倍率は、実際に受け取ったバッファの大きさから決める。
-                    // (解像度を切り替えた直後は、新しい大きさのバッファが届くまで古い大きさのものが来る。
-                    //  倍率だけ先に変えると、画面の一部に縮んだ絵が描かれて乱れる)
-                    val wdp = viewW / density; val hdp = viewH / density
-                    if (wdp > 0 && hdp > 0 && (layoutDirty || canvas.width != bufW || canvas.height != bufH || game.w != wdp || game.h != hdp)) {
-                        layoutDirty = false
-                        bufW = canvas.width; bufH = canvas.height
-                        game.resize(wdp, hdp, bufW / wdp, safe)
-                    }
-                    if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
+    private fun renderFrame(t: Long) {
+        if (++hzCheck >= 60) { hzCheck = 0; refreshHz = displayHz() }
+        val vs = 1.0 / refreshHz
+        // 60fps 固定で画面が 120Hz などのまま: 目標の間隔に届かない合図は飛ばす (120Hz なら 2 回に 1 回描く)
+        val tp = targetPeriod
+        if (lastVs != 0L && tp > 0 && vs < tp * 0.8 && (t - lastVs) / 1e9 < tp - vs * 0.5) return
+        val dt = if (lastVs == 0L) vs else min(0.1, (t - lastVs) / 1e9)
+        lastVs = t
+        val canvas = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Exception) { null } ?: return
+        val t0 = System.nanoTime(); var work = 0.0
+        try {
+            ctx.canvas = canvas
+            synchronized(game) {
+                // ゲームの描画倍率は、実際に受け取ったバッファの大きさから決める。
+                // (解像度を切り替えた直後は、新しい大きさのバッファが届くまで古い大きさのものが来る。
+                //  倍率だけ先に変えると、画面の一部に縮んだ絵が描かれて乱れる)
+                val wdp = viewW / density; val hdp = viewH / density
+                if (wdp > 0 && hdp > 0 && (layoutDirty || canvas.width != bufW || canvas.height != bufH || game.w != wdp || game.h != hdp)) {
+                    layoutDirty = false
+                    bufW = canvas.width; bufH = canvas.height
+                    game.resize(wdp, hdp, bufW / wdp, safe)
                 }
-                work = (System.nanoTime() - t0) / 1e6
-            } finally { holder.unlockCanvasAndPost(canvas) }
-            onFrameStat?.invoke(raw * 1000, work, bufW, bufH, refreshHz)
-        }
+                if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
+            }
+            work = (System.nanoTime() - t0) / 1e6
+        } finally { holder.unlockCanvasAndPost(canvas) }
+        onFrameStat?.invoke(dt * 1000, work, bufW, bufH, refreshHz)
     }
 
     // ---- タッチ (dp 座標に直してゲームへ) ----
