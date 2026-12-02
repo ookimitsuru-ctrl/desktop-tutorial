@@ -12,9 +12,11 @@ import kotlin.math.*
  * 10 秒ごとにフレームレート・カクつき・処理時間・メモリ・描画解像度を記録する。
  * 記録は sink に渡す (端末ではダウンロードフォルダのテキストファイル)。画面上部にも要約を出す。
  */
-class AutoTest(private val g: Game, private val sink: (String) -> Unit, private val trackIds: List<String>) {
+class AutoTest(private val g: Game, private val sink: (String) -> Unit, private val trackIds: List<String>, durScale: Double = 1.0) {
     private class Seg(val track: String, val mode: String, val dur: Double)
-    private val plan = trackIds.flatMap { t -> listOf(Seg(t, "free", 150.0), Seg(t, "race", 330.0), Seg(t, "train", 150.0)) }
+    val curTrack get() = if (idx >= 0) plan[idx].track else "-"
+    val curMode get() = if (idx >= 0) plan[idx].mode else "-"
+    private val plan = trackIds.flatMap { t -> listOf(Seg(t, "free", 150.0 * durScale), Seg(t, "race", 330.0 * durScale), Seg(t, "train", 150.0 * durScale)) }
     private var idx = -1; private var segT = 0.0; private var segReal = 0L
     private var drv: Driver? = null; private var drvSession: Session? = null; private var pitDone = false
     private var resultsT = 0.0; private var pauseT = 0.0

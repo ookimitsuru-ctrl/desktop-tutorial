@@ -32,7 +32,7 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     // 画面の確認用テスト (Robolectric で Android の描画を PC 上で実行して画像に書き出す):  gradle :app:testDebugUnitTest
-    testOptions { unitTests { includeAndroidResources = true; all { it.systemProperty 'shotDir', project.findProperty('shotDir') ?: "${buildDir}/shots"; it.systemProperty 'videoDir', project.findProperty('videoDir') ?: ''; it.systemProperty 'autotestMinutes', project.findProperty('autotestMinutes') ?: '0'; it.maxHeapSize = '3g' } } }
+    testOptions { unitTests { includeAndroidResources = true; all { it.systemProperty 'shotDir', project.findProperty('shotDir') ?: "${buildDir}/shots"; it.systemProperty 'videoDir', project.findProperty('videoDir') ?: ''; it.systemProperty 'autotestMinutes', project.findProperty('autotestMinutes') ?: '0'; it.maxHeapSize = '3g'; it.systemProperty 'profMinutes', project.findProperty('profMinutes') ?: '0'; if (project.findProperty('profJfr')) it.jvmArgs "-XX:StartFlightRecording=filename=${project.findProperty('profJfr')},settings=profile" } } }
 }
 // Robolectric が使う Android 本体 (android-all-instrumented の jar) は、プロキシ環境では自前のダウンロードが失敗するため、
 // 手元に置いたディレクトリ (-ProbolectricDir=...) からオフラインで読ませる
