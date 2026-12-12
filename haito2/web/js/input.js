@@ -64,7 +64,6 @@
       { a: 'm2', x: ax - 88, y: ay - 30, r: 12, magic: 1 },
       { a: 'm3', x: ax - 64, y: ay - 62, r: 12, magic: 2 },
       { a: 'swap', x: ax - 108, y: ay - 52, r: 8, label: '⇄' },
-      { a: 'act', x: ax - 30, y: ay - 86, r: 13, label: '調', ctx: true },
       { a: 'lock', x: ax + 10, y: ay - 84, r: 9, label: '◎' },
       { a: 'menu', x: R - m - 10, y: T + m + 10 + 54, r: 10, label: '≡' },
       { a: 'map', x: R - m - 34, y: T + m + 10 + 54, r: 10, label: '図' },

@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from pix import Packer
 import art_world
 import art_chars
+import art_town
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'web', 'img')
 
@@ -17,6 +18,7 @@ def main():
     atlas = Packer(1024)
     art_world.build(atlas)
     art_chars.build_people(atlas)
+    art_town.build(atlas)
     art_chars.build_monsters(atlas)
     art_chars.build_icons(atlas)
     img, rects = atlas.build()

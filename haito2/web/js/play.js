@@ -21,7 +21,10 @@
   PL.locKey = loc => loc.kind + ':' + loc.id + (loc.floor ? ':' + loc.floor : '');
   PL.getMap = function (loc) {
     const k = PL.locKey(loc);
-    if (loc.kind === 'field' || loc.kind === 'town') { if (!cache[k]) cache[k] = loc.kind === 'field' ? W.buildField(loc.id) : W.buildTown(loc.id); return cache[k]; }
+    if (loc.kind === 'field' || loc.kind === 'town' || loc.kind === 'interior') {
+      if (!cache[k]) cache[k] = loc.kind === 'field' ? W.buildField(loc.id) : loc.kind === 'town' ? W.buildTown(loc.id) : W.buildInterior(loc.id);
+      return cache[k];
+    }
     if (loc.kind === 'dungeon') return W.buildFloor(loc.id, loc.floor);
     if (loc.kind === 'boss') return W.buildBossRoom(loc.id);
     if (loc.kind === 'arena') return W.buildArenaPit();
@@ -47,6 +50,8 @@
       const t = H.D.towns.list[loc.id];
       if (t.church) P.church = loc.id;
     }
+    if (loc.kind === 'interior') { P.lastTown = m.town; P.visited[m.town] = true; }
+    if (m.walkable) PL.resetTownLife(m);
     if (loc.kind === 'field') {
       S.region = loc.id; P.seen[loc.id] = true;
       PL.updateLighthouses();
@@ -346,11 +351,12 @@
   // ---- 色（彩度） -------------------------------------------------------------
   PL.updateSat = function (instant) {
     const S = H.S, m = S.map, P = H.P;
+    if (!m) return;
     let sat = 1;
-    if (m.kind === 'field' || m.kind === 'town') {
+    if (m.kind === 'field' || m.kind === 'town' || m.kind === 'interior') {
       const lit = P.lit[m.region];
       sat = lit ? 1 : (m.region === 'ash' ? 0.25 : 0.35);
-      if (m.kind === 'town') sat = lit ? 1 : 0.6;
+      if (m.kind !== 'field') sat = lit ? 1 : 0.6;
     } else sat = m.desat || 1;
     if (S.cutscene && S.cutscene.type === 'relight' && !P.lit[S.cutscene.rid]) sat = S.sat;
     S.satTarget = sat;
@@ -388,7 +394,7 @@
     H.P = P;
     PL.newState();
     const loc = P.loc || { kind: 'town', id: 'lantu' };
-    const safe = loc.kind === 'field' || loc.kind === 'town' ? loc : { kind: 'dungeon', id: loc.id, floor: loc.floor };
+    const safe = loc.kind === 'field' || loc.kind === 'town' || loc.kind === 'interior' ? loc : { kind: 'dungeon', id: loc.id, floor: loc.floor };
     if (loc.kind === 'boss' || loc.kind === 'arena') PL.enter({ kind: 'town', id: P.lastTown }, 'south', { noSave: true });
     else if (loc.kind === 'dungeon') PL.enter(safe, 'up', { noSave: true });
     else PL.enter(safe, null, { noSave: true, x: loc.x || undefined, y: loc.y || undefined });
@@ -430,7 +436,7 @@
     P.hp = d.maxHp; P.mp = d.maxMp;
     if (arena) { PL.enter({ kind: 'town', id: 'zamkal' }, 'south'); PL.toast('闘技場で敗れた……参加費は戻らない', '#ff9090'); P.arenaRun = null; return; }
     const town = P.church || 'lantu';
-    PL.enter({ kind: 'town', id: town }, 'church');
+    PL.enterChurch(town);
     H.audio.sfx('bell');
     const lines = H.D.towns.priestLines;
     const line = town === 'haito' ? H.D.towns.haitoPriest : H.pick(lines);
@@ -511,10 +517,10 @@
     let best = null, bd = 22;
     for (const o of m.objs) {
       if (!o.type || o.type === 'deco' || o.type === 'building' || o.type === 'stairs_up' || o.type === 'stairs_down' || o.type === 'warp' && false) continue;
-      if (['chest', 'shrine', 'lighthouse', 'entrance', 'towngate', 'npc', 'spring', 'warp', 'valve', 'roots', 'iceblock', 'boulder', 'bossdoor', 'pedestal'].indexOf(o.type) < 0) continue;
+      if (['chest', 'shrine', 'lighthouse', 'entrance', 'towngate', 'npc', 'spring', 'warp', 'valve', 'roots', 'iceblock', 'boulder', 'bossdoor', 'pedestal', 'door', 'cat'].indexOf(o.type) < 0) continue;
       if (o.type === 'chest' && H.P.chests[o.key]) continue;
       const oy = o.type === 'lighthouse' ? o.y + 10 : o.type === 'entrance' ? o.y + 12 : o.type === 'towngate' ? o.y + 14 : o.type === 'bossdoor' ? o.y + 12 : o.y;
-      const dd = H.dist(pl.x, pl.y, o.x, oy) - (o.type === 'lighthouse' || o.type === 'entrance' ? 10 : 0);
+      const dd = H.dist(pl.x, pl.y, o.x, oy) - (o.type === 'lighthouse' || o.type === 'entrance' ? 10 : 0) - (o.reach || 0) + (o.type === 'door' ? 8 : 0);
       if (dd < bd) { bd = dd; best = o; }
     }
     return best;
@@ -527,6 +533,8 @@
       case 'entrance': return '入る';
       case 'towngate': return o.name + 'へ';
       case 'npc': return o.label || '話す';
+      case 'door': return '入る';
+      case 'cat': return 'なでる';
       case 'spring': return '泉';
       case 'warp': return 'ワープ';
       case 'valve': return '弁を回す';
@@ -557,7 +565,10 @@
         break;
       }
       case 'towngate': PL.travel({ kind: 'town', id: o.town }, 'south'); break;
+      case 'door': H.audio.sfx('door'); PL.travel({ kind: 'interior', id: o.to }, 'door'); break;
+      case 'cat': PL.petCat(o); break;
       case 'npc':
+        if (o.wander) { o.talkT = 3; o.tx = null; o.flip = S.pl.x < o.x; o.dir = Math.abs(S.pl.x - o.x) > Math.abs(S.pl.y - o.y) ? 'side' : (S.pl.y < o.y ? 'up' : 'down'); }
         if (o.talk) PL.say(o.name, o.talk);
         else H.Menus.open(o.fac, { town: m.town, npc: o });
         break;
@@ -677,6 +688,92 @@
     PL.updateCam(dt);
     // 調べられる物
     S.inter = PL.findInteract();
+    S.ctx = S.inter && PL.ctxOk() ? S.inter : null;
+    if (S.map.walkable) PL.updateTownLife(dt);
+  };
+  // 近くに敵がいなければ、攻撃ボタンで「話す・開ける」などを行う
+  PL.ctxOk = function () {
+    const S = H.S;
+    if (S.map.safe) return true;
+    for (const e of S.enemies) if (!e.dead && !e.friendly && H.dist(e.x, e.y, S.pl.x, S.pl.y) < 6 * T) return false;
+    return true;
+  };
+  PL.enterChurch = function (town) {
+    const t = H.D.towns.list[town];
+    if (t && t.church) PL.enter({ kind: 'interior', id: town + ':church' }, 'altar');
+    else PL.enter({ kind: 'town', id: town }, 'church');
+  };
+
+  // ---- 街の暮らし（歩く住民と野良猫） -------------------------------------
+  PL.resetTownLife = function (m) {
+    for (const o of m.objs) {
+      if (o.type === 'npc' && o.wander) { o.tx = null; o.wait = Math.random() * 2; o.talkT = 0; o.dir = o.dir || 'down'; }
+      if (o.type === 'cat') { o.mode = Math.random() < 0.5 ? 'sit' : 'sleep'; o.modeT = 2 + Math.random() * 5; o.tx = null; }
+    }
+  };
+  function lifeMove(o, m, tx, ty, spd, dt) {
+    const dx = tx - o.x, dy = ty - o.y, d = Math.hypot(dx, dy);
+    if (d < 2) return 'arrived';
+    const vx = dx / d * spd * dt, vy = dy / d * spd * dt;
+    const pl = H.S.pl;
+    const nx = o.x + vx, ny = o.y + vy;
+    if (H.dist(nx, ny, pl.x, pl.y) < 12) return 'blocked';
+    const ok = (x, y) => !W.blockedPx(m, x - 4, y) && !W.blockedPx(m, x + 4, y) && !W.blockedPx(m, x, y - 3) && !W.blockedPx(m, x, y + 2);
+    let moved = false;
+    if (ok(nx, o.y)) { o.x = nx; moved = true; }
+    if (ok(o.x, ny)) { o.y = ny; moved = true; }
+    if (!moved) return 'blocked';
+    o.flip = vx < 0;
+    o.dir = Math.abs(vx) > Math.abs(vy) ? 'side' : (vy < 0 ? 'up' : 'down');
+    return 'moving';
+  }
+  function pickTarget(o, m, range) {
+    const W2 = m.walkable;
+    for (let k = 0; k < 12; k++) {
+      const [x, y] = W2[Math.floor(Math.random() * W2.length)];
+      if (o.area && (x < o.area[0] || y < o.area[1] || x > o.area[2] || y > o.area[3])) continue;
+      if (Math.hypot(x * T + 8 - o.x, y * T + 8 - o.y) > range * T) continue;
+      return { x: x * T + 8, y: y * T + 10 };
+    }
+    return null;
+  }
+  PL.updateTownLife = function (dt) {
+    const S = H.S, m = S.map, pl = S.pl;
+    if (H.Menus.isOpen()) return;
+    for (const o of m.objs) {
+      if (o.type === 'npc' && o.wander) {
+        o.moving = false;
+        if (o.talkT > 0) { o.talkT -= dt; continue; }
+        if (H.dist(o.x, o.y, pl.x, pl.y) < 20 && S.inter === o) { o.dir = Math.abs(pl.x - o.x) > Math.abs(pl.y - o.y) ? 'side' : (pl.y < o.y ? 'up' : 'down'); o.flip = pl.x < o.x; continue; }
+        if (o.wait > 0) { o.wait -= dt; continue; }
+        if (!o.tx) { o.tx = pickTarget(o, m, 9); o.stuck = 0; if (!o.tx) { o.wait = 1; continue; } }
+        const r = lifeMove(o, m, o.tx.x, o.tx.y, 22, dt);
+        if (r === 'moving') o.moving = true;
+        else if (r === 'arrived') { o.tx = null; o.wait = 1.5 + Math.random() * 4; o.dir = 'down'; }
+        else { o.stuck += dt; if (o.stuck > 0.6) { o.tx = null; o.wait = 0.5 + Math.random(); } }
+      } else if (o.type === 'cat') {
+        o.moving = false;
+        if (o.happy > 0) o.happy -= dt;
+        o.modeT -= dt;
+        if (o.mode === 'walk') {
+          if (!o.tx) o.tx = pickTarget(o, m, 6);
+          const r = o.tx ? lifeMove(o, m, o.tx.x, o.tx.y, 26, dt) : 'arrived';
+          if (r === 'moving') { o.moving = true; o.face = o.flip ? -1 : 1; }
+          if (r !== 'moving' || o.modeT <= 0) { o.tx = null; o.mode = Math.random() < 0.6 ? 'sit' : 'sleep'; o.modeT = 3 + Math.random() * 7; }
+        } else if (o.modeT <= 0) {
+          o.mode = Math.random() < 0.7 ? 'walk' : (o.mode === 'sit' ? 'sleep' : 'sit'); o.modeT = 2 + Math.random() * 5;
+        }
+        // 近づくと起きる・人懐っこく見上げる
+        if (o.mode === 'sleep' && H.dist(o.x, o.y, pl.x, pl.y) < 14 && pl.moving) { o.mode = 'sit'; o.modeT = 3; }
+      }
+    }
+  };
+  PL.petCat = function (o) {
+    const S = H.S;
+    o.mode = 'sit'; o.modeT = 4; o.tx = null; o.happy = 1.5; o.face = S.pl.x < o.x ? -1 : 1;
+    H.audio.sfx('meow');
+    for (let i = 0; i < 4; i++) E.fx({ type: 'heart', x: o.x + H.rr(-5, 5), y: o.y - 12, vy: -18 - Math.random() * 10, life: 1.1 });
+    PL.toast(H.pick(['にゃあ。', 'ごろごろ……', 'にゃー♪', '（しっぽがゆらゆら揺れている）', '（目を細めて気持ちよさそうだ）']), '#ffd0e0');
   };
 
   PL.updateClock = function (dt) {
@@ -809,6 +906,8 @@
         H.audio.sfx('roll');
       } else if (I.h('guard') && P.equip.shield && !d.twoHand) {
         pl.state = 'guard'; pl.guardT = 0; pl.face = aimAng();
+      } else if (I.p('attack') && S.ctx) {
+        I.consume('attack'); PL.interact(S.ctx);
       } else if (I.p('attack')) {
         pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = atkAng();
         if (pl.comboT <= 0) pl.combo = 0;
@@ -1155,6 +1254,8 @@
       if (tx >= ex.x0 - 0 && tx <= ex.x1 && ty >= ex.y0 && ty <= ex.y1) {
         if (S.boss && !S.boss.dead && S.boss.tier !== 'wander') return;
         if (ex.to.startsWith('field:')) PL.travel({ kind: 'field', id: ex.to.slice(6) }, ex.entry);
+        else if (ex.to.startsWith('town:')) PL.travel({ kind: 'town', id: ex.to.slice(5) }, ex.entry);
+        else if (ex.to.startsWith('interior:')) { H.audio.sfx('door'); PL.travel({ kind: 'interior', id: ex.to.slice(9) }, ex.entry); }
         else PL.travel({ kind: 'field', id: ex.to }, ex.entry);
         return;
       }

@@ -201,6 +201,13 @@ NPCS = {
     'innkeeper': dict(skin=R['skin'], hair=R['red'], hair_style='short', body=R['cream'], legs=R['wood']),
     'appraiser': dict(skin=R['skin'], hair=R['grey'], hair_style='hood', hood=R['violet'], body=R['violet'], legs=R['black']),
     'elda_npc': dict(skin=R['skin'], hair=R['white'], hair_style='long', body=R['navy'], legs=R['navy'], cape=R['gold']),
+    'oldman': dict(skin=R['skin'], hair=R['white'], hair_style='bald', body=R['olive'], legs=R['brown']),
+    'oldwoman': dict(skin=R['skin'], hair=R['pale'], hair_style='hood', hood=R['pale'], body=R['violet'], legs=R['violet']),
+    'guard': dict(skin=R['skin'], hair=R['steel'], hair_style='hood', hood=R['steel'], body=R['steel'], legs=R['navy'], torso_w=10),
+    'farmer': dict(skin=ramp('3a1a10', '6a3a24', '9a5a38', 'c07a50', 'e0a070'), hair=R['sand'], hair_style='short', body=R['green'], legs=R['wood']),
+    'girl': dict(skin=R['skin'], hair=R['brown'], hair_style='long', body=R['cyan'], legs=R['white']),
+    'boy': dict(skin=R['skin'], hair=R['orange'], hair_style='short', body=R['red'], legs=R['navy']),
+    'maid': dict(skin=R['skin'], hair=R['black'], hair_style='long', body=R['navy'], legs=R['white']),
 }
 
 
@@ -648,6 +655,8 @@ def build_people(atlas):
     atlas.add_frames('pl_roll', [humanoid(16, 24, PLAYER, 'down', f, 'roll') for f in range(4)])
     for nid, cfg in NPCS.items():
         atlas.add_frames('npc_' + nid, [humanoid(16, 24, cfg, 'down', f, 'idle') for f in range(2)])
+        for facing in ('down', 'up', 'side'):
+            atlas.add_frames('npcw_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, f, 'walk') for f in range(4)])
 
 
 # --------------------------------------------------------------------------

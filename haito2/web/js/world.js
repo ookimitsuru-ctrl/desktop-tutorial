@@ -227,62 +227,352 @@
   // ---- 街 ---------------------------------------------------------------------
   const FAC_NAMES = { shop: '道具屋', inn: '宿', church: '教会', smith: '鍛冶屋', library: '魔法書庫', appraise: '鑑定所', arena: '闘技場', board: '依頼掲示板' };
   W.FAC_NAMES = FAC_NAMES;
+  // 意味のない世間話
+  const CHATTER = [
+    ['今日の晩ごはん、何にしようかしら。', 'また豆のスープかしらね。'],
+    ['うちの猫、また屋根の上で寝てるんだ。', '降りてこないんだよなあ。'],
+    ['井戸の水が、今日はちょっと冷たい気がする。'],
+    ['昨日、変な形の雲を見たよ。', '……パンに似てた。'],
+    ['あー、肩がこる。', '年かねえ。'],
+    ['ねえねえ、旅の人？', '背中の荷物、重そうだね！'],
+    ['この石畳、ぼくのじいちゃんが敷いたんだって。', 'ほんとかどうかは知らない。'],
+    ['洗濯物が乾かないのよ。', '灰が降るとすぐ汚れるし……'],
+    ['鼻歌が止まらないんだ。', 'ふんふふーん♪'],
+    ['宿の女将さんのシチューは絶品だよ。'],
+    ['朝はやっぱり焼きたてのパンだね。'],
+    ['見張りって、退屈なんだよなあ。', '……今のは内緒だぞ。'],
+    ['右足から歩くと、いいことがある気がするの。'],
+    ['くしゃみが出そうで出ない。', '……はっ……出ない。'],
+    ['こないだ道で銅貨を拾ったんだ。', 'ちょっといい日だった。'],
+    ['猫って、なんであんなに狭いところが好きなんだろう。'],
+    ['ここだけの話、あの角のパン屋……', 'いや、やっぱりなんでもない。'],
+    ['にんじんは嫌い！', 'でもお母さんには内緒ね。'],
+    ['空が広いねえ。', '……それだけ。'],
+    ['今年のかぼちゃは大きく育ったよ。'],
+  ];
+  const CHAT_SPR = ['villager', 'villager2', 'oldman', 'oldwoman', 'guard', 'farmer', 'girl', 'boy', 'maid'];
+  const CHAT_NAME = { villager: '町の人', villager2: '町娘', oldman: 'おじいさん', oldwoman: 'おばあさん', guard: '見張り', farmer: '農夫', girl: '女の子', boy: '男の子', maid: 'お手伝いさん' };
+  const CATS = ['grey', 'orange', 'black', 'white'];
+  W.CHATTER = CHATTER;
+
+  function addChatter(m, rng, x, y, area) {
+    const s = CHAT_SPR[Math.floor(rng() * CHAT_SPR.length)];
+    const lines = CHATTER[Math.floor(rng() * CHATTER.length)];
+    return addObj(m, { type: 'npc', spr: 'npc_' + s, walk: s, x, y, talk: lines, name: CHAT_NAME[s], wander: true, area, hx: x, hy: y });
+  }
+  function addCat(m, rng, x, y, area) {
+    const c = CATS[Math.floor(rng() * CATS.length)];
+    return addObj(m, { type: 'cat', cat: c, spr: 'cat_' + c + '_sit', x, y, area, mode: 'sit', modeT: 1 + rng() * 4, face: rng() < 0.5 ? 1 : -1 });
+  }
+
+  // 建物を置く（lx: 中心タイル, dr: 扉の段）。enter: 中に入れる鍵
+  function placeBuilding(m, spr, lx, dr, enter, tid) {
+    const info = H.sprInfo(spr);
+    const w = info[2], h = info[3];
+    addObj(m, { type: 'building', spr, x: lx * T + 8, y: (dr + 1) * T, fac: enter });
+    const a = Math.floor((lx * T + 8 - w / 2 + 6) / T), b = Math.floor((lx * T + 8 + w / 2 - 7) / T);
+    const rows = Math.ceil((h - 6) / T);
+    for (let y = dr - rows + 1; y <= dr; y++) for (let x = a; x <= b; x++) if (W.inb(m, x, y)) { m.solid[y * m.w + x] = SOLID; m.ground[y * m.w + x] = m.ground[y * m.w + x] || null; }
+    if (enter) {
+      m.solid[dr * m.w + lx] = 0;
+      m.exits.push({ x0: lx, y0: dr, x1: lx, y1: dr, to: 'interior:' + tid + ':' + enter, entry: 'door' });
+      addObj(m, { type: 'door', x: lx * T + 8, y: (dr + 1) * T - 4, to: tid + ':' + enter, label: '入る' });
+      m.entries['door_' + enter] = { x: lx * T + 8, y: (dr + 1) * T + 14 };
+    }
+    return { a, b };
+  }
+  function decoAt(m, spr, tx, ty, opt) {
+    opt = opt || {};
+    const k = ty * m.w + tx;
+    if (!W.inb(m, tx, ty) || m.solid[k] || m.used[k]) return null;
+    if (opt.solid !== false) m.solid[k] = SOLID;
+    m.used[k] = 1;
+    return addObj(m, Object.assign({ type: 'deco', spr, x: tx * T + 8, y: ty * T + 14, tx, ty, deco: true }, opt.o || {}));
+  }
+
   W.buildTown = function (tid) {
     const t = H.D.towns.list[tid];
     const reg = H.D.regions.list[t.region];
     const small = tid === 'hut';
-    const mw = small ? 26 : 40, mh = small ? 18 : 26;
+    const L = small ? {
+      mw: 30, mh: 22, ns: [13, 15], ew: [[9, 10], [18, 19]], plaza: [9, 11, 19, 16], center: [14, 13],
+      lots: [[10, 8], [18, 8], [5, 8], [23, 8], [5, 17], [23, 17]],
+    } : {
+      mw: 48, mh: 34, ns: [23, 25], ew: [[9, 10], [20, 21], [29, 30]], plaza: [17, 11, 30, 19], center: [24, 15],
+      lots: [[17, 8], [31, 8], [11, 19], [37, 19], [11, 8], [37, 8], [5, 19], [43, 19], [5, 8], [43, 8], [5, 28], [11, 28], [17, 28], [31, 28], [37, 28], [43, 28]],
+    };
+    const mw = L.mw, mh = L.mh;
     const m = newMap('town', tid, mw, mh, reg.theme);
+    m.used = new Uint8Array(mw * mh);
     m.name = t.name; m.town = tid; m.region = t.region;
     const rng = H.mulberry(tid.length * 977 + 13);
     const roof = t.roof;
-    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
-      m.ground[y * mw + x] = reg.theme + '_g' + Math.floor(rng() * 4);
+    const street = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) m.ground[y * mw + x] = reg.theme + '_g' + Math.floor(rng() * 4);
+    const cob = (x, y, v) => { if (!W.inb(m, x, y)) return; m.ground[y * mw + x] = 'town_' + roof + '_c' + v; street[y * mw + x] = 1; };
+    // 通り
+    for (const [y0, y1] of L.ew) for (let y = y0; y <= y1; y++) for (let x = 2; x < mw - 2; x++) cob(x, y, rng() < 0.85 ? 0 : 1);
+    for (let y = L.ew[0][0]; y < mh; y++) for (let x = L.ns[0]; x <= L.ns[1]; x++) cob(x, y, rng() < 0.85 ? 0 : 1);
+    // 広場（市松）
+    const [px0, py0, px1, py1] = L.plaza;
+    for (let y = py0; y <= py1; y++) for (let x = px0; x <= px1; x++) cob(x, y, (x + y) % 2);
+    // 外周の木
+    for (let x = 0; x < mw; x++) {
+      treeAt(m, x, 0, reg.theme, rng, true); treeAt(m, x, 1, reg.theme, rng, true);
+      if (x < L.ns[0] || x > L.ns[1]) { treeAt(m, x, mh - 1, reg.theme, rng, true); if (!small) treeAt(m, x, mh - 2, reg.theme, rng, true); }
     }
-    // 石畳の広場と通り
-    const px0 = 4, py0 = small ? 9 : 12, pw = mw - 8, ph = small ? 5 : 7;
-    for (let y = py0; y < py0 + ph; y++) for (let x = px0; x < px0 + pw; x++) m.ground[y * mw + x] = 'town_' + roof + '_c' + (rng() < 0.5 ? 0 : 1);
-    for (let y = py0 + ph; y < mh; y++) for (let x = Math.floor(mw / 2) - 1; x <= Math.floor(mw / 2) + 1; x++) m.ground[y * mw + x] = 'town_' + roof + '_c0';
-    // 外周
-    for (let x = 0; x < mw; x++) { treeAt(m, x, 0, reg.theme, rng, true); treeAt(m, x, 1, reg.theme, rng, true); if (Math.abs(x - mw / 2) > 2) { treeAt(m, x, mh - 1, reg.theme, rng, true); } }
-    for (let y = 0; y < mh; y++) { treeAt(m, 0, y, reg.theme, rng, true); treeAt(m, mw - 1, y, reg.theme, rng, true); }
-    // 施設の建物（上段に並べる）
-    const facs = t.facilities;
-    const slotW = Math.floor((mw - 4) / Math.max(1, facs.length));
-    facs.forEach((f, i) => {
-      const cx = 2 + slotW * i + Math.floor(slotW / 2);
-      const by = small ? 7 : 9;
-      const isChurch = f === 'church';
-      const spr = f === 'board' ? 'board' : f === 'arena' ? 'stall_' + roof : (isChurch ? 'church_' : 'house_') + roof;
-      const info = H.sprInfo(spr);
-      addObj(m, { type: 'building', spr, x: cx * T + 8, y: by * T + 2, fac: f });
-      const bw = Math.ceil(info[2] / T);
-      stamp(m, cx - Math.floor(bw / 2), by - 1, bw, 2);
-      const npc = t.npcs[f];
-      if (npc && f !== 'board') addObj(m, { type: 'npc', spr: npc.spr, x: cx * T + 8, y: (by + 2) * T, fac: f, name: npc.name, label: FAC_NAMES[f] });
-      if (f === 'board') addObj(m, { type: 'npc', spr: null, x: cx * T + 8, y: (by + 1) * T + 4, fac: f, name: '依頼掲示板', label: FAC_NAMES[f], invisible: true });
-      m.lights.push({ x: cx * T + 8, y: by * T - 6, r: 44, col: 'rgba(255,200,120,', night: true });
+    for (let y = 2; y < mh; y++) for (const x of [0, 1, mw - 2, mw - 1]) if (!street[y * mw + x]) treeAt(m, x, y, reg.theme, rng, true);
+    for (let i = 0; i < mw * mh; i++) if (m.solid[i]) m.used[i] = 1;
+    // 施設（教会を最初に、掲示板は広場へ）
+    const facs = t.facilities.filter(f => f !== 'board').sort((a, b) => (b === 'church') - (a === 'church'));
+    const others = [];
+    for (const r in H.D.towns.list) if (H.D.towns.list[r].roof !== roof) others.push(H.D.towns.list[r].roof);
+    let homeN = 0;
+    L.lots.forEach(([lx, dr], i) => {
+      const f = facs[i];
+      if (f) {
+        const spr = f === 'church' ? 'church_' + roof : 'house_' + roof;
+        placeBuilding(m, spr, lx, dr, f, tid);
+        decoAt(m, 'sign_' + f, lx + 2, dr);
+        decoAt(m, f === 'shop' || f === 'smith' || f === 'inn' ? (rng() < 0.5 ? 'barrel' : 'crate') : 'flowerbed' + (i % 2), lx - 2, dr);
+        if (f === 'shop' && !small) decoAt(m, 'crate', lx - 2, dr - 1);
+        m.lights.push({ x: lx * T + 8, y: dr * T - 4, r: 40, col: 'rgba(255,200,120,', night: true });
+      } else {
+        const v = rng();
+        const rf = rng() < 0.6 ? roof : others[Math.floor(rng() * others.length)];
+        const spr = 'house_' + rf + (v < 0.33 ? '' : v < 0.66 ? '_r0' : '_r1');
+        const enter = (i % 2 === 0 || small) ? 'home' + (homeN++) : null;
+        const bb = placeBuilding(m, spr, lx, dr, enter, tid);
+        decoAt(m, 'flowerbed' + (i % 2), bb.a - 1, dr);
+        decoAt(m, rng() < 0.5 ? 'planter' : 'barrel', bb.b + 1, dr);
+        m.lights.push({ x: lx * T + 8, y: dr * T - 4, r: 30, col: 'rgba(255,200,120,', night: true });
+      }
     });
-    // 噴水
+    for (let i = 0; i < mw * mh; i++) if (m.solid[i]) m.used[i] = 1;
+    // 戸口の前は空けておく
+    for (const ex of m.exits) for (let y = ex.y0; y <= ex.y0 + 1; y++) m.used[y * mw + ex.x0] = 1;
+    // 広場：噴水（小さな集落は焚き火）・ベンチ・掲示板
+    const [cx, cy] = L.center;
     if (!small) {
-      addObj(m, { type: 'deco', spr: 'fountain', x: Math.floor(mw / 2) * T + 8, y: (py0 + 4) * T, anim: 3 });
-      stamp(m, Math.floor(mw / 2) - 1, py0 + 3, 3, 1);
+      addObj(m, { type: 'deco', spr: 'fountain', x: cx * T + 8, y: (cy + 1) * T, anim: 3 });
+      stamp(m, cx - 1, cy, 3, 1);
+      for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) m.used[y * mw + x] = 1;
+      m.lights.push({ x: cx * T + 8, y: cy * T, r: 56, col: 'rgba(160,210,255,', night: true });
     } else {
-      addObj(m, { type: 'deco', spr: 'campfire', x: Math.floor(mw / 2) * T + 8, y: (py0 + 3) * T, anim: 2 });
-      stamp(m, Math.floor(mw / 2), py0 + 2, 1, 1);
-      m.lights.push({ x: Math.floor(mw / 2) * T + 8, y: (py0 + 2) * T + 8, r: 70, col: 'rgba(255,170,80,', always: true });
+      addObj(m, { type: 'deco', spr: 'campfire', x: cx * T + 8, y: (cy + 1) * T - 2, anim: 2 });
+      stamp(m, cx, cy, 1, 1); m.used[cy * mw + cx] = 1;
+      m.lights.push({ x: cx * T + 8, y: cy * T + 8, r: 70, col: 'rgba(255,170,80,', always: true });
     }
-    // 住民
-    (t.talk || []).forEach((tk, i) => {
-      addObj(m, { type: 'npc', spr: tk.spr, x: (6 + i * 9) * T + 8, y: (py0 + ph - 1) * T + 4, talk: tk.lines, name: tk.name, wander: true });
+    if (t.facilities.includes('board')) {
+      const bx = px0 + 1, by = py0 + 1;
+      addObj(m, { type: 'building', spr: 'board', x: bx * T + 8, y: (by + 1) * T - 1 });
+      m.solid[by * mw + bx] = SOLID; m.used[by * mw + bx] = 1;
+      addObj(m, { type: 'npc', spr: null, x: bx * T + 8, y: (by + 1) * T + 4, fac: 'board', name: '依頼掲示板', label: FAC_NAMES.board, invisible: true });
+    }
+    const benchAt = (x, y) => { const o = decoAt(m, 'bench', x, y); if (o) { o.x += 4; if (W.inb(m, x + 1, y) && !m.used[y * mw + x + 1]) { m.solid[y * mw + x + 1] = SOLID; m.used[y * mw + x + 1] = 1; } } };
+    if (!small) {
+      benchAt(px0 + 2, py1 - 1); benchAt(px1 - 3, py1 - 1); benchAt(px1 - 3, py0 + 1);
+      decoAt(m, 'planter', px0, py0); decoAt(m, 'planter', px1, py0); decoAt(m, 'planter', px0, py1); decoAt(m, 'planter', px1, py1);
+      decoAt(m, 'cart', px0 + 2, py0 + 4);
+      for (const [x, y] of [[px0 + 1, py0], [px1 - 1, py0], [px0 + 1, py1], [px1 - 1, py1]]) { const o = decoAt(m, 'lamppost', x, y, { o: { y: y * T + 15 } }); if (o) m.lights.push({ x: x * T + 8, y: y * T - 14, r: 52, col: 'rgba(255,210,130,', night: true }); }
+    } else benchAt(px0 + 1, py1 - 1);
+    // 街灯
+    const inPlaza = (x, y) => x >= px0 && x <= px1 && y >= py0 && y <= py1;
+    const lamp = (x, y) => { if (inPlaza(x, y)) return; const o = decoAt(m, 'lamppost', x, y, { o: { y: y * T + 15 } }); if (o) m.lights.push({ x: x * T + 8, y: y * T - 14, r: 52, col: 'rgba(255,210,130,', night: true }); };
+    for (const [y0, y1] of L.ew) for (let x = 4; x < mw - 3; x += 6) { lamp(x, y0 - 1); }
+    for (let y = L.ew[0][1] + 3; y < mh - 2; y += 5) { lamp(L.ns[0] - 1, y); lamp(L.ns[1] + 1, y); }
+    // 井戸と庭
+    const wellSpots = small ? [[3, 13]] : [[7, 13], [40, 13]];
+    for (const [wx, wy] of wellSpots) {
+      if (m.used[wy * mw + wx] || m.used[wy * mw + wx + 1]) continue;
+      addObj(m, { type: 'deco', spr: 'well', x: wx * T + 16, y: (wy + 1) * T });
+      m.solid[wy * mw + wx] = m.solid[wy * mw + wx + 1] = SOLID; m.used[wy * mw + wx] = m.used[wy * mw + wx + 1] = 1;
+    }
+    for (let y = 2; y < mh - 2; y++) for (let x = 2; x < mw - 2; x++) {
+      const k = y * mw + x;
+      if (m.used[k] || street[k]) continue;
+      // 通りに面したところは歩けるように空けておく
+      let nearSt = false;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (street[(y + dy) * mw + x + dx]) nearSt = true;
+      const r = rng();
+      if (!nearSt && r < 0.10) treeAt(m, x, y, reg.theme, rng, false), m.used[k] = 1;
+      else if (!nearSt && r < 0.16) decoAt(m, 'flowerbed' + (x % 2), x, y);
+      else if (!nearSt && r < 0.19) decoAt(m, 'fence', x, y);
+      else if (r < 0.22 && !nearSt) decoAt(m, reg.theme + '_bush', x, y);
+    }
+    // 住民（物語の台詞を持つ人）と世間話をする人、野良猫
+    const walkable = [];
+    for (let y = 2; y < mh - 2; y++) for (let x = 2; x < mw - 2; x++) if (!m.solid[y * mw + x] && street[y * mw + x]) walkable.push([x, y]);
+    m.walkable = walkable;
+    const spot = () => walkable[Math.floor(rng() * walkable.length)];
+    (t.talk || []).forEach(tk => {
+      const [x, y] = spot();
+      const id = tk.spr.replace('npc_', '');
+      addObj(m, { type: 'npc', spr: tk.spr, walk: id, x: x * T + 8, y: y * T + 10, talk: tk.lines, name: tk.name, wander: true });
     });
+    const nChat = small ? 2 : 6;
+    for (let i = 0; i < nChat; i++) { const [x, y] = spot(); addChatter(m, rng, x * T + 8, y * T + 10); }
+    const nCat = small ? 1 : 3;
+    for (let i = 0; i < nCat; i++) { const [x, y] = spot(); addCat(m, rng, x * T + 8, y * T + 10); }
     // 出口（下）
-    m.exits.push({ x0: Math.floor(mw / 2) - 2, y0: mh - 1, x1: Math.floor(mw / 2) + 2, y1: mh - 1, to: 'field:' + t.region, entry: 'town' });
-    m.entries.south = { x: Math.floor(mw / 2) * T + 8, y: (mh - 3) * T };
-    m.entries.church = { x: Math.floor(mw / 2) * T + 8, y: (py0 + 1) * T };
+    m.exits.push({ x0: L.ns[0], y0: mh - 1, x1: L.ns[1], y1: mh - 1, to: 'field:' + t.region, entry: 'town' });
+    m.entries.south = { x: (L.ns[0] + 1) * T + 8, y: (mh - 3) * T };
+    m.entries.church = m.entries.door_church || { x: cx * T + 8, y: (cy + 2) * T + 8 };
     m.bgm = 'town_' + tid;
     m.safe = true;
+    delete m.used;
     prerender(m);
+    return m;
+  };
+
+  // ---- 建物の中 ---------------------------------------------------------------
+  W.buildInterior = function (id) {
+    const [tid, key] = id.split(':');
+    const t = H.D.towns.list[tid];
+    const fac = key.startsWith('home') ? 'home' : key;
+    const sz = { church: [16, 13], inn: [16, 11], library: [16, 11], home: [12, 9] }[fac] || [14, 11];
+    const mw = sz[0], mh = sz[1];
+    const m = newMap('interior', id, mw, mh, H.D.regions.list[t.region].theme);
+    m.used = new Uint8Array(mw * mh);
+    m.town = tid; m.region = t.region; m.fac = fac;
+    m.name = t.name + '　' + (fac === 'home' ? '民家' : fac === 'inn' ? t.inn : fac === 'church' ? t.church : FAC_NAMES[fac]);
+    const rng = H.mulberry(id.length * 131 + key.charCodeAt(key.length - 1) * 17 + tid.length);
+    const stone = fac === 'church' || fac === 'smith' || fac === 'arena';
+    const wallN = stone ? 'in_stonewall' : 'in_plaster';
+    const cx = Math.floor(mw / 2);
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+      const k = y * mw + x;
+      const edge = x === 0 || x === mw - 1 || y === 0 || y === mh - 1;
+      if (y === mh - 1 && (x === cx - 1 || x === cx)) { m.ground[k] = stone ? 'in_stone0' : 'in_wood0'; continue; }
+      if (edge) { m.ground[k] = 'in_top'; m.solid[k] = SOLID; m.used[k] = 1; continue; }
+      if (y === 1) {
+        let d = '';
+        if (fac === 'church') d = (x % 3 === 0) ? '_stained' : '';
+        else if (x === 3 || x === mw - 4) d = '_window';
+        else if ((fac === 'inn' || fac === 'home') && x === cx + 2) d = '_painting';
+        m.ground[k] = wallN + d; m.solid[k] = SOLID; m.used[k] = 1; continue;
+      }
+      m.ground[k] = (stone ? 'in_stone' : 'in_wood') + ((x * 3 + y * 5) % 7 === 0 ? 1 : 0);
+    }
+    if (fac === 'church') for (let y = 3; y < mh - 1; y++) for (const x of [cx - 1, cx]) m.ground[y * mw + x] = 'in_carpet';
+    // 家具
+    const put = (spr, px, py, tiles, o) => {
+      for (const [x, y] of tiles || []) { m.solid[y * mw + x] = SOLID; m.used[y * mw + x] = 1; }
+      return addObj(m, Object.assign({ type: 'deco', spr, x: px, y: py }, o || {}));
+    };
+    const keeper = (px, py) => {
+      const n = t.npcs[fac];
+      if (n) addObj(m, { type: 'npc', spr: n.spr, x: px, y: py, fac, name: n.name, label: FAC_NAMES[fac], reach: 22 });
+    };
+    const shelvesBack = (cols, kinds) => cols.forEach((c, i) => put(kinds[i % kinds.length], c * T + 8, 3 * T, [[c, 2]]));
+    const counterAt = (spr, tcx, row) => { // tcx: 中心がタイル境目
+      const w = H.sprInfo(spr)[2] / T;
+      const tiles = []; for (let x = Math.round(tcx - w / 2); x < Math.round(tcx + w / 2); x++) tiles.push([x, row]);
+      put(spr, tcx * T, (row + 1) * T, tiles);
+    };
+    switch (fac) {
+      case 'shop': case 'appraise': {
+        const kinds = fac === 'shop' ? ['shelf_goods', 'shelf_potion'] : ['shelf_book', 'shelf_potion', 'shelf_book2'];
+        shelvesBack([1, 2, 4, 9, 11, 12], kinds);
+        counterAt('counter', cx, 5); keeper(cx * T, 4 * T + 10);
+        put('rug', cx * T, 8 * T + 12, null, { flat: true });
+        put('barrel', 1 * T + 8, 9 * T + 15, [[1, 9]]); put('crate', 1 * T + 8, 8 * T + 15, [[1, 8]]);
+        put('planter', 12 * T + 8, 9 * T + 15, [[12, 9]]);
+        put('barrel', 3 * T + 8, 5 * T + 15, [[3, 5]]); put('crate', 10 * T + 8, 5 * T + 15, [[10, 5]]);
+        break;
+      }
+      case 'inn': {
+        counterAt('counter_s', 3, 4); keeper(3 * T, 3 * T + 10);
+        put('shelf_goods', 1 * T + 8, 3 * T, [[1, 2]]);
+        put('hearth', cx * T, 3 * T + 2, [[cx - 1, 2], [cx, 2]]);
+        m.lights.push({ x: cx * T, y: 2 * T + 8, r: 60, col: 'rgba(255,160,70,', flicker: true });
+        for (const bx of [12, 14]) put('bed', bx * T + 8, 5 * T, [[bx, 3], [bx, 4]]);
+        for (const [tx2, ty2] of [[5, 7], [10, 7]]) {
+          put('table', tx2 * T, (ty2 + 1) * T, [[tx2 - 1, ty2], [tx2, ty2]]);
+          put('chair', (tx2 - 2) * T + 8, (ty2 + 1) * T, [[tx2 - 2, ty2]]);
+          put('chair', (tx2 + 1) * T + 8, (ty2 + 1) * T, [[tx2 + 1, ty2]]);
+        }
+        put('barrel', 14 * T + 8, 9 * T + 15, [[14, 9]]); put('barrel', 1 * T + 8, 9 * T + 15, [[1, 9]]);
+        put('rug', cx * T, 5 * T + 12, null, { flat: true });
+        addChatter(m, rng, 4 * T, 9 * T, [2, 5, 13, 9]);
+        break;
+      }
+      case 'church': {
+        put('altar', cx * T, 4 * T, [[cx - 1, 2], [cx, 2], [cx - 1, 3], [cx, 3]]);
+        put('candle', (cx - 3) * T + 8, 4 * T, [[cx - 3, 3]]); put('candle', (cx + 2) * T + 8, 4 * T, [[cx + 2, 3]]);
+        m.lights.push({ x: cx * T, y: 2 * T, r: 70, col: 'rgba(255,230,160,' });
+        keeper(cx * T, 5 * T + 6);
+        for (const row of [7, 9]) {
+          put('pew', 4 * T, (row + 1) * T - 2, [[3, row], [4, row], [5, row]]);
+          put('pew', 12 * T, (row + 1) * T - 2, [[11, row], [12, row], [10, row]]);
+        }
+        put('planter', 1 * T + 8, 3 * T + 15, [[1, 3]]); put('planter', 14 * T + 8, 3 * T + 15, [[14, 3]]);
+        put('candle', 1 * T + 8, 11 * T + 15, [[1, 11]]); put('candle', 14 * T + 8, 11 * T + 15, [[14, 11]]);
+        m.entries.altar = { x: cx * T, y: 6 * T + 12 };
+        addChatter(m, rng, 3 * T, 11 * T, [2, 10, 13, 11]).walk = 'oldwoman';
+        break;
+      }
+      case 'smith': {
+        put('forge', 3 * T, 3 * T + 2, [[2, 2], [3, 2]], { anim: 2 });
+        m.lights.push({ x: 3 * T, y: 2 * T + 10, r: 70, col: 'rgba(255,140,50,', flicker: true });
+        put('weaponrack', 10 * T, 3 * T + 2, [[9, 2], [10, 2]]); put('weaponrack', 12 * T + 4, 3 * T + 2, [[12, 2]]);
+        counterAt('counter_s', cx, 5); keeper(cx * T, 4 * T + 10);
+        put('anvil', 3 * T + 8, 6 * T + 12, [[3, 6]]);
+        put('barrel', 12 * T + 8, 9 * T + 15, [[12, 9]]); put('crate', 1 * T + 8, 9 * T + 15, [[1, 9]]); put('crate', 12 * T + 8, 8 * T + 15, [[12, 8]]);
+        break;
+      }
+      case 'library': {
+        shelvesBack([1, 2, 3, 4, 5, 10, 11, 12, 13, 14], ['shelf_book', 'shelf_book2']);
+        for (const c of [1, 2, 13, 14]) put(c % 2 ? 'shelf_book' : 'shelf_book2', c * T + 8, 6 * T, [[c, 5]]);
+        counterAt('counter_s', cx, 4); keeper(cx * T, 3 * T + 10);
+        put('rug', cx * T, 7 * T + 12, null, { flat: true });
+        for (const tx2 of [4, 12]) {
+          put('table', tx2 * T, 9 * T, [[tx2 - 1, 8], [tx2, 8]]);
+          put('chair', (tx2 - 2) * T + 8, 9 * T, [[tx2 - 2, 8]]);
+        }
+        put('candle', 6 * T + 8, 4 * T + 15, [[6, 4]]); put('candle', 9 * T + 8, 4 * T + 15, [[9, 4]]);
+        break;
+      }
+      case 'arena': {
+        put('weaponrack', 2 * T, 3 * T + 2, [[1, 2], [2, 2]]); put('weaponrack', 12 * T, 3 * T + 2, [[11, 2], [12, 2]]);
+        counterAt('counter', cx, 5); keeper(cx * T, 4 * T + 10);
+        put('barrel', 1 * T + 8, 9 * T + 15, [[1, 9]]); put('barrel', 12 * T + 8, 9 * T + 15, [[12, 9]]);
+        put('crate', 1 * T + 8, 8 * T + 15, [[1, 8]]);
+        addChatter(m, rng, 10 * T, 8 * T, [2, 6, 12, 9]).walk = 'guard';
+        break;
+      }
+      default: { // 民家
+        put('hearth', 3 * T, 3 * T + 2, [[2, 2], [3, 2]], { anim: 2 });
+        m.lights.push({ x: 3 * T, y: 2 * T + 8, r: 50, col: 'rgba(255,160,70,', flicker: true });
+        put('bed', 10 * T + 8, 5 * T, [[10, 3], [10, 4]]);
+        put(rng() < 0.5 ? 'shelf_goods' : 'shelf_book', 8 * T + 8, 3 * T, [[8, 2]]);
+        put('table', 5 * T, 6 * T, [[4, 5], [5, 5]]);
+        put('chair', 3 * T + 8, 6 * T, [[3, 5]]); put('chair', 6 * T + 8, 6 * T, [[6, 5]]);
+        put('planter', 10 * T + 8, 7 * T + 15, [[10, 7]]);
+        put('rug', cx * T, 7 * T + 4, null, { flat: true });
+        addChatter(m, rng, 3 * T, 7 * T + 8, [1, 3, 10, 7]);
+        if (rng() < 0.6) addCat(m, rng, 8 * T, 7 * T, [1, 3, 10, 7]);
+      }
+    }
+    // 出口
+    put('exitmat', cx * T, (mh - 1) * T + 8, null, { flat: true });
+    m.exits.push({ x0: cx - 1, y0: mh - 1, x1: cx, y1: mh - 1, to: 'town:' + tid, entry: 'door_' + key });
+    m.entries.door = { x: cx * T, y: (mh - 2) * T + 8 };
+    m.walkable = [];
+    for (let y = 2; y < mh - 1; y++) for (let x = 1; x < mw - 1; x++) if (!m.solid[y * mw + x]) m.walkable.push([x, y]);
+    m.bgm = 'town_' + tid;
+    m.safe = true;
+    delete m.used;
+    prerender(m);
+    // 壁の下の影
+    for (const c of m.canvas) {
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 2 * T, 0, 2 * T + 10);
+      gr.addColorStop(0, 'rgba(0,0,0,0.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(T, 2 * T, (mw - 2) * T, 10);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(T, 2 * T, 3, (mh - 3) * T); g.fillRect((mw - 1) * T - 3, 2 * T, 3, (mh - 3) * T);
+      g.fillStyle = 'rgba(0,0,0,0.85)'; g.fillRect((cx - 1) * T, (mh - 1) * T + 8, 2 * T, 8);
+    }
     return m;
   };
 

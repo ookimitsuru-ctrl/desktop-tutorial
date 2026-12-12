@@ -325,7 +325,7 @@
       if (s === 2 || sp === 2) col = [50, 90, 150];
       if (sp === 6) col = [80, 120, 160];
       if (s === 3) col = [150, 90, 50];
-      if (m.ground[i] && /path/.test(m.ground[i])) col = [150, 130, 96];
+      if (m.ground[i] && /path|town_|in_/.test(m.ground[i])) col = [150, 130, 96];
       img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 255;
     }
     g.putImageData(img, 0, 0);
@@ -452,6 +452,10 @@
         const id = P.shortcuts[b.item];
         if (id) { const c = H.D.items.consumables[id]; const n = P.cons[id] || 0; H.spr(u, c.icon, 0, b.x - 8, b.y - 9, false, n ? 1 : 0.35); U.text(n, b.x + b.r - 1, b.y + b.r - 3, 5.5, n ? '#fff' : '#f08080', 'right', { bold: true, stroke: 1.2 }); }
         if (S.pl && S.pl.useItem === id && S.pl.useT > 0) { u.strokeStyle = '#80ff90'; u.lineWidth = 1; u.beginPath(); u.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - S.pl.useT / H.D.items.useTime)); u.stroke(); }
+      } else if (b.a === 'attack' && S.ctx) {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 220);
+        u.strokeStyle = 'rgba(255,224,140,' + (0.5 + pulse * 0.5) + ')'; u.lineWidth = 1.5; u.beginPath(); u.arc(b.x, b.y, b.r - 2, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
+        U.text(H.Play.interactLabel(S.ctx), b.x, b.y + 0.5, 9, '#ffe8b0', 'center', { bold: true, max: b.r * 2 - 6, stroke: 1.2 });
       } else if (b.a === 'attack') {
         const d = S.der; if (d && d.wtype) H.spr(u, H.D.items.weapons[d.wtype].icon, 0, b.x - 12, b.y - 12, false, 1, 1.5);
       } else if (b.a === 'act') {

@@ -739,6 +739,8 @@ def build(atlas):
         atlas.add('town_%s_c0' % name, cobble_tile(rmp, 1 + len(name)))
         atlas.add('town_%s_c1' % name, cobble_tile(rmp, 5 + len(name)))
         atlas.add('house_%s' % name, house(rmp, len(name)))
+        atlas.add('house_%s_r0' % name, house(rmp, len(name) + 3, w=64, h=48))
+        atlas.add('house_%s_r1' % name, house(rmp, len(name) + 5, w=40, h=44))
         atlas.add('church_%s' % name, house(rmp, len(name) + 1, w=56, h=56, big=True))
         atlas.add('stall_%s' % name, stall(rmp))
     # ダンジョン

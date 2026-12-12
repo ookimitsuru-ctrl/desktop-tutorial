@@ -6,6 +6,8 @@
 ![タイトル](docs/title.png)
 ![フィールド](docs/field.png)
 ![ボス戦](docs/boss.png)
+![街](docs/town.png)
+![教会の中](docs/church.png)
 
 ## 遊び方
 

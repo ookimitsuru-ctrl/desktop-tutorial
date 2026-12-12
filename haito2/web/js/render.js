@@ -91,8 +91,28 @@
     let spr = o.spr;
     if (o.type === 'warp') spr = 't_warp' + f;
     if (o.type === 'npc') {
-      const fr = Math.floor(performance.now() / 600 + o.x) % 2;
-      H.spr(g, o.spr, fr, o.x - info[2] / 2, o.y - info[3]);
+      g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(o.x, o.y - 1, 5, 2, 0, 0, Math.PI * 2); g.fill();
+      if (o.walk && o.moving) {
+        const fr = Math.floor(performance.now() / 150) % 4;
+        H.spr(g, 'npcw_' + o.walk + '_' + o.dir, fr, o.x - 8, o.y - 24, o.dir === 'side' && o.flip);
+      } else if (o.walk && o.dir && o.dir !== 'down') {
+        H.spr(g, 'npcw_' + o.walk + '_' + o.dir, 0, o.x - 8, o.y - 24, o.dir === 'side' && o.flip);
+      } else {
+        const fr = Math.floor(performance.now() / 600 + o.x) % 2;
+        H.spr(g, o.spr, fr, o.x - info[2] / 2, o.y - info[3]);
+      }
+      return;
+    }
+    if (o.type === 'cat') {
+      const t = performance.now();
+      const flip = (o.face || 1) < 0;
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(o.x, o.y - 1, 6, 2, 0, 0, Math.PI * 2); g.fill();
+      if (o.moving) H.spr(g, 'cat_' + o.cat + '_walk', Math.floor(t / 120) % 4, o.x - 8, o.y - 12, flip);
+      else if (o.mode === 'sleep') {
+        H.spr(g, 'cat_' + o.cat + '_sleep', 0, o.x - 8, o.y - 12, flip);
+        const z = (t / 1000 + o.x * 0.1) % 2;
+        if (z < 1.4) { g.globalAlpha = 1 - z / 1.4; g.fillStyle = '#e0e8ff'; const zx = Math.round(o.x + (flip ? -4 : 4) + z * 3), zy = Math.round(o.y - 12 - z * 6); g.fillRect(zx, zy, 3, 1); g.fillRect(zx + 1, zy + 1, 1, 1); g.fillRect(zx, zy + 2, 3, 1); g.globalAlpha = 1; }
+      } else H.spr(g, 'cat_' + o.cat + '_sit', Math.floor(t / (o.happy > 0 ? 150 : 500) + o.x) % 2, o.x - 8, o.y - 12, flip);
       return;
     }
     H.spr(g, spr, f, o.x - info[2] / 2, o.y - info[3]);
@@ -394,6 +414,13 @@
           g.globalAlpha = 1; break;
         }
         case 'flash': break;
+        case 'heart': {
+          const x = Math.round(f.x), y = Math.round(f.y);
+          g.globalAlpha = 1 - k * k; g.fillStyle = '#ff7090';
+          g.fillRect(x - 2, y - 1, 2, 2); g.fillRect(x + 1, y - 1, 2, 2); g.fillRect(x - 2, y, 5, 1); g.fillRect(x - 1, y + 1, 3, 1); g.fillRect(x, y + 2, 1, 1);
+          g.fillStyle = '#ffd0dc'; g.fillRect(x - 2, y - 1, 1, 1);
+          g.globalAlpha = 1; break;
+        }
         case 'smoke':
           g.globalAlpha = (1 - k) * 0.7; g.fillStyle = f.col; g.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size); g.globalAlpha = 1; break;
         default:
