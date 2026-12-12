@@ -54,18 +54,18 @@
     const v = H.view;
     const R = v.ux0 + v.uw, B = v.uy0 + v.uh, L = v.ux0, T = v.uy0;
     const m = 6;
-    const ax = R - m - 20, ay = B - m - 20;
+    const ax = R - m - 28, ay = B - m - 28;
     I.buttons = [
-      { a: 'attack', x: ax, y: ay, r: 19, label: '攻', icon: 'w_sword' },
-      { a: 'heavy', x: ax - 42, y: ay + 4, r: 14, label: '強' },
-      { a: 'roll', x: ax - 6, y: ay - 40, r: 14, label: '避' },
-      { a: 'guard', x: ax - 44, y: ay - 30, r: 12, label: '守' },
-      { a: 'm1', x: ax - 84, y: ay - 6, r: 12, magic: 0 },
-      { a: 'm2', x: ax - 80, y: ay - 36, r: 12, magic: 1 },
-      { a: 'm3', x: ax - 58, y: ay - 60, r: 12, magic: 2 },
-      { a: 'swap', x: ax - 98, y: ay - 52, r: 8, label: '⇄' },
-      { a: 'act', x: ax - 24, y: ay - 76, r: 13, label: '調', ctx: true },
-      { a: 'lock', x: ax + 6, y: ay - 70, r: 9, label: '◎' },
+      { a: 'attack', x: ax, y: ay, r: 28, label: '攻', icon: 'w_sword' },
+      { a: 'heavy', x: ax - 52, y: ay + 10, r: 14, label: '強' },
+      { a: 'roll', x: ax - 4, y: ay - 50, r: 15, label: '避' },
+      { a: 'guard', x: ax - 50, y: ay - 34, r: 12, label: '守' },
+      { a: 'm1', x: ax - 92, y: ay + 2, r: 12, magic: 0 },
+      { a: 'm2', x: ax - 88, y: ay - 30, r: 12, magic: 1 },
+      { a: 'm3', x: ax - 64, y: ay - 62, r: 12, magic: 2 },
+      { a: 'swap', x: ax - 108, y: ay - 52, r: 8, label: '⇄' },
+      { a: 'act', x: ax - 30, y: ay - 86, r: 13, label: '調', ctx: true },
+      { a: 'lock', x: ax + 10, y: ay - 84, r: 9, label: '◎' },
       { a: 'menu', x: R - m - 10, y: T + m + 10 + 54, r: 10, label: '≡' },
       { a: 'map', x: R - m - 34, y: T + m + 10 + 54, r: 10, label: '図' },
     ];

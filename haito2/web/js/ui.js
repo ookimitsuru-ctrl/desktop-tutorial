@@ -453,7 +453,7 @@
         if (id) { const c = H.D.items.consumables[id]; const n = P.cons[id] || 0; H.spr(u, c.icon, 0, b.x - 8, b.y - 9, false, n ? 1 : 0.35); U.text(n, b.x + b.r - 1, b.y + b.r - 3, 5.5, n ? '#fff' : '#f08080', 'right', { bold: true, stroke: 1.2 }); }
         if (S.pl && S.pl.useItem === id && S.pl.useT > 0) { u.strokeStyle = '#80ff90'; u.lineWidth = 1; u.beginPath(); u.arc(b.x, b.y, b.r + 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - S.pl.useT / H.D.items.useTime)); u.stroke(); }
       } else if (b.a === 'attack') {
-        const d = S.der; if (d && d.wtype) H.spr(u, H.D.items.weapons[d.wtype].icon, 0, b.x - 8, b.y - 8);
+        const d = S.der; if (d && d.wtype) H.spr(u, H.D.items.weapons[d.wtype].icon, 0, b.x - 12, b.y - 12, false, 1, 1.5);
       } else if (b.a === 'act') {
         U.text(H.Play.interactLabel(S.inter), b.x, b.y, 6, '#ffe8b0', 'center', { bold: true, max: b.r * 2 + 6 });
       } else {

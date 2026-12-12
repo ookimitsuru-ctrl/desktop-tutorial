@@ -771,6 +771,24 @@
     }
     if (I.h('lock') && I.st.lock.t > 0.6) S.lock = null;
     if (S.lock && (S.lock.dead || H.dist(pl.x, pl.y, S.lock.x, S.lock.y) > B.lockRange * T)) S.lock = null;
+    // 攻撃の向き：注目中はその敵、いなければ間合いの近くにいる敵へ自動で振り向く（背中側でも）
+    const atkAng = () => {
+      if (S.lock) return Math.atan2(S.lock.y - pl.y, S.lock.x - pl.x);
+      const W = H.D.items.weapons[d.wtype || 'sword'];
+      const range = (W.range + 2) * T;
+      let best = null, bs = 1e9;
+      const want = mag > 0.1 ? Math.atan2(my, mx) : null;
+      for (const e of S.enemies) {
+        if (e.dead || e.invisible > 0) continue;
+        const dd = H.dist(pl.x, pl.y, e.x, e.y) - e.r;
+        if (dd > range) continue;
+        // 入力方向にいる敵を少し優先
+        const sc = dd + (want !== null ? Math.abs(H.angDiff(want, Math.atan2(e.y - pl.y, e.x - pl.x))) * 8 : 0);
+        if (sc < bs) { bs = sc; best = e; }
+      }
+      if (best) return Math.atan2(best.y - pl.y, best.x - pl.x);
+      return mag > 0.1 ? Math.atan2(my, mx) : pl.face;
+    };
     const aimAng = () => S.lock ? Math.atan2(S.lock.y - pl.y, S.lock.x - pl.x) : (mag > 0.1 ? Math.atan2(my, mx) : pl.face);
     // 速度
     let spd = B.speed * T * (1 + d.spd / 100);
@@ -792,10 +810,10 @@
       } else if (I.h('guard') && P.equip.shield && !d.twoHand) {
         pl.state = 'guard'; pl.guardT = 0; pl.face = aimAng();
       } else if (I.p('attack')) {
-        pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = aimAng();
+        pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = atkAng();
         if (pl.comboT <= 0) pl.combo = 0;
       } else if (I.p('heavy') && pl.stam > 0) {
-        pl.state = 'heavy_charge'; pl.charge = 0; pl.face = aimAng();
+        pl.state = 'heavy_charge'; pl.charge = 0; pl.face = atkAng();
       } else {
         for (let i = 0; i < 3; i++) if (I.p('m' + (i + 1))) { PL.tryCast(P.slots[P.set][i]); break; }
         if (I.p('swap')) { P.set = 1 - P.set; H.audio.sfx('menu'); PL.toast('魔法セット ' + (P.set + 1), '#c0d0ff'); }
@@ -826,13 +844,14 @@
         const dur = 1 / atkSpd;
         if (!pl.swung && pl.st >= Math.min(0.08, dur * 0.25)) {
           pl.swung = true;
+          pl.facing = E.faceName(pl.face); pl.flip = Math.cos(pl.face) < 0;
           C.weaponSwing('light', B.combo[pl.combo]);
           vx = Math.cos(pl.face) * 40; vy = Math.sin(pl.face) * 40;
         }
         if (pl.st < dur * 0.4) { vx = Math.cos(pl.face) * 30; vy = Math.sin(pl.face) * 30; }
         const endLag = pl.combo === 2 ? B.comboEndLag : 0;
         if (pl.st >= dur * 0.6 && I.p('attack') && pl.combo < 2) { // 次の段
-          pl.combo++; pl.st = 0; pl.swung = false; pl.face = aimAng();
+          pl.combo++; pl.st = 0; pl.swung = false; pl.face = atkAng();
         } else if (pl.st >= dur + endLag) {
           if (pl.combo === 2 && d.skills.includes('連撃') && !pl.extra) { pl.extra = true; C.weaponSwing('light', 0.4); }
           pl.extra = false;
@@ -844,7 +863,7 @@
         break;
       }
       case 'heavy_charge': {
-        pl.charge += dt; pl.face = aimAng();
+        pl.charge += dt; pl.face = atkAng();
         vx = mx * spd * 0.25; vy = my * spd * 0.25;
         if (S.frame % 6 === 0 && pl.charge > 0.3) E.fx({ x: pl.x + H.rr(-8, 8), y: pl.y - H.rr(0, 20), vy: -30, life: 0.4, col: pl.charge >= B.heavy.charge2 ? '#ffe060' : pl.charge >= B.heavy.charge1 ? '#ffffff' : '#a0a0ff', add: true });
         if (!I.h('heavy')) {
@@ -878,7 +897,7 @@
         pl.castT -= dt;
         vx = mx * spd * 0.2; vy = my * spd * 0.2;
         if (S.frame % 3 === 0) { const ec = H.D.magic.elements[H.D.magic.list[pl.castSpell].elem].col; const a = Math.random() * 6.28; E.fx({ x: pl.x + Math.cos(a) * 14, y: pl.y - 10 + Math.sin(a) * 8, vx: -Math.cos(a) * 30, vy: -Math.sin(a) * 20, life: 0.4, col: ec, add: true }); }
-        if (pl.castT <= 0) { pl.face = aimAng(); C.castSpell(pl.castSpell); pl.state = 'idle'; pl.castSpell = null; }
+        if (pl.castT <= 0) { pl.face = atkAng(); C.castSpell(pl.castSpell); pl.state = 'idle'; pl.castSpell = null; }
         break;
       }
       case 'hurt': pl.hurtT -= dt; if (pl.hurtT <= 0) pl.state = 'idle'; break;
