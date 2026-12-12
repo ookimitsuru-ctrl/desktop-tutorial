@@ -22,7 +22,23 @@
     let t; while ((t = H.input.takeTap())) U.taps.push(t);
     U.ptr = H.input.ptr;
   };
-  U.edges = () => { const v = H.view; return { L: v.ux0, T: v.uy0, R: v.ux0 + v.uw, B: v.uy0 + v.uh, W: v.uw, H: v.uh }; };
+  U.off = { x: 0, y: 0 }; // メニューを中央の384×216枠で描くときのずれ
+  U.edges = () => { const v = H.view, o = U.off; return { L: v.ux0 - o.x, T: v.uy0 - o.y, R: v.ux0 + v.uw - o.x, B: v.uy0 + v.uh - o.y, W: v.uw, H: v.uh }; };
+  // f() を中央の基準枠（384×216）の座標系で実行する
+  U.inFrame = function (f) {
+    const ox = (H.W - H.BW) / 2, oy = (H.H - H.BH) / 2;
+    const W = H.W, Hh = H.H, u = H.u;
+    H.W = H.BW; H.H = H.BH; U.off = { x: ox, y: oy };
+    for (const t of U.taps) { t.x -= ox; t.y -= oy; }
+    const ptr = U.ptr; U.ptr = ptr ? Object.assign({}, ptr, { x: ptr.x - ox, y: ptr.y - oy, sx: (ptr.sx || 0) - ox, sy: (ptr.sy || 0) - oy }) : ptr;
+    u.save(); u.translate(ox, oy);
+    try { f(); }
+    finally {
+      u.restore(); H.W = W; H.H = Hh; U.off = { x: 0, y: 0 };
+      if (ptr && U.ptr) ptr.dy = U.ptr.dy; U.ptr = ptr;
+      for (const t of U.taps) { t.x += ox; t.y += oy; }
+    }
+  };
   U.font = (size, bold, serif) => { H.u.font = (bold ? 'bold ' : '') + size + 'px ' + (serif ? SERIF : FONT); };
   U.text = function (s, x, y, size, col, align, opt) {
     const u = H.u; opt = opt || {};

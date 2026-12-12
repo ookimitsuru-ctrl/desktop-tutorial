@@ -74,7 +74,7 @@
   function drawSpecial(g, m, cx, cy) {
     const S = H.S;
     const x0 = Math.max(0, Math.floor(cx / T)), y0 = Math.max(0, Math.floor(cy / T));
-    const x1 = Math.min(m.w - 1, x0 + 25), y1 = Math.min(m.h - 1, y0 + 15);
+    const x1 = Math.min(m.w - 1, x0 + Math.ceil(H.W / T) + 1), y1 = Math.min(m.h - 1, y0 + Math.ceil(H.H / T) + 1);
     const now = performance.now() / 1000;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const s = m.special[y * m.w + x];
@@ -474,6 +474,7 @@
     }
     if (P.status.blind) { dark = Math.max(dark, 0.9); vision = Math.min(vision, 3); }
     if (dark <= 0.01) return;
+    if (light && (light.width !== H.W || light.height !== H.H)) light = null;
     if (!light) { light = document.createElement('canvas'); light.width = H.W; light.height = H.H; lg = light.getContext('2d'); }
     lg.globalCompositeOperation = 'source-over';
     lg.clearRect(0, 0, H.W, H.H);

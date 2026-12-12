@@ -24,7 +24,10 @@
     titleT += dt;
     g.imageSmoothingEnabled = false;
     // ゆっくり流れる背景
-    g.drawImage(H.img.title, 0, 0);
+    const sc = Math.max(H.W / H.BW, H.H / H.BH), tw = H.BW * sc, th = H.BH * sc;
+    g.fillStyle = '#000'; g.fillRect(0, 0, H.W, H.H);
+    g.drawImage(H.img.title, (H.W - tw) / 2, (H.H - th) / 2, tw, th);
+    g.save(); g.translate((H.W - tw) / 2, (H.H - th) / 2); g.scale(sc, sc);
     // 灯台の光の帯
     g.save(); g.globalCompositeOperation = 'lighter';
     const lx = 300, ly = 70;
@@ -43,6 +46,7 @@
       g.fillStyle = s > 0.85 ? 'rgba(255,160,90,0.8)' : 'rgba(210,200,220,' + (0.3 + s * 0.4) + ')';
       g.fillRect(Math.round(x), Math.round(y), s > 0.5 ? 2 : 1, 1);
     }
+    g.restore();
     if (H.gc._filt !== 'none') { H.gc.style.filter = 'none'; H.gc._filt = 'none'; }
   }
 
@@ -67,7 +71,7 @@
       H.UI.begin();
       if (H.scene === 'game' && H.S && H.S.map && !H.Menus.isOpen()) H.UI.hud();
       else if (H.scene === 'game' && H.S && H.S.map) { const top = H.Menus.top(); if (top && (top.name === 'talk')) H.UI.hud(); }
-      H.Menus.draw(dt);
+      H.UI.inFrame(() => H.Menus.draw(dt));
     } catch (e) {
       if (!err) { err = e; console.error(e); }
       const u = H.u; u.setTransform(1, 0, 0, 1, 0, 0); u.fillStyle = '#300'; u.fillRect(0, 0, 900, 40); u.fillStyle = '#fff'; u.font = '14px sans-serif'; u.fillText('Error: ' + e.message, 8, 24);

@@ -1,7 +1,8 @@
 // core.js — 共通の土台：定数、乱数、資源の読み込み、スプライト描画、画面の拡大
 'use strict';
 const H = window.H = {};
-H.W = 384; H.H = 216; H.T = 16;
+H.BW = 384; H.BH = 216; // 基準の解像度
+H.W = 384; H.H = 216; H.T = 16; // 実際の視界（画面の縦横比で横に広がる）
 H.DT = 1 / 60;
 
 // ---- 小道具 ---------------------------------------------------------------
@@ -98,10 +99,14 @@ H.view = { S: 1, ox: 0, oy: 0, uw: 384, uh: 216, dpr: 1 };
 H.resize = function () {
   const dpr = window.devicePixelRatio || 1;
   const pw = Math.floor(window.innerWidth * dpr), ph = Math.floor(window.innerHeight * dpr);
-  // 整数倍のみで拡大（仕様）。ただし極小画面では1倍。
-  const S = Math.max(1, Math.min(Math.floor(pw / H.W), Math.floor(ph / H.H)));
-  const gw = H.W * S, gh = H.H * S;
-  const ox = Math.floor((pw - gw) / 2), oy = Math.floor((ph - gh) / 2);
+  // 全画面：高さ216ドットを基準に拡大し、横は画面の縦横比に合わせて視界を広げる。
+  // 縦長・正方形に近い画面では幅384ドットを基準にして縦を広げる。
+  let S = ph / H.BH;
+  if (pw / S < H.BW) S = pw / H.BW;
+  H.W = Math.max(H.BW, Math.round(pw / S)); H.H = Math.max(H.BH, Math.round(ph / S));
+  if (H.gc.width !== H.W || H.gc.height !== H.H) { H.gc.width = H.W; H.gc.height = H.H; H.gc._filt = null; }
+  const gw = pw, gh = ph, ox = 0, oy = 0;
+  S = pw / H.W;
   H.gc.style.width = (gw / dpr) + 'px';
   H.gc.style.height = (gh / dpr) + 'px';
   H.gc.style.left = (ox / dpr) + 'px';
