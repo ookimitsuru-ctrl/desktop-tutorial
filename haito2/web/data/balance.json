@@ -1,0 +1,75 @@
+{
+  "player": {
+    "hp": 40, "mp": 10, "st": 100, "stat": 5, "points": 3,
+    "hpUp": 6, "hpUp5": 18, "mpUp": 2, "stUp": 1, "strUp": 1, "strUp3": 2,
+    "vitHp": 5, "maxLv": 50, "maxHp": 999, "maxMp": 200, "maxSt": 200,
+    "speed": 5.2, "walkMul": 0.45, "exhaustedMul": 0.6,
+    "roll": { "st": 25, "iframe": 0.3, "dist": 2.5, "time": 0.32, "recover": 0.4 },
+    "heavy": { "st": 20, "mul": 1.8, "charge1": 0.6, "mul1": 2.6, "charge2": 1.5, "mul2": 3.5, "chargeTaken": 1.2 },
+    "combo": [1.0, 1.1, 1.4], "comboWindow": 0.6, "comboEndLag": 0.4,
+    "stRegen": 18, "stDelay": 0.5, "stHitDelay": 0.8, "exhaustStagger": 1.0,
+    "justGuard": 0.2, "justCounter": 1.5, "justWindow": 0.5,
+    "critBase": 5, "critMax": 40, "critMul": 1.5,
+    "mpRegenSec": 5, "noticeRun": 7, "noticeWalk": 4,
+    "lockRange": 12
+  },
+  "expCurve": 30,
+  "levelDiff": [[8, 1.6], [4, 1.4], [1, 1.2], [0, 1.0], [-3, 0.8], [-7, 0.5], [-14, 0.2], [-99, 0.0]],
+  "levelDmg": 0.02, "levelDmgCap": 0.2,
+  "restBuff": { "exp": 0.1, "sec": 1800 },
+  "dayLength": 1200,
+  "elementTable": {
+    "physical": { "physical": 1, "fire": 1, "ice": 1, "thunder": 1, "holy": 1, "poison": 1, "void": 1 },
+    "fire": { "physical": 1, "fire": 0.5, "ice": 1.5, "thunder": 1, "holy": 0.8, "poison": 1.2, "void": 0.8 },
+    "ice": { "physical": 1, "fire": 1.5, "ice": 0.5, "thunder": 1, "holy": 0.8, "poison": 1, "void": 0.8 },
+    "thunder": { "physical": 1, "fire": 1, "ice": 1.5, "thunder": 0.5, "holy": 0.8, "poison": 1.2, "void": 0.8 },
+    "holy": { "physical": 1, "fire": 1, "ice": 1, "thunder": 1, "holy": 0.5, "poison": 1.5, "void": 1.5 },
+    "poison": { "physical": 1, "fire": 0.8, "ice": 1, "thunder": 1, "holy": 1.5, "poison": 0.5, "void": 1 },
+    "void": { "physical": 1.2, "fire": 1, "ice": 1, "thunder": 1, "holy": 0.8, "poison": 1, "void": 0.5 }
+  },
+  "weakMul": 1.5,
+  "status": {
+    "poison": { "name": "毒", "sec": 8, "col": "#a0e040", "hpPct": 0.02, "slow": 0.1 },
+    "paralyze": { "name": "麻痺", "sec": 1.5, "col": "#f0e040", "taken": 1.2 },
+    "freeze": { "name": "凍結", "sec": 1.5, "col": "#80e0ff", "taken": 1.3 },
+    "blind": { "name": "暗闇", "sec": 10, "col": "#606080", "vision": 3 },
+    "bleed": { "name": "出血", "sec": 15, "col": "#e04040", "hitPct": 0.01 },
+    "curse": { "name": "呪い", "sec": 0, "col": "#b040e0", "hpCut": 0.2 }
+  },
+  "skills": {
+    "sword": [
+      { "need": 100, "name": "連撃", "desc": "3段目の後に追加攻撃1回（威力40%）" },
+      { "need": 250, "name": "見切り", "desc": "ジャストガード成功時のスタミナ消費0" }
+    ],
+    "greatsword": [
+      { "need": 100, "name": "重圧", "desc": "命中した敵の移動速度−15%、2秒" },
+      { "need": 250, "name": "地割り", "desc": "溜め攻撃の範囲1.5倍" }
+    ],
+    "spear": [
+      { "need": 100, "name": "間合い", "desc": "攻撃範囲+20%" },
+      { "need": 250, "name": "返し突き", "desc": "回避直後の攻撃の威力+30%" }
+    ],
+    "axe": [
+      { "need": 100, "name": "砕き", "desc": "甲殻や鎧の敵へのダメージ+15%" },
+      { "need": 250, "name": "血気", "desc": "HPが半分以下のとき力+5" }
+    ],
+    "dagger": [
+      { "need": 100, "name": "急所", "desc": "背後からの攻撃の会心率+20%" },
+      { "need": 250, "name": "影走り", "desc": "回避ロールの距離+30%" }
+    ],
+    "bow": [
+      { "need": 100, "name": "集中", "desc": "溜め撃ちの会心率+10%" },
+      { "need": 250, "name": "遠矢", "desc": "距離による威力の減衰がなくなる" }
+    ],
+    "staff": [
+      { "need": 100, "name": "打撃修練", "desc": "杖での打撃の威力+25%" },
+      { "need": 250, "name": "魔力循環", "desc": "魔法を使うとスタミナ10回復" }
+    ]
+  },
+  "difficulty": {
+    "normal": { "name": "標準", "drop": 0.1, "atk": 1.0 },
+    "easy": { "name": "やさしい（灯守の加護）", "drop": 0, "atk": 0.85 },
+    "hard": { "name": "厳しい（灰の誓い）", "drop": 0.1, "atk": 1.25 }
+  },
+  "mpUpgrade": { "step": 5, "base": 500, "inc": 500, "mat": 1 }
+}

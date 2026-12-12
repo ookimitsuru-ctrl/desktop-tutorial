@@ -1,0 +1,39 @@
+{
+  "unlock": [0, 300, 1000],
+  "ultMpCut": 0.2,
+  "staffMul": 1.0,
+  "otherMul": 0.7,
+  "elements": {
+    "poison": { "name": "毒・腐蝕", "col": "#b0f040", "col2": "#607020" },
+    "thunder": { "name": "雷", "col": "#c0d8ff", "col2": "#6060ff" },
+    "ice": { "name": "氷", "col": "#a0f0ff", "col2": "#4090d0" },
+    "fire": { "name": "火", "col": "#ffa040", "col2": "#e03010" },
+    "holy": { "name": "聖・治癒", "col": "#fff0c0", "col2": "#f0c040" },
+    "void": { "name": "虚無・重力", "col": "#c070ff", "col2": "#200830" }
+  },
+  "list": {
+    "corrode_mist": { "name": "腐蝕霧", "elem": "poison", "tier": 0, "mp": 6, "cast": 0.5, "cd": 4, "kind": "cone", "range": 3, "arc": 60, "dot": 0.2, "dotSec": 5, "debuff": { "def": -0.2, "sec": 10 }, "desc": "前方60度・3タイルに毒霧。毎秒威力20%を5秒、防御−20%（10秒）" },
+    "devour": { "name": "蝕み", "elem": "poison", "tier": 1, "mp": 12, "cast": 0.8, "cd": 8, "kind": "single", "range": 8, "pow": 1.5, "drain": 0.5, "desc": "単体に威力150%。与ダメの50%だけHP回復" },
+    "rot_burial": { "name": "腐蝕葬", "elem": "poison", "tier": 2, "mp": 30, "cast": 1.5, "cd": 40, "kind": "zone", "radius": 5, "dot": 0.4, "dotSec": 10, "debuff": { "def": -0.2, "sec": 10 }, "desc": "半径5タイルに毒の沼。毎秒威力40%を10秒、防御−20%" },
+
+    "thunder_spear": { "name": "雷槍", "elem": "thunder", "tier": 0, "mp": 8, "cast": 0.6, "cd": 5, "kind": "strike", "range": 8, "radius": 2, "pow": 1.8, "st": "paralyze", "stSec": 2, "desc": "指定地点に落雷。半径2タイル、威力180%、麻痺2秒" },
+    "chain_spark": { "name": "連鎖帯電", "elem": "thunder", "tier": 1, "mp": 16, "cast": 1.0, "cd": 10, "kind": "chain", "range": 8, "jumps": 3, "pow": 1.4, "st": "paralyze", "stSec": 1, "desc": "稲妻が最大3体へ跳ねる。各威力140%、麻痺1秒" },
+    "eightfold": { "name": "八重雷鳴", "elem": "thunder", "tier": 2, "mp": 38, "cast": 1.8, "cd": 45, "kind": "multistrike", "radius": 6, "hits": 8, "strikeR": 1.6, "pow": 0.9, "desc": "半径6タイルに8回落雷。1回あたり威力90%" },
+
+    "icicle_field": { "name": "氷柱陣", "elem": "ice", "tier": 0, "mp": 10, "cast": 0.7, "cd": 6, "kind": "strike", "range": 6, "radius": 2.2, "pow": 1.2, "st": "freeze", "stSec": 1.5, "desc": "範囲に氷柱。威力120%、凍結1.5秒" },
+    "frost_coffin": { "name": "凍結棺", "elem": "ice", "tier": 1, "mp": 20, "cast": 1.2, "cd": 15, "kind": "single", "range": 8, "pow": 0.6, "st": "freeze", "stSec": 4, "bossSec": 1, "debuff": { "def": -0.4, "sec": 6 }, "desc": "単体を4秒停止（ボスは1秒）、防御−40%" },
+    "glacial_prison": { "name": "氷結棺獄", "elem": "ice", "tier": 2, "mp": 42, "cast": 2.0, "cd": 50, "kind": "nova", "radius": 5, "pow": 3.0, "slow": 0.6, "slowSec": 8, "desc": "半径5タイルを凍らせる。威力300%、8秒間移動速度−60%" },
+
+    "crimson_shot": { "name": "紅蓮弾", "elem": "fire", "tier": 0, "mp": 9, "cast": 0.4, "cd": 3, "kind": "homing", "n": 3, "pow": 0.8, "range": 10, "desc": "敵を追う火球3発。1発あたり威力80%" },
+    "ash_sweep": { "name": "灰払い", "elem": "fire", "tier": 1, "mp": 18, "cast": 0.9, "cd": 12, "kind": "nova", "radius": 4, "pow": 1.5, "cleanse": true, "desc": "周囲4タイルに炎の波。威力150%、闇と毒の霧を払う" },
+    "crimson_bloom": { "name": "紅蓮大輪", "elem": "fire", "tier": 2, "mp": 40, "cast": 1.6, "cd": 45, "kind": "line", "range": 10, "w": 1.6, "pow": 4.5, "burn": 0.2, "burnSec": 10, "desc": "前方10タイルに炎の柱。威力450%、燃焼10秒" },
+
+    "keeper_grace": { "name": "灯守の加護", "elem": "holy", "tier": 0, "mp": 12, "cast": 1.0, "cd": 10, "kind": "regen", "pct": 0.03, "sec": 15, "desc": "15秒間、毎秒最大HPの3%回復" },
+    "judgement": { "name": "審光", "elem": "holy", "tier": 1, "mp": 22, "cast": 1.2, "cd": 20, "kind": "nova", "radius": 4, "pow": 1.2, "undeadPow": 4.0, "cleanse": true, "selfCure": true, "desc": "半径4タイル。亡霊・不死系に威力400%、他に120%。自分の状態異常を解除" },
+    "sanctuary": { "name": "満灯聖域", "elem": "holy", "tier": 2, "mp": 45, "cast": 2.0, "cd": 60, "kind": "sanctuary", "radius": 6, "sec": 10, "pct": 0.05, "desc": "半径6タイルの聖域を10秒。毎秒最大HPの5%回復、状態異常無効" },
+
+    "void_sphere": { "name": "虚無圏", "elem": "void", "tier": 0, "mp": 15, "cast": 0.8, "cd": 12, "kind": "pull", "radius": 4, "vuln": 0.3, "sec": 8, "desc": "半径4タイルの敵を引き寄せ、8秒間被ダメ+30%" },
+    "gravity_fall": { "name": "重力崩", "elem": "void", "tier": 1, "mp": 35, "cast": 1.5, "cd": 25, "kind": "nova", "radius": 5, "pow": 5.0, "selfDmg": 0.05, "desc": "周囲5タイルに威力500%。自分も最大HPの5%を失う" },
+    "void_return": { "name": "虚無帰一", "elem": "void", "tier": 2, "mp": 60, "cast": 2.5, "cd": 90, "kind": "blackhole", "radius": 8, "pow": 8.0, "stop": 3, "selfDmg": 0.1, "desc": "半径8タイルを吸い込み3秒止める。威力800%。自分も最大HPの10%を失う" }
+  }
+}

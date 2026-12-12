@@ -1,0 +1,214 @@
+// input.js — キーボード、タッチ（仮想スティック＋ボタン）、ゲームパッドを一つの「行動」にまとめる
+'use strict';
+(function () {
+  const ACTIONS = ['attack', 'heavy', 'roll', 'guard', 'm1', 'm2', 'm3', 'swap', 'i1', 'i2', 'i3', 'i4', 'act', 'lock', 'map', 'menu', 'walk', 'back'];
+  const KEYMAP = {
+    KeyJ: 'attack', KeyK: 'heavy', Space: 'roll', KeyF: 'guard', KeyL: 'guard',
+    Digit1: 'm1', Digit2: 'm2', Digit3: 'm3', KeyQ: 'swap',
+    Digit4: 'i1', Digit5: 'i2', Digit6: 'i3', Digit7: 'i4',
+    KeyE: 'act', Enter: 'act', KeyR: 'lock', KeyM: 'map', Tab: 'menu', KeyI: 'menu',
+    ShiftLeft: 'walk', ShiftRight: 'walk', Escape: 'back', Backspace: 'back',
+  };
+  const I = H.input = {
+    mode: 'game',           // 'game' = 戦闘操作, 'ui' = メニュー操作
+    st: {},                 // action -> {held, pressed, released, t, latch}
+    mx: 0, my: 0, mag: 0,   // 移動ベクトル
+    keys: {},
+    pointers: {},           // pointerId -> {x, y, role, sx, sy}
+    taps: [],               // UI 用のタップ
+    ptr: { down: false, x: 0, y: 0, dy: 0, id: null, moved: 0 },
+    stick: null,            // {id, cx, cy, x, y}
+    buttons: [],            // タッチボタン配置
+    lastDevice: 'touch',
+    padPrev: {},
+    wheel: 0,
+  };
+  ACTIONS.forEach(a => I.st[a] = { held: false, pressed: false, released: false, t: 0, latch: false, src: {} });
+
+  function setHeld(a, src, v) {
+    const s = I.st[a]; if (!s) return;
+    if (v) { if (!s.held) s.latch = true; s.src[src] = true; }
+    else delete s.src[src];
+    s.held = Object.keys(s.src).length > 0;
+  }
+  I.set = setHeld;
+
+  // ---- キーボード -----------------------------------------------------------
+  window.addEventListener('keydown', e => {
+    if (e.repeat) { if (KEYMAP[e.code] || e.code.startsWith('Arrow')) e.preventDefault(); return; }
+    I.keys[e.code] = true; I.lastDevice = 'kb';
+    const a = KEYMAP[e.code];
+    if (a) { setHeld(a, 'k' + e.code, true); e.preventDefault(); }
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    if (H.audio) H.audio.unlock();
+  });
+  window.addEventListener('keyup', e => {
+    I.keys[e.code] = false;
+    const a = KEYMAP[e.code];
+    if (a) setHeld(a, 'k' + e.code, false);
+  });
+  window.addEventListener('blur', () => { I.keys = {}; ACTIONS.forEach(a => { I.st[a].src = {}; I.st[a].held = false; }); I.stick = null; I.pointers = {}; });
+
+  // ---- タッチボタン配置 ----------------------------------------------------
+  I.layout = function () {
+    const v = H.view;
+    const R = v.ux0 + v.uw, B = v.uy0 + v.uh, L = v.ux0, T = v.uy0;
+    const m = 6;
+    const ax = R - m - 20, ay = B - m - 20;
+    I.buttons = [
+      { a: 'attack', x: ax, y: ay, r: 19, label: '攻', icon: 'w_sword' },
+      { a: 'heavy', x: ax - 42, y: ay + 4, r: 14, label: '強' },
+      { a: 'roll', x: ax - 6, y: ay - 40, r: 14, label: '避' },
+      { a: 'guard', x: ax - 44, y: ay - 30, r: 12, label: '守' },
+      { a: 'm1', x: ax - 84, y: ay - 6, r: 12, magic: 0 },
+      { a: 'm2', x: ax - 80, y: ay - 36, r: 12, magic: 1 },
+      { a: 'm3', x: ax - 58, y: ay - 60, r: 12, magic: 2 },
+      { a: 'swap', x: ax - 98, y: ay - 52, r: 8, label: '⇄' },
+      { a: 'act', x: ax - 24, y: ay - 76, r: 13, label: '調', ctx: true },
+      { a: 'lock', x: ax + 6, y: ay - 70, r: 9, label: '◎' },
+      { a: 'menu', x: R - m - 10, y: T + m + 10 + 54, r: 10, label: '≡' },
+      { a: 'map', x: R - m - 34, y: T + m + 10 + 54, r: 10, label: '図' },
+    ];
+    // アイテム4枠（右下の上段に横並び）
+    for (let i = 0; i < 4; i++) {
+      I.buttons.push({ a: 'i' + (i + 1), x: L + 70 + i * 26, y: B - m - 11, r: 11, item: i });
+    }
+    I.stickZone = { x0: L, x1: L + v.uw * 0.42, y0: T + 40, y1: B };
+  };
+
+  function hitButton(x, y) {
+    let best = null, bd = 1e9;
+    for (const b of I.buttons) {
+      if (b.hidden) continue;
+      const d = Math.hypot(x - b.x, y - b.y);
+      if (d < b.r + 5 && d < bd) { best = b; bd = d; }
+    }
+    return best;
+  }
+
+  // ---- ポインタ（タッチ・マウス共通） --------------------------------------
+  const cv = H.uc;
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (H.audio) H.audio.unlock();
+    I.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch';
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+    const [x, y] = H.toUI(e.clientX, e.clientY);
+    const p = { x, y, sx: x, sy: y, role: null, t: performance.now() };
+    I.pointers[e.pointerId] = p;
+    if (I.mode === 'ui') {
+      p.role = 'ui';
+      I.ptr = { down: true, x, y, sx: x, sy: y, dy: 0, id: e.pointerId, moved: 0 };
+      return;
+    }
+    const b = hitButton(x, y);
+    if (b) { p.role = 'btn'; p.btn = b; setHeld(b.a, 'p' + e.pointerId, true); return; }
+    const z = I.stickZone;
+    if (z && x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && !I.stick) {
+      p.role = 'stick';
+      I.stick = { id: e.pointerId, cx: x, cy: y, x, y };
+      return;
+    }
+    p.role = 'none';
+  }, { passive: false });
+  cv.addEventListener('pointermove', e => {
+    const p = I.pointers[e.pointerId]; if (!p) return;
+    const [x, y] = H.toUI(e.clientX, e.clientY);
+    const dx = x - p.x, dy = y - p.y;
+    p.x = x; p.y = y;
+    if (p.role === 'ui' && I.ptr.id === e.pointerId) {
+      I.ptr.x = x; I.ptr.y = y; I.ptr.dy += dy; I.ptr.moved += Math.abs(dx) + Math.abs(dy);
+    } else if (p.role === 'stick' && I.stick) {
+      I.stick.x = x; I.stick.y = y;
+      const d = Math.hypot(x - I.stick.cx, y - I.stick.cy), max = 26;
+      if (d > max) { // 土台を引っ張る
+        I.stick.cx = x - (x - I.stick.cx) / d * max;
+        I.stick.cy = y - (y - I.stick.cy) / d * max;
+      }
+    } else if (p.role === 'btn') {
+      // 指を滑らせて別のボタンへ（攻撃→回避など）
+      const b = hitButton(x, y);
+      if (b && b !== p.btn && !['menu', 'map'].includes(b.a)) {
+        setHeld(p.btn.a, 'p' + e.pointerId, false);
+        p.btn = b; setHeld(b.a, 'p' + e.pointerId, true);
+      }
+    }
+  });
+  function end(e) {
+    const p = I.pointers[e.pointerId]; if (!p) return;
+    if (p.role === 'ui' && I.ptr.id === e.pointerId) {
+      if (I.ptr.moved < 8) I.taps.push({ x: p.x, y: p.y });
+      I.ptr.down = false; I.ptr.id = null;
+    } else if (p.role === 'btn') setHeld(p.btn.a, 'p' + e.pointerId, false);
+    else if (p.role === 'stick') I.stick = null;
+    delete I.pointers[e.pointerId];
+  }
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('wheel', e => { I.wheel += e.deltaY; e.preventDefault(); }, { passive: false });
+
+  // モード切替時は押しっぱなしを解除
+  I.setMode = function (m) {
+    if (I.mode === m) return;
+    I.mode = m;
+    for (const id in I.pointers) {
+      const p = I.pointers[id];
+      if (p.role === 'btn') setHeld(p.btn.a, 'p' + id, false);
+      p.role = 'none';
+    }
+    I.stick = null; I.taps = []; I.ptr.down = false;
+  };
+
+  // ---- ゲームパッド ----------------------------------------------------------
+  function pollPad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads && Array.from(pads).find(p => p && p.connected);
+    if (!gp) return null;
+    const b = i => gp.buttons[i] && gp.buttons[i].pressed;
+    const rt = b(7);
+    const map = {
+      act: b(0), roll: b(1) && !rt, attack: b(2) && !rt, heavy: b(3) && !rt, guard: b(4),
+      m1: rt && b(2), m2: rt && b(3), m3: rt && b(1), swap: b(6),
+      i1: b(12), i2: b(13), i3: b(14), i4: b(15), map: b(8), menu: b(9), lock: b(11), back: b(1),
+    };
+    let any = false;
+    for (const a in map) { if (map[a]) any = true; setHeld(a, 'pad', !!map[a]); }
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const mag = Math.hypot(ax, ay);
+    if (any || mag > 0.25) I.lastDevice = 'pad';
+    return mag > 0.2 ? { x: ax, y: ay, mag: Math.min(1, mag) } : { x: 0, y: 0, mag: 0 };
+  }
+
+  // 1ティックごとに呼ぶ
+  I.update = function () {
+    const pad = pollPad();
+    let mx = 0, my = 0, mag = 0;
+    const k = I.keys;
+    if (k.KeyA || k.ArrowLeft) mx -= 1;
+    if (k.KeyD || k.ArrowRight) mx += 1;
+    if (k.KeyW || k.ArrowUp) my -= 1;
+    if (k.KeyS || k.ArrowDown) my += 1;
+    if (mx || my) { const l = Math.hypot(mx, my); mx /= l; my /= l; mag = I.st.walk.held ? 0.4 : 1; }
+    if (I.stick) {
+      const dx = I.stick.x - I.stick.cx, dy = I.stick.y - I.stick.cy, d = Math.hypot(dx, dy);
+      if (d > 3) { mx = dx / d; my = dy / d; mag = Math.min(1, d / 24); }
+    }
+    if (pad && pad.mag > 0) { const l = Math.hypot(pad.x, pad.y); mx = pad.x / l; my = pad.y / l; mag = pad.mag; }
+    I.mx = mx; I.my = my; I.mag = mag;
+    for (const a of ACTIONS) {
+      const s = I.st[a];
+      s.pressed = s.latch || (s.held && !s.prev);
+      s.released = !s.held && s.prev;
+      s.latch = false;
+      s.t = s.held ? s.t + H.DT : 0;
+      s.prev = s.held;
+    }
+  };
+  I.p = a => I.st[a].pressed;
+  I.h = a => I.st[a].held;
+  I.r = a => I.st[a].released;
+  I.consume = a => { I.st[a].pressed = false; };
+  I.consumeAll = () => { for (const a of ACTIONS) I.st[a].pressed = false; I.taps = []; };
+  I.takeTap = () => I.taps.shift();
+})();

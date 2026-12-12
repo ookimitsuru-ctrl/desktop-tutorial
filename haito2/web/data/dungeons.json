@@ -1,0 +1,53 @@
+{
+  "list": {
+    "mine": {
+      "name": "枯れ根の坑道", "region": "plains", "lv": [8, 10], "floors": 8, "theme": "mine",
+      "gimmick": "roots", "gimmickName": "根の閉塞（松明で焼く）",
+      "mobs": ["rootworm", "minebat", "slime"], "midboss": "mundag", "boss": "gurgaroa",
+      "book": "poison", "requires": null, "bgm": "dungeon1", "seed": 1001
+    },
+    "thunder": {
+      "name": "雷鳴の樹海宮", "region": "forest", "lv": [16, 18], "floors": 12, "theme": "thunder",
+      "gimmick": "bolts", "gimmickName": "雷柱の回廊（落雷する床）",
+      "mobs": ["sparkwisp", "thunderbeetle", "sapsoldier"], "midboss": "shunra", "boss": "ratonaga",
+      "book": "thunder", "requires": "poison", "bgm": "dungeon2", "seed": 2002
+    },
+    "sunken": {
+      "name": "霧滴の沈没殿", "region": "swamp", "lv": [25, 27], "floors": 15, "theme": "sunken",
+      "gimmick": "water", "gimmickName": "水位上昇（弁を回して排水）",
+      "mobs": ["drownknight", "deepfish", "mermaid"], "midboss": "karva", "boss": "melvina",
+      "book": "ice", "requires": "thunder", "bgm": "dungeon3", "seed": 3003
+    },
+    "crypt": {
+      "name": "紅砂の地下廟", "region": "desert", "lv": [34, 36], "floors": 18, "theme": "crypt",
+      "gimmick": "sand", "gimmickName": "砂の流れ、松明が消えると亡霊",
+      "mobs": ["mummy", "sandwraith", "skeleton"], "midboss": "kafra", "boss": "anukara",
+      "book": "fire", "requires": "ice", "bgm": "dungeon4", "seed": 4004
+    },
+    "iceprison": {
+      "name": "白牙の氷牢獄", "region": "mountain", "lv": [43, 45], "floors": 20, "theme": "iceprison",
+      "gimmick": "ice", "gimmickName": "凍結床（火で溶かす）",
+      "mobs": ["icestatue", "icebat", "frostwisp"], "midboss": "helm", "boss": "vesnail",
+      "book": "holy", "requires": "fire", "bgm": "dungeon5", "seed": 5005
+    },
+    "depths": {
+      "name": "灰都・深層", "region": "ash", "lv": [48, 50], "floors": 25, "theme": "depths",
+      "gimmick": "ashwind", "gimmickName": "灰の風（灯の柱の陰で防ぐ）",
+      "mobs": ["hollowknight", "ashkin", "ashghost"], "midboss": "zurva", "boss": "naruha",
+      "book": "void", "requires": "holy", "bgm": "dungeon6", "seed": 6006
+    }
+  },
+  "rules": {
+    "lampEvery": 5, "roomsMin": 6, "roomsMax": 9, "floorW": 56, "floorH": 40,
+    "mobPerRoom": [2, 4], "hpMul": 1.5, "atkMul": 1.3, "deathGoldRate": 0.1,
+    "visionLamp": 8, "visionFloor": 5, "visionDark": 3, "torchBonus": 3, "desatPerFloor": 0.04
+  },
+  "books": {
+    "poison": { "name": "腐蝕の書", "elem": "poison" },
+    "thunder": { "name": "雷霆の書", "elem": "thunder" },
+    "ice": { "name": "氷結の書", "elem": "ice" },
+    "fire": { "name": "紅蓮の書", "elem": "fire" },
+    "holy": { "name": "聖光の書", "elem": "holy" },
+    "void": { "name": "虚無の書", "elem": "void" }
+  }
+}

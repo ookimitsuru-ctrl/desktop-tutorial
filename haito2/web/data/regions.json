@@ -1,0 +1,60 @@
+{
+  "order": ["plains", "forest", "swamp", "desert", "mountain", "ash"],
+  "list": {
+    "plains": {
+      "name": "新芽の平野", "theme": "plains", "lv": [1, 5], "town": "lantu",
+      "mobs": ["slime", "hornrabbit", "seedbird"], "night": "moonslime",
+      "wboss": "moguro", "lighthouse": "若芽の灯台", "dungeon": "mine",
+      "material": "mat_sprout", "weather": ["clear", "clear", "rain"], "seed": 101,
+      "tint": "#ffa040", "bgm": "plains"
+    },
+    "forest": {
+      "name": "風鳴りの森林", "theme": "forest", "lv": [6, 13], "town": "milheights",
+      "mobs": ["leafwolf", "sporeshroom", "sapsoldier"], "night": "shadewolf",
+      "wboss": "shiranui", "lighthouse": "風鳴の灯台", "dungeon": "thunder",
+      "material": "mat_leaf", "weather": ["clear", "clear", "fog"], "seed": 202,
+      "tint": "#60d070", "bgm": "forest"
+    },
+    "swamp": {
+      "name": "霧滴の湿地", "theme": "swamp", "lv": [14, 22], "town": "milheights",
+      "mobs": ["mudcroc", "mistfrog", "mermaid"], "night": "singfrog",
+      "wboss": "groa", "lighthouse": "霧滴の灯台", "dungeon": "sunken",
+      "material": "mat_mist", "weather": ["clear", "rain", "fog"], "seed": 303,
+      "tint": "#70a0a0", "bgm": "swamp"
+    },
+    "desert": {
+      "name": "紅砂の海", "theme": "desert", "lv": [23, 31], "town": "zamkal",
+      "mobs": ["sandbiter", "skeleton", "flameserpent"], "night": "sandcorpse",
+      "wboss": "setra", "lighthouse": "紅砂の灯台", "dungeon": "crypt",
+      "material": "mat_sand", "weather": ["clear", "clear", "sandstorm"], "seed": 404,
+      "tint": "#f06040", "bgm": "desert"
+    },
+    "mountain": {
+      "name": "白牙山脈", "theme": "mountain", "lv": [32, 40], "town": "hut",
+      "mobs": ["icewolf", "frostwisp", "rockbear"], "night": "frostfang",
+      "wboss": "glacion", "lighthouse": "白牙の灯台", "dungeon": "iceprison",
+      "material": "mat_frost", "weather": ["clear", "blizzard", "blizzard"], "seed": 505,
+      "tint": "#a0d0ff", "bgm": "mountain"
+    },
+    "ash": {
+      "name": "灰都・灰の台地", "theme": "ash", "lv": [41, 50], "town": "haito",
+      "mobs": ["ashknight", "ashghost", "ashmoth"], "night": "nightghost",
+      "wboss": "elda", "lighthouse": "灰都の灯台", "dungeon": "depths",
+      "material": "mat_ash", "weather": ["ashfall"], "seed": 606,
+      "tint": "#a080c0", "bgm": "ash"
+    }
+  },
+  "weather": {
+    "clear": { "name": "晴れ" },
+    "rain": { "name": "雨", "fireMul": 0.8, "torchBurn": 2 },
+    "fog": { "name": "霧", "vision": 5, "noticeMul": 0.7 },
+    "sandstorm": { "name": "砂嵐", "speedMul": 0.8, "dmgTakenMul": 1.1 },
+    "blizzard": { "name": "吹雪", "vision": 5, "hpTick": 2, "hpTickSec": 30 },
+    "ashfall": { "name": "降灰", "mpTick": 1, "mpTickSec": 5 }
+  },
+  "field": {
+    "w": 84, "h": 48, "zones": 3, "maxPerZone": 9, "respawnSec": 60,
+    "wbossChance": { "day": 0.3, "night": 0.5 }, "wbossRespawnDays": 3,
+    "relightMul": 0.85, "nightMul": 1.2, "chests": 9, "shrines": 4
+  }
+}

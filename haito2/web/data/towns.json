@@ -1,0 +1,117 @@
+{
+  "list": {
+    "lantu": {
+      "name": "ラントゥ", "region": "plains", "roof": "lantu", "inn": "灯守亭", "innPrice": 40, "church": "残光教会", "curse": 500,
+      "shop": ["hp_s", "mp_s", "antidote", "torch", "firebomb", "lens", "return", "tent"], "priceMul": 1.0,
+      "facilities": ["shop", "inn", "church", "smith", "library", "board"],
+      "npcs": {
+        "shop": { "spr": "npc_mina", "name": "道具屋ミナ" },
+        "inn": { "spr": "npc_innkeeper", "name": "宿の女将" },
+        "church": { "spr": "npc_priest", "name": "司祭カルド" },
+        "smith": { "spr": "npc_garou", "name": "鉄親方ガロウ" },
+        "library": { "spr": "npc_appraiser", "name": "書庫の司書" },
+        "board": { "spr": "npc_villager", "name": "掲示板" }
+      },
+      "talk": [
+        { "spr": "npc_villager2", "name": "村娘", "lines": ["灯台が残光だけになってから、夜がずいぶん長くなったわ。", "エルダ様、どうしているのかしら……"] },
+        { "spr": "npc_villager", "name": "老人", "lines": ["東の枯れ根の坑道に、腐った根の王がいるという。", "松明を忘れるでないぞ。根は火に弱い。"] }
+      ]
+    },
+    "milheights": {
+      "name": "ミルハイツ", "region": "forest", "roof": "milheights", "inn": "大樹亭", "innPrice": 120, "church": "大樹の教会", "curse": 1500,
+      "shop": ["hp_s", "hp_m", "mp_s", "mp_m", "antidote", "panacea", "torch", "firebomb", "lens", "return", "tent"], "priceMul": 1.0,
+      "facilities": ["shop", "inn", "church", "smith", "library", "appraise", "board"],
+      "npcs": {
+        "shop": { "spr": "npc_merchant", "name": "交易商" },
+        "inn": { "spr": "npc_innkeeper", "name": "大樹亭の主" },
+        "church": { "spr": "npc_priest", "name": "司祭" },
+        "smith": { "spr": "npc_garou", "name": "樹上の鍛冶師" },
+        "library": { "spr": "npc_serika", "name": "書庫番セリカ" },
+        "appraise": { "spr": "npc_appraiser", "name": "鑑定士" },
+        "board": { "spr": "npc_villager", "name": "掲示板" }
+      },
+      "talk": [
+        { "spr": "npc_villager2", "name": "旅人", "lines": ["南の湿地は霧が濃い。霧の日は魔獣に気付かれにくいが、こちらも見えん。"] },
+        { "spr": "npc_merchant", "name": "行商人", "lines": ["魔法の書は店じゃ売ってない。ボスを倒すしかないのさ。"] }
+      ]
+    },
+    "zamkal": {
+      "name": "ザム＝カル", "region": "desert", "roof": "zamkal", "inn": "砂眠り亭", "innPrice": 300, "church": "砂の教会", "curse": 4000,
+      "shop": ["hp_s", "hp_m", "hp_l", "mp_s", "mp_m", "antidote", "panacea", "torch", "firebomb", "lens", "return", "tent"], "priceMul": 1.0,
+      "facilities": ["shop", "inn", "church", "smith", "library", "arena", "board"],
+      "npcs": {
+        "shop": { "spr": "npc_merchant", "name": "砂の商人" },
+        "inn": { "spr": "npc_innkeeper", "name": "砂眠り亭の主" },
+        "church": { "spr": "npc_priest", "name": "司祭" },
+        "smith": { "spr": "npc_garou", "name": "砂鉄の鍛冶師" },
+        "library": { "spr": "npc_appraiser", "name": "書庫の番人" },
+        "arena": { "spr": "npc_hasan", "name": "闘技場主ハサン" },
+        "board": { "spr": "npc_villager", "name": "掲示板" }
+      },
+      "talk": [
+        { "spr": "npc_villager", "name": "砂掘り", "lines": ["地下廟は松明が命だ。火が消えると亡霊が寄ってくる。"] },
+        { "spr": "npc_villager2", "name": "踊り子", "lines": ["夜になると市場が開いて、闘技場もにぎわうのよ。"] }
+      ]
+    },
+    "hut": {
+      "name": "白牙の山小屋", "region": "mountain", "roof": "hut", "inn": "山小屋", "innPrice": 60, "church": null, "curse": 0,
+      "shop": ["hp_s", "hp_m", "mp_s", "torch", "return"], "priceMul": 1.5,
+      "facilities": ["shop", "inn"],
+      "npcs": {
+        "shop": { "spr": "npc_merchant", "name": "山小屋の番人" },
+        "inn": { "spr": "npc_innkeeper", "name": "山小屋の主" }
+      },
+      "talk": [
+        { "spr": "npc_villager", "name": "登山家", "lines": ["吹雪の中にいると体力を奪われる。小屋と灯台の近くなら大丈夫だ。", "ここには教会がない。倒れたら前の街の教会で目覚めることになる。"] }
+      ]
+    },
+    "haito": {
+      "name": "灰都", "region": "ash", "roof": "haito", "inn": "最後の灯", "innPrice": 800, "church": "終焉の灯", "curse": 10000,
+      "shop": ["hp_s", "hp_m", "hp_l", "mp_s", "mp_m", "mp_l", "antidote", "panacea", "torch", "firebomb", "lens", "return", "tent"], "priceMul": 1.0,
+      "facilities": ["shop", "inn", "church", "smith", "library", "board"],
+      "npcs": {
+        "shop": { "spr": "npc_merchant", "name": "最後の道具屋" },
+        "inn": { "spr": "npc_norga", "name": "まとめ役ノルガ" },
+        "church": { "spr": "npc_priest", "name": "終焉の灯の司祭" },
+        "smith": { "spr": "npc_garou", "name": "灰の鍛冶師" },
+        "library": { "spr": "npc_serika", "name": "灰都の書庫番" },
+        "board": { "spr": "npc_villager", "name": "掲示板" }
+      },
+      "talk": [
+        { "spr": "npc_norga", "name": "ノルガ", "lines": ["深層の入口は台地の東だ。灰の風は灯の柱の陰でやり過ごせ。", "……エルダは、灰に呑まれてなお灯守だった。"] }
+      ]
+    }
+  },
+  "priestLines": [
+    "お帰りなさい。灯守の血は、灯に守られたのです。",
+    "灰はまだ、あなたを連れて行けなかったようです。",
+    "落とした金貨は、まだあの場所で待っていますよ。",
+    "灯台の光は、まだ六つそろっていません。"
+  ],
+  "haitoPriest": "ここが最後の灯です。休んでからお行きなさい。",
+  "arena": {
+    "fee": 500,
+    "ranks": [
+      { "name": "砂鼠", "need": 0, "win": 300 },
+      { "name": "岩柱", "need": 5, "win": 500, "reward": { "mat_rock": 3 } },
+      { "name": "炎羽", "need": 15, "win": 800, "reward": { "core_mid": 1 } },
+      { "name": "紅砂", "need": 30, "win": 1200, "reward": { "mat_sand": 5 } },
+      { "name": "紅砂の亡霊王", "need": 50, "win": 2000, "reward": { "return": 3 } }
+    ]
+  },
+  "quests": [
+    { "type": "hunt", "target": "slime", "n": 10, "g": 200, "item": "hp_s", "qty": 3, "region": "plains" },
+    { "type": "hunt", "target": "hornrabbit", "n": 8, "g": 300, "region": "plains" },
+    { "type": "hunt", "target": "leafwolf", "n": 8, "g": 600, "region": "forest" },
+    { "type": "deliver", "target": "torch", "n": 5, "g": 400, "item": "return", "qty": 1 },
+    { "type": "deliver", "target": "mat_sprout", "n": 4, "g": 300 },
+    { "type": "deliver", "target": "mat_leaf", "n": 4, "g": 700 },
+    { "type": "hunt", "target": "mudcroc", "n": 8, "g": 900, "region": "swamp" },
+    { "type": "deliver", "target": "mat_mist", "n": 4, "g": 1000 },
+    { "type": "hunt", "target": "skeleton", "n": 10, "g": 1200, "region": "desert" },
+    { "type": "deliver", "target": "mat_sand", "n": 5, "g": 1400 },
+    { "type": "hunt", "target": "icewolf", "n": 10, "g": 1500, "region": "mountain" },
+    { "type": "deliver", "target": "mat_ash", "n": 6, "g": 2000, "item": "return", "qty": 1 },
+    { "type": "hunt", "target": "ashknight", "n": 8, "g": 1800, "region": "ash" }
+  ]
+}
