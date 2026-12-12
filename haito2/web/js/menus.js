@@ -139,12 +139,12 @@
     },
   };
   DEFS.newgame = {
-    init(o) { o.diff = 'normal'; o.name = 'シオン'; },
+    init(o) { o.diff = 'normal'; o.pname = 'シオン'; },
     draw(o) {
       const r = midPanel(250, 150, '灯守の誓い');
-      U.text('名前：' + o.name, r.x + 20, r.y + 28, 8, '#f8f0e0', 'left', { bold: true });
+      U.text('名前：' + o.pname, r.x + 20, r.y + 28, 8, '#f8f0e0', 'left', { bold: true });
       if (U.button(r.x + 150, r.y + 21, 80, 14, '名前を変える', { size: 6.5 })) {
-        try { const n = window.prompt('主人公の名前（8文字まで）', o.name); if (n && n.trim()) o.name = n.trim().slice(0, 8); } catch (e) { }
+        try { const n = window.prompt('主人公の名前（8文字まで）', o.pname); if (n && n.trim()) o.pname = n.trim().slice(0, 8); } catch (e) { }
       }
       U.text('難易度', r.x + 20, r.y + 48, 7, '#d8c8a8');
       const D = H.D.balance.difficulty;
@@ -157,7 +157,7 @@
       U.text(desc, r.x + 125, y + 2, 6, '#b0a8c0', 'center');
       if (U.button(r.x + 70, r.y + r.h - 20, 110, 15, '旅立つ', { bold: true, sfx: 'ok' })) {
         M.closeAll();
-        M.open('intro', { name: o.name, diff: o.diff });
+        M.open('intro', { name: o.pname, diff: o.diff });
       }
     },
   };
