@@ -430,7 +430,7 @@
       const z = I.stickZone; if (z) { u.globalAlpha = 0.18; u.strokeStyle = '#fff'; u.lineWidth = 0.8; u.beginPath(); u.arc(z.x0 + 46, z.y1 - 46, 24, 0, Math.PI * 2); u.stroke(); u.globalAlpha = 1; u.lineWidth = 1; }
     }
     for (const b of I.buttons) {
-      const held = I.st[b.a].held;
+      const held = I.st[b.a].held || I.st[b.a].flash > 0 || (b.a === 'attack' && I.st.act.held);
       if (b.ctx && !S.inter) { b.hidden = true; continue; } else b.hidden = false;
       const alpha = held ? 0.95 : [0.35, 0.6, 0.85][(H.settings && H.settings.btn) !== undefined ? H.settings.btn : 1];
       u.globalAlpha = alpha;

@@ -23,7 +23,11 @@
     padPrev: {},
     wheel: 0,
   };
-  ACTIONS.forEach(a => I.st[a] = { held: false, pressed: false, released: false, t: 0, latch: false, src: {} });
+  ACTIONS.forEach(a => I.st[a] = { held: false, pressed: false, released: false, t: 0, latch: false, src: {}, buf: 0, flash: 0 });
+  // 先行入力：動作中に押しても、この秒数のあいだは覚えておき、動けるようになったら実行する
+  const BUF = { attack: 0.3, heavy: 0.25, roll: 0.3, m1: 0.4, m2: 0.4, m3: 0.4, i1: 0.6, i2: 0.6, i3: 0.6, i4: 0.6 };
+  // 指を滑らせて乗り換えられるのは戦闘の基本ボタンだけ（アイテムや魔法の誤爆を防ぐ）
+  const SLIDE = ['attack', 'heavy', 'roll', 'guard'];
 
   function setHeld(a, src, v) {
     const s = I.st[a]; if (!s) return;
@@ -70,7 +74,7 @@
     ];
     // アイテム4枠（右下の上段に横並び）
     for (let i = 0; i < 4; i++) {
-      I.buttons.push({ a: 'i' + (i + 1), x: L + 70 + i * 26, y: B - m - 11, r: 11, item: i });
+      I.buttons.push({ a: 'i' + (i + 1), x: L + 72 + i * 31, y: B - m - 13, r: 13, item: i });
     }
     I.stickZone = { x0: L, x1: L + v.uw * 0.42, y0: T + 40, y1: B };
   };
@@ -101,7 +105,7 @@
       return;
     }
     const b = hitButton(x, y);
-    if (b) { p.role = 'btn'; p.btn = b; setHeld(b.a, 'p' + e.pointerId, true); return; }
+    if (b) { p.role = 'btn'; p.btn = b; setHeld(b.a, 'p' + e.pointerId, true); H.vibrate(8); return; }
     const z = I.stickZone;
     if (z && x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && !I.stick) {
       p.role = 'stick';
@@ -127,7 +131,7 @@
     } else if (p.role === 'btn') {
       // 指を滑らせて別のボタンへ（攻撃→回避など）
       const b = hitButton(x, y);
-      if (b && b !== p.btn && !['menu', 'map'].includes(b.a)) {
+      if (b && b !== p.btn && SLIDE.includes(b.a) && SLIDE.includes(p.btn.a) && Math.hypot(x - b.x, y - b.y) < b.r) {
         setHeld(p.btn.a, 'p' + e.pointerId, false);
         p.btn = b; setHeld(b.a, 'p' + e.pointerId, true);
       }
@@ -157,7 +161,9 @@
       p.role = 'none';
     }
     I.stick = null; I.taps = []; I.ptr.down = false;
+    I.clearBuf();
   };
+  I.clearBuf = () => { for (const a of ACTIONS) I.st[a].buf = 0; };
 
   // ---- ゲームパッド ----------------------------------------------------------
   function pollPad() {
@@ -199,6 +205,8 @@
       const s = I.st[a];
       s.pressed = s.latch || (s.held && !s.prev);
       s.released = !s.held && s.prev;
+      if (s.pressed) { s.flash = 0.16; if (BUF[a]) s.buf = BUF[a]; }
+      else if (s.flash > 0) s.flash -= H.DT;
       s.latch = false;
       s.t = s.held ? s.t + H.DT : 0;
       s.prev = s.held;
@@ -207,7 +215,9 @@
   I.p = a => I.st[a].pressed;
   I.h = a => I.st[a].held;
   I.r = a => I.st[a].released;
-  I.consume = a => { I.st[a].pressed = false; };
+  I.consume = a => { I.st[a].pressed = false; I.st[a].buf = 0; };
+  I.b = a => I.st[a].pressed || I.st[a].buf > 0;              // 先行入力込みで押されたか
+  I.tickBuf = dt => { for (const a in BUF) if (I.st[a].buf > 0) I.st[a].buf -= dt; };
   I.consumeAll = () => { for (const a of ACTIONS) I.st[a].pressed = false; I.taps = []; };
   I.takeTap = () => I.taps.shift();
 })();

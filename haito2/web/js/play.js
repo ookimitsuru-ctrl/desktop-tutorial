@@ -37,6 +37,7 @@
     S.map = m; S.loc = loc;
     S.enemies = []; S.projs = []; S.hazards = []; S.rings = []; S.pickups = []; S.zonesFx = []; S.timers = []; S.fx = []; S.nums = [];
     S.boss = null; S.lock = null; S.warn = null; S.pull = null; S.wboss = null; S.bossDoorClosed = false; S.inter = null;
+    H.input.clearBuf();
     S.windWarn = S.windOn = S.boltWarn = false; S.boltFlash = 0; S.envT = {}; S.pitFight = false; S.camPeek = null; S.slowmo = 0; S.hitstop = 0;
     const e = (entry && m.entries[entry]) || m.entries.start || m.entries.up || m.entries.town || m.entries.south || m.entries.west || { x: m.w * T / 2, y: m.h * T / 2 };
     const pl = S.pl || E.newPlayer(e.x, e.y);
@@ -853,6 +854,7 @@
       if (S.lock === e) S.lock = null;
     }
     if (pl.state === 'dead') return;
+    I.tickBuf(dt);
     const frozen = P.status.paralyze || P.status.freeze;
     let mx = I.mx, my = I.my, mag = I.mag;
     if (frozen || S.cutscene) { mx = my = mag = 0; }
@@ -898,26 +900,36 @@
     if (pl.stam <= 0) pl.exhausted = true; else if (pl.stam > 30) pl.exhausted = false;
     const can = (pl.state === 'idle' || pl.state === 'move') && !frozen;
     // 入力 → 行動
+    if (I.p('swap')) { P.set = 1 - P.set; H.audio.sfx('menu'); PL.toast('魔法セット ' + (P.set + 1), '#c0d0ff'); }
     if (can && pl.useT <= 0) {
-      if (I.p('roll') && pl.stam > 0) {
+      if (I.b('roll') && pl.stam > 0) {
+        I.consume('roll');
         pl.state = 'roll'; pl.st = 0;
         pl.rollDir = mag > 0.1 ? Math.atan2(my, mx) : pl.face + Math.PI;
         pl.stam -= B.roll.st; pl.stDelay = B.stDelay; pl.inv = B.roll.iframe; pl.dodgeShown = false;
         H.audio.sfx('roll');
       } else if (I.h('guard') && P.equip.shield && !d.twoHand) {
         pl.state = 'guard'; pl.guardT = 0; pl.face = aimAng();
-      } else if (I.p('attack') && S.ctx) {
+      } else if (I.b('attack') && S.ctx) {
         I.consume('attack'); PL.interact(S.ctx);
-      } else if (I.p('attack')) {
+      } else if (I.b('attack')) {
+        I.consume('attack');
         pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = atkAng();
         if (pl.comboT <= 0) pl.combo = 0;
-      } else if (I.p('heavy') && pl.stam > 0) {
+      } else if (I.b('heavy') && pl.stam > 0) {
+        I.consume('heavy');
         pl.state = 'heavy_charge'; pl.charge = 0; pl.face = atkAng();
       } else {
-        for (let i = 0; i < 3; i++) if (I.p('m' + (i + 1))) { PL.tryCast(P.slots[P.set][i]); break; }
-        if (I.p('swap')) { P.set = 1 - P.set; H.audio.sfx('menu'); PL.toast('魔法セット ' + (P.set + 1), '#c0d0ff'); }
-        for (let i = 0; i < 4; i++) if (I.p('i' + (i + 1)) && P.shortcuts[i]) PL.useItem(P.shortcuts[i]);
+        for (let i = 0; i < 3; i++) if (I.b('m' + (i + 1))) { I.consume('m' + (i + 1)); PL.tryCast(P.slots[P.set][i]); break; }
+        for (let i = 0; i < 4; i++) if (I.b('i' + (i + 1))) {
+          I.consume('i' + (i + 1));
+          if (P.shortcuts[i]) PL.useItem(P.shortcuts[i]); else { H.audio.sfx('error'); PL.toast('この枠にはアイテムが登録されていない', '#c0b0a0'); }
+          break;
+        }
       }
+    } else if (pl.useT > 0) {
+      // 使用中に別のアイテムを押したら知らせる（入力は捨てる）
+      for (let i = 0; i < 4; i++) if (I.p('i' + (i + 1))) { I.consume('i' + (i + 1)); PL.toast('アイテムを使用中……', '#c0ffc0'); }
     }
     if (I.p('act') && can && S.inter) { PL.interact(S.inter); I.consume('act'); }
     if (I.p('menu') && !S.cutscene) { H.Menus.open('main'); return; }
@@ -949,7 +961,8 @@
         }
         if (pl.st < dur * 0.4) { vx = Math.cos(pl.face) * 30; vy = Math.sin(pl.face) * 30; }
         const endLag = pl.combo === 2 ? B.comboEndLag : 0;
-        if (pl.st >= dur * 0.6 && I.p('attack') && pl.combo < 2) { // 次の段
+        if (pl.st >= dur * 0.6 && I.b('attack') && pl.combo < 2) { // 次の段（早めに押しても受け付ける）
+          I.consume('attack');
           pl.combo++; pl.st = 0; pl.swung = false; pl.face = atkAng();
         } else if (pl.st >= dur + endLag) {
           if (pl.combo === 2 && d.skills.includes('連撃') && !pl.extra) { pl.extra = true; C.weaponSwing('light', 0.4); }
@@ -958,7 +971,7 @@
           if (pl.combo < 2) pl.combo++; else pl.combo = 0;
           pl.state = 'idle';
         }
-        if (I.p('roll') && pl.stam > 0 && pl.st > dur * 0.3) { pl.state = 'idle'; I.st.roll.latch = true; }
+        if (I.b('roll') && pl.stam > 0 && pl.st > dur * 0.3) pl.state = 'idle'; // 次のティックで回避へ
         break;
       }
       case 'heavy_charge': {
@@ -989,7 +1002,7 @@
         pl.guardT += dt; pl.face = aimAng();
         vx = mx * spd * 0.35; vy = my * spd * 0.35;
         if (!I.h('guard')) pl.state = 'idle';
-        if (I.p('roll') && pl.stam > 0) { pl.state = 'idle'; I.st.roll.latch = true; }
+        if (I.b('roll') && pl.stam > 0) pl.state = 'idle';
         break;
       }
       case 'cast': {

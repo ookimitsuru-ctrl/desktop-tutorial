@@ -209,6 +209,15 @@
       g.fillStyle = Math.random() < 0.5 ? '#ffd060' : '#ff9030'; g.fillRect(tx - 1, ty - 3, 3, 3);
       g.fillStyle = '#fff4c0'; g.fillRect(tx, ty - 2, 1, 1);
     }
+    // アイテム使用中のゲージ
+    if (pl.useT > 0 && pl.useItem) {
+      const k = 1 - pl.useT / H.D.items.useTime;
+      const c = H.D.items.consumables[pl.useItem];
+      const bx = Math.round(pl.x - 9), by = Math.round(pl.y - 33);
+      g.fillStyle = 'rgba(10,8,18,0.8)'; g.fillRect(bx - 1, by - 1, 20, 4);
+      g.fillStyle = '#60e080'; g.fillRect(bx, by, Math.round(18 * k), 2);
+      if (c && c.icon) H.spr(g, c.icon, 0, pl.x - 8, by - 15, false, 0.9);
+    }
     // 溜め
     if (pl.state === 'heavy_charge') {
       const B = H.D.balance.player.heavy;
