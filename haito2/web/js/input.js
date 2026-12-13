@@ -59,7 +59,7 @@
       { a: 'attack', x: ax, y: ay, r: 28, label: '攻', icon: 'w_sword' },
       { a: 'heavy', x: ax - 52, y: ay + 10, r: 14, label: '強' },
       { a: 'roll', x: ax - 4, y: ay - 50, r: 15, label: '避' },
-      { a: 'guard', x: ax - 50, y: ay - 34, r: 12, label: '守' },
+      { a: 'guard', x: ax - 50, y: ay - 34, r: 14, label: '守' },
       { a: 'm1', x: ax - 92, y: ay + 2, r: 12, magic: 0 },
       { a: 'm2', x: ax - 88, y: ay - 30, r: 12, magic: 1 },
       { a: 'm3', x: ax - 64, y: ay - 62, r: 12, magic: 2 },
