@@ -176,7 +176,7 @@
     H.vibrate(guarded ? 15 : 35);
     E.shake(guarded ? 1 : 2, 0.15);
     pl.stDelay = B.stHitDelay;
-    if (pl.useT > 0) { pl.useT = 0; pl.useItem = null; H.Play.toast('使用を中断した', '#ff9090'); }
+    // アイテム使用は被弾しても中断しない（使用中のまま効果が出る）
     if (pl.castT > 0 && !guarded) { pl.castT = 0; pl.castSpell = null; pl.state = 'idle'; }
     if (!guarded) {
       pl.inv = 0.45; pl.flash = 0.2;
