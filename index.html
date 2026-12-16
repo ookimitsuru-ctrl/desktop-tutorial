@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Otopin — 空間に音楽を貼る</title>
+<meta name="description" content="今いる場所に音楽を貼り、近づくと空間オーディオで方向が聞こえ、ARでジャケットや歌詞が見えるアプリの試作。">
+<meta name="theme-color" content="#14110f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1 class="brand">Otopin</h1>
+  <div class="stats">
+    <span id="gpsStat" class="chip">GPS 待機中</span>
+    <span id="headStat" class="chip">方位 —</span>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <canvas id="radar" aria-label="周りに貼られた音楽のレーダー"></canvas>
+    <div id="nearest" class="nearest"></div>
+  </section>
+
+  <div class="actions">
+    <button id="pinBtn" class="primary" type="button">ここに音楽を貼る</button>
+    <button id="arBtn" class="secondary" type="button">ARカメラ</button>
+  </div>
+
+  <section class="panel">
+    <h2>貼った音楽</h2>
+    <ul id="pinList" class="pins"></ul>
+    <p id="emptyList" class="muted">まだありません。「ここに音楽を貼る」で今いる場所に置けます。</p>
+  </section>
+
+  <details class="panel sim" id="simPanel">
+    <summary>テスト用シミュレーター</summary>
+    <p class="muted">歩かずに試すための機能です。選んだピンから指定した距離・方角にいることにします。</p>
+    <label class="row"><input type="checkbox" id="simOn"> 位置をシミュレートする</label>
+    <label class="field">対象のピン <select id="simPin"></select></label>
+    <label class="field">ピンまでの距離 <output id="simDistOut">300m</output>
+      <input type="range" id="simDist" min="0" max="800" step="5" value="300">
+    </label>
+    <div class="quick" id="simQuick">
+      <button type="button" data-d="650">650m</button>
+      <button type="button" data-d="450">450m</button>
+      <button type="button" data-d="200">200m</button>
+      <button type="button" data-d="50">50m</button>
+      <button type="button" data-d="0">0m</button>
+    </div>
+    <label class="field">ピンがある方角 <output id="simDirOut">北</output>
+      <input type="range" id="simDir" min="0" max="359" step="1" value="0">
+    </label>
+    <label class="row"><input type="checkbox" id="manHeadOn"> 向いている方角も手動にする</label>
+    <label class="field">向いている方角 <output id="manHeadOut">北</output>
+      <input type="range" id="manHead" min="0" max="359" step="1" value="0">
+    </label>
+  </details>
+
+  <p class="foot muted">500m 以内で聞こえ始め、50m 以内で音量100%・ARにジャケットが出ます。方向を聞き分けるにはイヤホン推奨。データはこの端末の中だけに保存されます。</p>
+</main>
+
+<section id="arView" class="ar" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="arLayer" class="ar-layer"></div>
+  <div class="ar-top">
+    <span id="arInfo" class="chip"></span>
+    <button id="arClose" class="round" type="button" aria-label="ARを閉じる">×</button>
+  </div>
+  <p id="arHint" class="ar-hint"></p>
+</section>
+
+<dialog id="pinSheet" class="sheet">
+  <form id="pinForm" method="dialog">
+    <h2>ここに音楽を貼る</h2>
+    <p id="pinWhere" class="muted"></p>
+    <label class="field">曲名 <input name="title" required maxlength="80" placeholder="例：夜明けのバス停"></label>
+    <label class="field">アーティスト <input name="artist" maxlength="80" placeholder="例：みなと"></label>
+    <label class="field">音源ファイル <input name="audio" type="file" accept="audio/*"></label>
+    <p class="muted small">選ばなければデモ曲を使います。</p>
+    <label class="field">ジャケット画像 <input name="cover" type="file" accept="image/*"></label>
+    <label class="field">歌詞 <textarea name="lyrics" rows="4" placeholder="歌詞を貼り付け"></textarea></label>
+    <label class="field">スタッフ情報 <textarea name="credits" rows="4" placeholder="作詞: &#10;作曲: &#10;編曲: &#10;映像監督: "></textarea></label>
+    <div class="sheet-actions">
+      <button type="button" class="secondary" id="pinCancel">やめる</button>
+      <button type="submit" class="primary" id="pinSave">貼る</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="detailSheet" class="sheet detail">
+  <div id="detailBody"></div>
+  <div class="sheet-actions">
+    <button type="button" class="danger" id="detailDelete">削除</button>
+    <button type="button" class="secondary" id="detailSim" title="シミュレーターでこのピンを試す">テスト</button>
+    <button type="button" class="primary" id="detailClose">閉じる</button>
+  </div>
+</dialog>
+
+<div id="start" class="start">
+  <div class="start-in">
+    <h1>Otopin</h1>
+    <p class="lead">空間に音楽を貼るアプリの試作です。</p>
+    <ol>
+      <li>今いる場所に音楽を貼る</li>
+      <li>500m まで近づくと聞こえ始め、音のする方向がわかる</li>
+      <li>50m で音量100%。カメラ越しにジャケット・歌詞・スタッフ情報が見える</li>
+    </ol>
+    <p class="muted">位置情報・方位センサー・（ARを開いた時に）カメラの許可を求めます。イヤホン推奨。</p>
+    <button id="startBtn" class="primary big" type="button">はじめる</button>
+    <p id="startWarn" class="warn"></p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
