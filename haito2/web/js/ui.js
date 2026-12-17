@@ -170,6 +170,7 @@
 
   // ---- 戦闘HUD ----------------------------------------------------------------
   let lagHp = 0, lagBoss = 0, lagBossId = null;
+  let dispExp = null, lastLv = null, lvFlash = 0;
   U.hud = function () {
     const S = H.S, P = H.P, u = H.u, d = S.der, E = U.edges();
     if (!S.map || !d) return;
@@ -200,8 +201,21 @@
     U.text(Math.floor(P.mp), bx + H.clamp(40 + d.maxMp * 0.3, 40, 110) + 3, T0 + 11.5, 5, '#c0d0ff');
     const stam = S.pl.stam === undefined ? d.maxSt : S.pl.stam;
     U.bar(bx, T0 + 16, H.clamp(30 + d.maxSt * 0.3, 40, 90), 2, stam, d.maxSt, S.pl.exhausted ? '#c09030' : '#60d070', '#c0ffc0');
+    // 経験値（増えた分は明るい色で先に伸び、本体のゲージが追いかける）
+    const maxLv = P.lv >= B.maxLv;
+    const need = H.Items.expNeed(P.lv);
+    if (lastLv === null || dispExp === null) { lastLv = P.lv; dispExp = P.exp; }
+    if (P.lv !== lastLv) { if (P.lv > lastLv) lvFlash = 1; lastLv = P.lv; dispExp = 0; }
+    dispExp = P.exp < dispExp ? P.exp : dispExp + Math.max(need * 0.004, (P.exp - dispExp) * 0.08);
+    if (dispExp > P.exp) dispExp = P.exp;
+    if (lvFlash > 0) lvFlash -= 1 / 60;
+    const ey = T0 + 21;
+    if (maxLv) U.bar(bx, ey, hpW, 3, 1, 1, '#e0c060', '#fff0a0');
+    else U.bar(bx, ey, hpW, 3, dispExp, need, '#a070f0', '#d8c0ff', { lag: P.exp });
+    if (lvFlash > 0) { u.fillStyle = 'rgba(255,240,170,' + (lvFlash * 0.9) + ')'; u.fillRect(bx - 1, ey - 1, hpW + 2, 5); }
+    U.text(maxLv ? 'EXP MAX' : 'EXP あと' + H.fmt(Math.max(0, need - P.exp)), bx + hpW + 3, ey + 1.5, 4.5, lvFlash > 0 ? '#fff0a0' : '#c8b0f0', 'left', { bold: true, stroke: 1.2 });
     // 状態・バフ
-    let sx = bx, sy = T0 + 24;
+    let sx = bx, sy = T0 + 30;
     const st = H.D.balance.status;
     for (const k in P.status) {
       if (!st[k]) continue;
