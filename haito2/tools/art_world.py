@@ -12,7 +12,7 @@ def hs(s):
 
 # 地上6地域の質感
 FIELD = {
-    'plains': dict(ground=R['grass'], alt=R['dirt'], liquid=R['water'], flower=['f8f0a0', 'ffffff', 'f8a0c0'], tuft=3),
+    'plains': dict(ground=ramp('2e5a32', '45863c', '62ae48', '8cce5c', 'c4ec82'), alt=R['dirt'], liquid=R['water'], flower=['f8f0a0', 'ffffff', 'f8a0c0'], tuft=3),
     'forest': dict(ground=R['pine'], alt=R['bark'], liquid=R['teal'], flower=['b0f0a0', 'f0e070'], tuft=3),
     'swamp': dict(ground=R['olive'], alt=R['murk'], liquid=R['murk'], flower=['c0d060', 'a0c0a0'], tuft=2),
     'desert': dict(ground=R['sand'], alt=R['redrock'], liquid=R['water'], flower=['e09040', 'f8e0a0'], tuft=0),
