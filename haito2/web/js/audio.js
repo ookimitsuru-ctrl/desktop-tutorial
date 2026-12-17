@@ -10,7 +10,8 @@
       A.ctx = new C();
     } catch (e) { return; }
     A.setupGraph(A.ctx);
-    if (A.pendingMusic) { const k = A.pendingMusic; A.pendingMusic = null; A.music(k); }
+    A.loadFile('audio/nagaikoutei.mp3'); // フィールド曲を先に読み込んでおく
+    if (A.pendingMusic) { const [k, n] = A.pendingMusic; A.pendingMusic = null; A.curKey = null; A.music(k, n); }
   };
   A.setupGraph = function (c) {
     A.master = c.createGain(); A.master.gain.value = 0.8; A.master.connect(c.destination);
@@ -126,12 +127,12 @@
     town_zamkal: { gain: 1.45, bpm: 130, root: 57, scale: 'harm', prog: [0, 3, 4, 0, 5, 3, 4, 0], lead: 'pluck', arp: 'harp', groove: 'march', seed: 4 },
     town_haito: { bpm: 88, root: 52, scale: 'phryg', prog: [0, 1, 0, 6, 0, 1, 5, 6], lead: 'bell', arp: 'harp', pad: 'strings', groove: 'calm', seed: 5 },
     town_hut: { bpm: 108, root: 60, scale: 'major', prog: [0, 4, 5, 3, 0, 4, 3, 4], lead: 'flute', arp: 'harp', groove: 'light', swing: 0.3, seed: 6 },
-    plains: { bpm: 140, root: 62, scale: 'major', prog: [0, 4, 5, 3, 0, 4, 3, 4], lead: 'flute', arp: 'harp', counter: 'brass', groove: 'march', stab: true, seed: 11 },
-    forest: { bpm: 128, root: 64, scale: 'dorian', prog: [0, 6, 3, 0, 0, 6, 3, 4], lead: 'flute', arp: 'pluck', groove: 'skip', swing: 0.22, seed: 12 },
-    swamp: { bpm: 114, root: 57, scale: 'dorian', prog: [0, 3, 0, 4, 5, 3, 6, 4], lead: 'bell', arp: 'pluck', pad: 'strings', groove: 'skip', swing: 0.35, seed: 13 },
-    desert: { gain: 1.4, bpm: 134, root: 55, scale: 'harm', prog: [0, 1, 0, 4, 0, 1, 6, 4], lead: 'pluck', arp: 'harp', counter: 'flute', groove: 'drive', seed: 14 },
-    mountain: { gain: 1.25, bpm: 138, root: 58, scale: 'major', prog: [0, 5, 3, 4, 0, 5, 1, 4], lead: 'brass', arp: 'harp', pad: 'strings', groove: 'gallop', stab: true, seed: 15 },
-    ash: { gain: 1.3, bpm: 122, root: 53, scale: 'minor', prog: [0, 5, 6, 4, 0, 5, 3, 4], lead: 'brass', arp: 'pluck', pad: 'strings', groove: 'drive', seed: 16 },
+    plains: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, bpm: 140, root: 62, scale: 'major', prog: [0, 4, 5, 3, 0, 4, 3, 4], lead: 'flute', arp: 'harp', counter: 'brass', groove: 'march', stab: true, seed: 11 },
+    forest: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, bpm: 128, root: 64, scale: 'dorian', prog: [0, 6, 3, 0, 0, 6, 3, 4], lead: 'flute', arp: 'pluck', groove: 'skip', swing: 0.22, seed: 12 },
+    swamp: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, bpm: 114, root: 57, scale: 'dorian', prog: [0, 3, 0, 4, 5, 3, 6, 4], lead: 'bell', arp: 'pluck', pad: 'strings', groove: 'skip', swing: 0.35, seed: 13 },
+    desert: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, gain: 1.4, bpm: 134, root: 55, scale: 'harm', prog: [0, 1, 0, 4, 0, 1, 6, 4], lead: 'pluck', arp: 'harp', counter: 'flute', groove: 'drive', seed: 14 },
+    mountain: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, gain: 1.25, bpm: 138, root: 58, scale: 'major', prog: [0, 5, 3, 4, 0, 5, 1, 4], lead: 'brass', arp: 'harp', pad: 'strings', groove: 'gallop', stab: true, seed: 15 },
+    ash: { file: 'audio/nagaikoutei.mp3', loopEnd: 115.3, fileGain: 0.9, gain: 1.3, bpm: 122, root: 53, scale: 'minor', prog: [0, 5, 6, 4, 0, 5, 3, 4], lead: 'brass', arp: 'pluck', pad: 'strings', groove: 'drive', seed: 16 },
     dungeon1: { gain: 1.5, bpm: 110, root: 50, scale: 'minor', prog: [0, 6, 5, 4], lead: 'pluck', arp: 'bell', groove: 'drive', seed: 21 },
     dungeon2: { bpm: 126, root: 52, scale: 'dorian', prog: [0, 6, 3, 4], lead: 'pluck', arp: 'harp', groove: 'skip', swing: 0.2, seed: 22 },
     dungeon3: { bpm: 102, root: 50, scale: 'minor', prog: [0, 5, 3, 4], lead: 'bell', arp: 'pluck', pad: 'strings', groove: 'light', seed: 23 },
@@ -342,12 +343,58 @@
     }
   }
 
+  // ---- 音声ファイルの曲（フィールド） ---------------------------------------
+  const FILES = {};
+  A.loadFile = function (url) {
+    if (!A.ctx) return Promise.resolve(null);
+    if (FILES[url]) return FILES[url].p;
+    const ent = FILES[url] = { buf: null };
+    ent.p = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((res, rej) => A.ctx.decodeAudioData(ab, res, rej)))
+      .then(b => { ent.buf = b; return b; })
+      .catch(e => { console.warn('BGM読み込み失敗', url, e); delete FILES[url]; return null; });
+    return ent.p;
+  };
+  function stopFileSrc() {
+    const f = A.fileSrc; if (!f) return;
+    A.fileSrc = null;
+    try { const now = A.ctx.currentTime; f.g.gain.cancelScheduledValues(now); f.g.gain.setTargetAtTime(0.0001, now, 0.08); f.src.stop(now + 0.4); } catch (e) { }
+  }
+  function startFile(def, night, at) {
+    const url = def.file;
+    A.fileWant = url;
+    const go = buf => {
+      if (A.fileWant !== url || A.fileSrc) return;
+      if (!buf) { // 読めなかったときは手続き生成の曲で代用する
+        A.fileWant = null;
+        A.cur = { song: buildSong(def, night), bar: 0, step: 0, next: A.ctx.currentTime + 0.1 };
+        A.timer = setInterval(() => schedule(), 60);
+        return;
+      }
+      const src = A.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.loopStart = def.loopStart || 0; src.loopEnd = Math.min(buf.duration, def.loopEnd || buf.duration);
+      const g = A.ctx.createGain(); g.gain.value = (def.fileGain || 1) * (night ? 0.75 : 1);
+      src.connect(g); g.connect(A.bgm);
+      src.start(Math.max(A.ctx.currentTime + 0.02, at || 0), 0);
+      A.fileSrc = { src, g, url };
+    };
+    const ent = FILES[url];
+    if (ent && ent.buf) go(ent.buf); else A.loadFile(url).then(go);
+  }
+
   A.music = function (key, night) {
     const full = key + (night ? '_n' : '');
     if (A.curKey === full) return;
-    A.curKey = full;
-    if (!A.ctx) { A.pendingMusic = key; return; }
+    if (!A.ctx) { A.pendingMusic = [key, night]; return; } // 音声が使えるようになったら鳴らす
     const def = TRACKS[key];
+    // 同じ音声ファイルの曲どうし（地域の移動・昼夜）は止めずに流し続ける
+    if (def && def.file && A.fileWant === def.file) {
+      A.curKey = full;
+      if (A.fileSrc) A.fileSrc.g.gain.setTargetAtTime((def.fileGain || 1) * (night ? 0.75 : 1), A.ctx.currentTime, 0.4);
+      return;
+    }
+    A.curKey = full;
+    stopFileSrc(); A.fileWant = null;
     if (A.timer) { clearInterval(A.timer); A.timer = null; }
     // 前の曲を軽くフェード
     const g = A.bgm.gain; const now = A.ctx.currentTime;
@@ -355,9 +402,10 @@
     A.trackGain = (def && def.gain) || 1;
     g.linearRampToValueAtTime(Math.max(0.0001, A.vol.bgm * 0.5 * A.trackGain), now + 0.9);
     if (!def) { A.cur = null; return; }
+    if (def.file) { A.cur = null; startFile(def, night, now + 0.35); return; }
     A.cur = { song: buildSong(def, night), bar: 0, step: 0, next: now + 0.35 };
     A.timer = setInterval(() => schedule(), 60);
   };
-  A.stopMusic = function () { A.curKey = null; A.cur = null; if (A.timer) clearInterval(A.timer); A.timer = null; };
+  A.stopMusic = function () { A.curKey = null; A.cur = null; if (A.timer) clearInterval(A.timer); A.timer = null; if (A.ctx) stopFileSrc(); A.fileWant = null; };
   A.TRACKS = TRACKS; A.buildSong = buildSong; A._schedule = schedule;
 })();

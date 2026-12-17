@@ -2,6 +2,7 @@
 
 仕様書「灰都の灯守」に基づいて新しく作り直した、Android向けの2D見下ろし型アクションRPGです。
 ゲーム内でLLMは使っていません。コード・データ・グラフィック・音楽は、すべて Claude Code で作りました。
+ただしフィールドのBGM（`web/audio/nagaikoutei.mp3`）は、作者から提供された音源です。
 
 ![タイトル](docs/title.png)
 ![フィールド](docs/field.png)

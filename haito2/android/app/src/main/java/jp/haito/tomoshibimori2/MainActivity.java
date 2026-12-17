@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
         if (p.endsWith(".json")) return "application/json";
         if (p.endsWith(".png")) return "image/png";
         if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".mp3")) return "audio/mpeg";
         return "application/octet-stream";
     }
 
