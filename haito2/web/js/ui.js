@@ -175,7 +175,7 @@
     const S = H.S, P = H.P, u = H.u, d = S.der, E = U.edges();
     if (!S.map || !d) return;
     const cx = Math.round(S.cam.x), cy = Math.round(S.cam.y);
-    const L = Math.max(E.L, -40) + 5, T0 = E.T + 4;
+    const L = Math.max(E.L, -40) + 13, T0 = E.T + 4; // 画面の角の丸みやカメラ穴を避けて少し内側へ
     // ダメージ数字
     for (const n of S.nums) {
       const k = n.t / (n.big ? 1.5 : 1.0);
@@ -194,7 +194,7 @@
     u.strokeStyle = '#d6b068'; u.lineWidth = 0.7; u.beginPath(); u.arc(L + 11, T0 + 11, 11, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
     H.spr(u, 'pl_idle_down', 0, L + 3, T0 - 1);
     U.text(P.lv, L + 11, T0 + 24, 6, '#ffe0a0', 'center', { bold: true, stroke: 1.5 });
-    const bx = L + 25;
+    const bx = L + 29;
     U.bar(bx, T0 + 2, hpW, 5, P.hp, d.maxHp, P.hp < d.maxHp * 0.25 ? '#ff3030' : '#e04848', '#ff9090', { lag: lagHp });
     U.text(Math.ceil(P.hp) + '/' + d.maxHp, bx + hpW + 3, T0 + 4.5, 5.5, '#ffd0d0', 'left', { bold: true });
     U.bar(bx, T0 + 10, H.clamp(40 + d.maxMp * 0.3, 40, 110), 3, P.mp, d.maxMp, '#4878f0', '#a0c0ff');
