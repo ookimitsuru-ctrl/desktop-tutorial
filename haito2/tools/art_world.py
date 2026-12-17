@@ -13,8 +13,8 @@ def hs(s):
 # 地上6地域の質感
 FIELD = {
     'plains': dict(ground=ramp('2e5a32', '45863c', '62ae48', '8cce5c', 'c4ec82'), alt=R['dirt'], liquid=R['water'], flower=['f8f0a0', 'ffffff', 'f8a0c0'], tuft=3),
-    'forest': dict(ground=ramp('1c4434', '2a6446', '3a8455', '52a466', '8cd08a'), alt=R['bark'], liquid=R['teal'], flower=['b0f0a0', 'f0e070'], tuft=3),
-    'swamp': dict(ground=ramp('3a4228', '56602f', '76823c', '9aa64e', 'c8cc7a'), alt=R['murk'], liquid=R['murk'], flower=['c0d060', 'a0c0a0'], tuft=2),
+    'forest': dict(ground=ramp('1c4434', '2a6446', '3a8455', '52a466', '8cd08a'), alt=R['bark'], liquid=ramp('0c1e3a', '143866', '1e5890', '3480b8', '86c8ec'), flower=['b0f0a0', 'f0e070'], tuft=3),
+    'swamp': dict(ground=ramp('3a4228', '56602f', '76823c', '9aa64e', 'c8cc7a'), alt=R['murk'], liquid=ramp('0e1c2c', '18324c', '22486a', '386c8c', '88b4cc'), flower=['c0d060', 'a0c0a0'], tuft=2),
     'desert': dict(ground=R['sand'], alt=R['redrock'], liquid=R['water'], flower=['e09040', 'f8e0a0'], tuft=0),
     'mountain': dict(ground=R['snow'], alt=R['stone'], liquid=R['ice'], flower=['ffffff', 'c0e0ff'], tuft=0),
     'ash': dict(ground=R['ash'], alt=R['ashp'], liquid=R['ashp'], flower=['ff8040', 'c0a0d0'], tuft=0),

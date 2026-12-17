@@ -847,9 +847,12 @@
         const k = y * m.w + x;
         const isW = m.ground[k] && m.ground[k].endsWith('_w');
         if (isW) {
-          if (y > 0 && !(m.ground[k - m.w] || '').endsWith('_w')) { g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(x * T, y * T, T, 1); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x * T, y * T + 1, T, 2); }
-          if (x > 0 && !(m.ground[k - 1] || '').endsWith('_w')) { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x * T, y * T, 1, T); }
-          if (x < m.w - 1 && !(m.ground[k + 1] || '').endsWith('_w')) { g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x * T + T - 1, y * T, 1, T); }
+          // 霧や夜でも水と地面を見分けられるよう、岸を白い波打ち際と影ではっきり縁取る
+          const dry = (xx, yy) => xx >= 0 && yy >= 0 && xx < m.w && yy < m.h && !(m.ground[yy * m.w + xx] || '').endsWith('_w');
+          if (dry(x, y - 1)) { g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x * T, y * T, T, 3); g.fillStyle = 'rgba(235,250,255,0.7)'; g.fillRect(x * T, y * T + 3, T, 1); }
+          if (dry(x, y + 1)) { g.fillStyle = 'rgba(235,250,255,0.6)'; g.fillRect(x * T, y * T + T - 2, T, 1); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x * T, y * T + T - 1, T, 1); }
+          if (dry(x - 1, y)) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x * T, y * T, 1, T); g.fillStyle = 'rgba(235,250,255,0.55)'; g.fillRect(x * T + 1, y * T, 1, T); }
+          if (dry(x + 1, y)) { g.fillStyle = 'rgba(235,250,255,0.55)'; g.fillRect(x * T + T - 2, y * T, 1, T); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x * T + T - 1, y * T, 1, T); }
         }
         if (!m.wall[k] && y > 0 && m.wall[k - m.w]) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x * T, y * T, T, 4); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x * T, y * T + 4, T, 3); }
         if (!m.wall[k] && x > 0 && m.wall[k - 1]) { g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x * T, y * T, 3, T); }
