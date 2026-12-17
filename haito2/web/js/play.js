@@ -357,8 +357,8 @@
     let sat = 1;
     if (m.kind === 'field' || m.kind === 'town' || m.kind === 'interior') {
       const lit = P.lit[m.region];
-      sat = lit ? 1 : (m.region === 'ash' ? 0.25 : 0.35);
-      if (m.kind !== 'field') sat = lit ? 1 : 0.6;
+      sat = lit ? 1 : (m.region === 'ash' ? 0.45 : 0.7);
+      if (m.kind !== 'field') sat = lit ? 1 : 0.75;
     } else sat = m.desat || 1;
     if (S.cutscene && S.cutscene.type === 'relight' && !P.lit[S.cutscene.rid]) sat = S.sat;
     S.satTarget = sat;
