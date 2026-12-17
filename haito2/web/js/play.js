@@ -566,7 +566,9 @@
         H.Menus.open('dungeonEntry', { dungeon: o.dungeon });
         break;
       }
-      case 'towngate': PL.travel({ kind: 'town', id: o.town }, 'south'); break;
+      case 'towngate': // どの地域から入ったかを覚え、街を出るときはその地域へ戻す（ミルハイツは森林と湿地の境）
+        P.townFrom = P.townFrom || {}; P.townFrom[o.town] = S.loc.id;
+        PL.travel({ kind: 'town', id: o.town }, 'south'); break;
       case 'door': H.audio.sfx('door'); PL.travel({ kind: 'interior', id: o.to }, 'door'); break;
       case 'cat': PL.petCat(o); break;
       case 'npc':
@@ -1291,7 +1293,12 @@
     for (const ex of m.exits) {
       if (tx >= ex.x0 - 0 && tx <= ex.x1 && ty >= ex.y0 && ty <= ex.y1) {
         if (S.boss && !S.boss.dead && S.boss.tier !== 'wander') return;
-        if (ex.to.startsWith('field:')) PL.travel({ kind: 'field', id: ex.to.slice(6) }, ex.entry);
+        if (ex.to.startsWith('field:')) {
+          let rid = ex.to.slice(6);
+          const from = m.kind === 'town' && H.P.townFrom && H.P.townFrom[m.town];
+          if (from && H.D.regions.list[from] && H.D.regions.list[from].town === m.town) rid = from;
+          PL.travel({ kind: 'field', id: rid }, ex.entry);
+        }
         else if (ex.to.startsWith('town:')) PL.travel({ kind: 'town', id: ex.to.slice(5) }, ex.entry);
         else if (ex.to.startsWith('interior:')) { H.audio.sfx('door'); PL.travel({ kind: 'interior', id: ex.to.slice(9) }, ex.entry); }
         else PL.travel({ kind: 'field', id: ex.to }, ex.entry);
