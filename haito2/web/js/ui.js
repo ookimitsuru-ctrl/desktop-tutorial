@@ -175,7 +175,7 @@
     const S = H.S, P = H.P, u = H.u, d = S.der, E = U.edges();
     if (!S.map || !d) return;
     const cx = Math.round(S.cam.x), cy = Math.round(S.cam.y);
-    const L = Math.max(E.L, -40) + 13, T0 = E.T + 4; // 画面の角の丸みやカメラ穴を避けて少し内側へ
+    const L = Math.max(E.L, -40) + 13, T0 = E.T + 10; // 画面の角の丸みやカメラ穴を避けて少し内側へ
     // ダメージ数字
     for (const n of S.nums) {
       const k = n.t / (n.big ? 1.5 : 1.0);
@@ -253,7 +253,7 @@
       u.globalAlpha = 1;
     }
     // 告知
-    let ty = 62;
+    let ty = T0 + 58;
     for (const t of S.toasts) {
       const a = t.t < 0.2 ? t.t / 0.2 : t.t > 3 ? 1 - (t.t - 3) / 0.5 : 1;
       u.globalAlpha = Math.max(0, a);
