@@ -120,11 +120,12 @@
     clearRect(m, dn.x - 3, dn.y - 2, 7, 6);
     clearObjsOnSolid0(m);
     // 出口
-    if (ri > 0) { clearRect(m, 0, midY - 1, 3, 3); m.exits.push({ x0: 0, y0: midY - 1, x1: 0, y1: midY + 1, to: order[ri - 1], entry: 'east' }); }
-    if (ri < order.length - 1) { clearRect(m, m.w - 3, midY + 5, 3, 3); m.exits.push({ x0: m.w - 1, y0: midY + 5, x1: m.w - 1, y1: midY + 7, to: order[ri + 1], entry: 'west' }); }
+    if (ri > 0) { clearRect(m, 0, midY - 1, 6, 3); m.exits.push({ x0: 0, y0: midY - 1, x1: 0, y1: midY + 1, to: order[ri - 1], entry: 'east' }); }
+    if (ri < order.length - 1) { clearRect(m, m.w - 7, midY + 5, 7, 3); m.exits.push({ x0: m.w - 1, y0: midY + 5, x1: m.w - 1, y1: midY + 7, to: order[ri + 1], entry: 'west' }); }
     clearObjsOnSolid0(m);
-    m.entries.west = { x: 3 * T, y: midY * T + 8 };
-    m.entries.east = { x: (m.w - 4) * T, y: (midY + 6) * T + 8 };
+    // 入口はタイルの中心に置く（隣の水や木に体が食い込まないように）
+    m.entries.west = { x: 3 * T + 8, y: midY * T + 8 };
+    m.entries.east = { x: (m.w - 4) * T + 8, y: (midY + 6) * T + 8 };
     // 街の門
     const town = H.D.towns.list[R.town];
     addObj(m, { type: 'towngate', spr: 'house_' + town.roof, x: gate.x * T + 8, y: gate.y * T - 2, town: R.town, name: town.name, solidBox: [gate.x - 1, gate.y - 2, 3, 2] });

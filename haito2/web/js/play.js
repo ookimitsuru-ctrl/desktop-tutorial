@@ -44,6 +44,7 @@
     pl.x = (opts.x !== undefined ? opts.x : e.x); pl.y = (opts.y !== undefined ? opts.y : e.y);
     pl.state = 'idle'; pl.kbx = pl.kby = 0; pl.vx = pl.vy = 0; pl.inv = 1.0; pl.stairCD = 1.0;
     S.pl = pl;
+    PL.unstick(pl, m);
     P.loc = { kind: loc.kind, id: loc.id, floor: loc.floor || 0, entry: entry || null };
     // 地点ごとの処理
     if (loc.kind === 'town') {
@@ -693,6 +694,29 @@
     if (S.map.walkable) PL.updateTownLife(dt);
   };
   // 近くに敵がいなければ、攻撃ボタンで「話す・開ける」などを行う
+  // 体が壁や水に食い込んで動けないときは、近くの空いたタイルへ出す
+  PL.stuckAt = function (m, x, y, r) {
+    r = r || 5;
+    for (const [ox, oy] of [[-r, -r * 0.6], [r, -r * 0.6], [-r, r * 0.4], [r, r * 0.4]]) if (W.blockedPx(m, x + ox, y + oy)) return true;
+    return false;
+  };
+  PL.unstick = function (o, m) {
+    if (!PL.stuckAt(m, o.x, o.y, o.r)) return false;
+    const sx = Math.floor(o.x / T), sy = Math.floor(o.y / T);
+    for (let rad = 0; rad <= 8; rad++) {
+      let best = null, bd = 1e9;
+      for (let y = sy - rad; y <= sy + rad; y++) for (let x = sx - rad; x <= sx + rad; x++) {
+        if (Math.max(Math.abs(x - sx), Math.abs(y - sy)) !== rad || !W.inb(m, x, y)) continue;
+        const cx = x * T + 8, cy = y * T + 8;
+        if (PL.stuckAt(m, cx, cy, o.r)) continue;
+        if (m.exits.some(e => x >= e.x0 && x <= e.x1 && y >= e.y0 && y <= e.y1)) continue;
+        const d = Math.hypot(cx - o.x, cy - o.y);
+        if (d < bd) { bd = d; best = [cx, cy]; }
+      }
+      if (best) { o.x = best[0]; o.y = best[1]; return true; }
+    }
+    return false;
+  };
   PL.ctxOk = function () {
     const S = H.S;
     if (S.map.safe) return true;
@@ -854,6 +878,7 @@
       if (S.lock === e) S.lock = null;
     }
     if (pl.state === 'dead') return;
+    if (S.frame % 20 === 0 && pl.state !== 'roll') PL.unstick(pl, S.map);
     I.tickBuf(dt);
     const frozen = P.status.paralyze || P.status.freeze;
     let mx = I.mx, my = I.my, mag = I.mag;
