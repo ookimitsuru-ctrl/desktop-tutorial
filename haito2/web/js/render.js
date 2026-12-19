@@ -29,17 +29,19 @@
     for (const o of m.objs) if (!o.flat && o.spr !== undefined && inView(o.x, o.y, cx, cy, 80)) ents.push({ y: o.y, o, k: 'obj' });
     for (const e of S.enemies) if (inView(e.x, e.y, cx, cy, 80)) ents.push({ y: e.y, o: e, k: 'en' });
     for (const p of S.pickups) if (inView(p.x, p.y, cx, cy, 40)) ents.push({ y: p.y - 1, o: p, k: 'pick' });
+    for (const a of (S.allies || [])) ents.push({ y: a.y, o: a, k: 'ally' });
     if (S.pl && !S.plHidden) ents.push({ y: S.pl.y, o: S.pl, k: 'pl' });
     g.fillStyle = 'rgba(0,0,0,0.28)';
     for (const it of ents) {
       if (it.k === 'en' && !it.o.dead && it.o.invisible <= 0) { const e = it.o; ellipse(g, e.x, e.y, Math.max(5, e.w * 0.32), Math.max(2, e.w * 0.12)); }
-      if (it.k === 'pl') ellipse(g, it.o.x, it.o.y, 6, 2.5);
+      if (it.k === 'pl' || it.k === 'ally') ellipse(g, it.o.x, it.o.y, 6, 2.5);
     }
     ents.sort((a, b) => a.y - b.y);
     for (const it of ents) {
       if (it.k === 'obj') drawObj(g, it.o);
       else if (it.k === 'en') drawEnemy(g, it.o);
       else if (it.k === 'pl') drawPlayer(g, it.o);
+      else if (it.k === 'ally') drawAlly(g, it.o);
       else drawPickup(g, it.o);
     }
     // 弾と輪
@@ -172,6 +174,14 @@
       g.fillStyle = 'rgba(255,240,160,0.35)';
       g.beginPath(); g.ellipse(o.x + Math.cos(a) * 18, o.y + Math.sin(a) * 14, 16, 12, 0, 0, Math.PI * 2); g.fill();
     }
+  }
+  function drawAlly(g, a) {
+    let name, fr = 0;
+    if (a.state === 'cast') name = 'ally_cast_' + a.id + '_' + a.facing;
+    else if (a.state === 'move') { name = 'ally_walk_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 1.4); }
+    else { name = 'ally_idle_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 0.25); }
+    H.spr(g, name, fr, a.x - 8, a.y - 24, a.facing === 'side' && a.flip);
+    if (a.state === 'cast') { g.fillStyle = a.def.col; g.globalAlpha = 0.5 + 0.3 * Math.sin(a.anim * 3); g.fillRect(a.x - 1, a.y - 29, 2, 2); g.globalAlpha = 1; }
   }
   function drawPlayer(g, pl) {
     const S = H.S, P = H.P, d = S.der;

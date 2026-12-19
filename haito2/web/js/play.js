@@ -35,7 +35,7 @@
     const S = H.S, P = H.P;
     const m = PL.getMap(loc);
     S.map = m; S.loc = loc;
-    S.enemies = []; S.projs = []; S.hazards = []; S.rings = []; S.pickups = []; S.zonesFx = []; S.timers = []; S.fx = []; S.nums = [];
+    S.allies = []; S.enemies = []; S.projs = []; S.hazards = []; S.rings = []; S.pickups = []; S.zonesFx = []; S.timers = []; S.fx = []; S.nums = [];
     S.boss = null; S.lock = null; S.warn = null; S.pull = null; S.wboss = null; S.bossDoorClosed = false; S.inter = null;
     H.input.clearBuf();
     S.windWarn = S.windOn = S.boltWarn = false; S.boltFlash = 0; S.envT = {}; S.pitFight = false; S.camPeek = null; S.slowmo = 0; S.hitstop = 0;
@@ -78,6 +78,7 @@
     S.cam.x = pl.x - H.W / 2; S.cam.y = pl.y - H.H / 2; PL.clampCam();
     S.fade = 1; S.fadeDir = -1;
     S.der = IT.derive(P);
+    if (H.Party) H.Party.onEnter();
     if (!opts.noSave) PL.autosave();
   };
   // 死んだ階の仕掛けは最初に戻るが、マップは毎回作り直すので状態は自然に初期化される
@@ -657,6 +658,7 @@
     }
     if (S.fade > 0 && S.fadeDir < 0) S.fade = Math.max(0, S.fade - dt * 3);
     S.der = IT.derive(P);
+    if (H.Party) H.Party.applyBuffs(S.der);
     P.playTime += dt;
     PL.updateClock(dt);
     // 彩度
@@ -675,6 +677,7 @@
     if (S.hitstop > 0) { S.hitstop -= dt; updateFx(dt * 0.3); return; }
     updateTimers(dt);
     PL.updatePlayer(dt);
+    if (H.Party) H.Party.update(dt);
     for (const e of S.enemies) E.updateEnemy(e, dt);
     // 死体の片付け
     for (const e of S.enemies) if (e.dead) e.deathT += dt;
@@ -1096,7 +1099,8 @@
           if (e.dead || p.hit.has(e) || e.invisible > 0) continue;
           if (H.dist(p.x, p.y + 8, e.x, e.y) < e.r + p.r + 3) {
             if (p.bomb) { PL.bomb(p.x, p.y + 8); p.dead = true; break; }
-            if (p.magic) C.playerHit(e, p.spell.pow, { magic: true, elem: p.spell.elem, kb: 0.3 });
+            if (p.ally) H.Party.allyHit(e, p.mult, p.elem, { col: p.col, kb: 0.3 });
+            else if (p.magic) C.playerHit(e, p.spell.pow, { magic: true, elem: p.spell.elem, kb: 0.3 });
             else {
               let mult = p.mult;
               const dd = H.dist(p.sx, p.sy, e.x, e.y) / T;

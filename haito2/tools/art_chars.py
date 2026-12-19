@@ -166,6 +166,12 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
             s.set(int(hcx + 2.4 * k), int(hy + 2.2 * k), with_alpha(R['pink'][3], 120))
         elif facing == 'side':
             eye(s, int(hcx + 2 * k), int(hy + 1 * k), cfg.get('eyeglow'), big=k > 1.6)
+    if cfg.get('hat'):
+        ht = cfg['hat']
+        by = hy - hr * 0.55
+        s.ellipse(hcx, by, hr + 2.2 * k, 1.6 * k, ht)
+        s.poly([(hcx - hr * 0.85, by), (hcx + hr * 0.2 + (k if facing == 'side' else 0), by - hr * 2.6), (hcx + hr * 0.95, by)], ht, lo=0.15, hi=0.8)
+        s.rect(hcx - hr * 0.85, by - 1.2 * k, hr * 1.8, max(1, 1.1 * k), R['gold'][3])
     if cfg.get('crown'):
         cr = R['gold']
         y0 = hy - hr - 1.5 * k
@@ -208,6 +214,12 @@ NPCS = {
     'girl': dict(skin=R['skin'], hair=R['brown'], hair_style='long', body=R['cyan'], legs=R['white']),
     'boy': dict(skin=R['skin'], hair=R['orange'], hair_style='short', body=R['red'], legs=R['navy']),
     'maid': dict(skin=R['skin'], hair=R['black'], hair_style='long', body=R['navy'], legs=R['white']),
+}
+
+
+ALLIES = {
+    'wiz': dict(skin=R['skin'], hair=R['white'], hair_style='short', body=R['violet'], legs=R['navy'], cape=R['navy'], hat=R['violet'], boots=R['navy']),
+    'heal': dict(skin=R['skin'], hair=R['gold'], hair_style='long', body=R['white'], legs=R['white'], cape=R['cyan'], boots=R['cream']),
 }
 
 
@@ -653,6 +665,11 @@ def build_people(atlas):
         atlas.add_frames('pl_atk_' + facing, [humanoid(16, 24, PLAYER, facing, 0, 'attack')])
         atlas.add_frames('pl_cast_' + facing, [humanoid(16, 24, PLAYER, facing, 0, 'cast')])
     atlas.add_frames('pl_roll', [humanoid(16, 24, PLAYER, 'down', f, 'roll') for f in range(4)])
+    for nid, cfg in ALLIES.items():
+        for facing in ('down', 'up', 'side'):
+            atlas.add_frames('ally_walk_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, f, 'walk') for f in range(4)])
+            atlas.add_frames('ally_idle_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, f, 'idle') for f in range(2)])
+            atlas.add_frames('ally_cast_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, 0, 'cast')])
     for nid, cfg in NPCS.items():
         atlas.add_frames('npc_' + nid, [humanoid(16, 24, cfg, 'down', f, 'idle') for f in range(2)])
         for facing in ('down', 'up', 'side'):

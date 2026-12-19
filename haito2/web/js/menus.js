@@ -610,7 +610,7 @@
   }
 
   // ===================================================================== メインメニュー
-  const TABS = [['equip', '装備'], ['items', '道具'], ['magic', '魔法'], ['status', '能力'], ['quest', '依頼'], ['beast', '図鑑'], ['settings', '設定']];
+  const TABS = [['equip', '装備'], ['items', '道具'], ['magic', '魔法'], ['status', '能力'], ['party', '仲間'], ['quest', '依頼'], ['beast', '図鑑'], ['settings', '設定']];
   DEFS.main = {
     keepBelow: false,
     init(o) { o.tab = 'equip'; o.slot = 'weapon'; o.sel = -1; o.mode = 'slot'; },
@@ -619,7 +619,7 @@
       if (bigPanel(o, null)) return;
       const P = H.P;
       // 左のタブ
-      TABS.forEach(([k, n], i) => { if (U.button(BIG.x + 6, BIG.y + 8 + i * 19, 40, 16, n, { sel: o.tab === k, bold: o.tab === k })) { o.tab = k; o.sel = -1; } });
+      TABS.forEach(([k, n], i) => { if (U.button(BIG.x + 6, BIG.y + 8 + i * 17, 40, 15, n, { sel: o.tab === k, bold: o.tab === k })) { o.tab = k; o.sel = -1; } });
       U.text(P.name, BIG.x + 26, BIG.y + 150, 6.5, '#f0e0c0', 'center', { bold: true });
       U.text('Lv ' + P.lv, BIG.x + 26, BIG.y + 160, 6.5, '#ffe0a0', 'center');
       U.text(H.fmt(P.gold) + 'G', BIG.x + 26, BIG.y + 170, 5.5, '#ffe080', 'center');
@@ -798,6 +798,29 @@
       U.text(H.D.items.weapons[wt].name + '　熟練 ' + P.wprof[wt], sx, wy + 10, 6, '#e0d8c8');
       sk.forEach((s, i) => U.text((P.wprof[wt] >= s.need ? '◆' : '◇') + s.name + '（' + s.need + '）' + s.desc, sx, wy + 20 + i * 9, 5.5, P.wprof[wt] >= s.need ? '#ffe0a0' : '#706878', 'left', { max: w - 150 }));
     }
+  };
+  TABV.party = function (o, x0, y0, w, h) {
+    const P = H.P, PA = H.Party;
+    U.text('パーティー', x0 + 2, y0 + 6, 7, '#ffe0a0', 'left', { bold: true });
+    U.text('仲間は自動で付いてきて戦います。敵には狙われません。', x0 + 2, y0 + 18, 5.5, '#a098a8');
+    const extra = {
+      wiz: ['攻撃魔法：敵の弱点の属性を選んで連射', '大魔法：群れやボスに範囲魔法（約14秒ごと）', '物語を進めるほど魔力が増す'],
+      heal: ['回復：HPが減ると癒す（約7秒ごと）', '浄化：毒・麻痺などを治す', '加護：攻撃・防御アップ　再生：じわじわ回復'],
+    };
+    PA.order.forEach((id, i) => {
+      const d = PA.defs[id], y = y0 + 28 + i * 70, has = PA.has(id);
+      H.u.fillStyle = 'rgba(0,0,0,0.28)'; U.rr(H.u, x0, y, w - 4, 64, 3); H.u.fill();
+      if (has) {
+        H.spr(H.u, 'ally_idle_' + id + '_down', 0, x0 + 8, y + 12);
+        U.text(d.name, x0 + 34, y + 12, 8, d.col, 'left', { bold: true });
+        U.text(d.job + '　Lv ' + P.lv, x0 + 34, y + 23, 6, '#f0e0c0');
+        U.text(d.desc, x0 + 34, y + 33, 5.5, '#d0c8c0', 'left', { max: w - 44 });
+        extra[id].forEach((t, j) => U.text('・' + t, x0 + 34, y + 43 + j * 7, 5, '#b8b0a8'));
+      } else {
+        U.text('？？？（' + d.job + '）', x0 + 10, y + 20, 8, '#706878', 'left', { bold: true });
+        U.text('物語を進めると、仲間に加わります。', x0 + 10, y + 36, 6, '#807888');
+      }
+    });
   };
   TABV.quest = function (o, x0, y0, w, h) {
     const P = H.P;
