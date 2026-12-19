@@ -298,7 +298,8 @@
       S.bossDoorClosed = false;
       H.audio.stopMusic();
       S.timers.push({ t: 2.2, fn: () => {
-        PL.toast('最深部に灯がともった', '#ffe080');
+        if (!P.books[D.book]) { P.books[D.book] = true; P.read[D.book] = true; PL.toast(H.D.dungeons.books[D.book].name + 'を手に入れた！（封印の力。次の扉が開く）', '#ffe080'); H.audio.sfx('legend'); }
+        else PL.toast('最深部に灯がともった', '#ffe080');
       } });
       S.timers.push({ t: 5.0, fn: () => {
         if (e.d.final) { PL.startEnding(); return; }

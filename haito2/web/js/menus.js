@@ -497,28 +497,12 @@
     draw(o) {
       const P = H.P;
       if (facHeader(o, '魔法書庫')) return;
-      U.text('魔法の書', CX, BIG.y + 26, 7.5, '#ffe0a0', 'left', { bold: true });
-      const Bk = H.D.dungeons.books;
-      let i = 0;
-      for (const k in Bk) {
-        const x = CX + (i % 3) * 104, y = BIG.y + 34 + Math.floor(i / 3) * 34;
-        const have = P.books[k], read = P.read[k];
-        H.u.fillStyle = 'rgba(0,0,0,0.3)'; U.rr(H.u, x, y, 100, 30, 2); H.u.fill();
-        U.icon('i_book_' + k, x + 2, y + 2, 1, have ? 1 : 0.25);
-        U.text(have ? Bk[k].name : '？？？の書', x + 20, y + 8, 6.5, have ? H.D.magic.elements[k].col : '#706878');
-        if (read) U.text('解読済　熟練' + P.prof[k], x + 20, y + 20, 5.5, '#c0c0c0');
-        else if (have) { if (U.button(x + 20, y + 15, 50, 12, '解読する', { size: 6, sfx: 'holy' })) { P.read[k] = true; PL().toast(Bk[k].name + 'を解読した！　魔法を覚えた（メニュー→魔法でセット）', '#fff0a0'); H.audio.sfx('levelup'); } }
-        else U.text('ダンジョンの最深部に眠る', x + 20, y + 20, 5, '#706878');
-        i++;
-      }
       const U2 = H.D.balance.mpUpgrade;
       const cost = U2.base + U2.inc * P.mpUp;
-      const y = BIG.y + 112;
+      const y = BIG.y + 40;
       U.text('MP上限の強化', CX, y, 7.5, '#ffe0a0', 'left', { bold: true });
-      U.text('魔力の器を広げる。MP上限+' + U2.step + '（現在 +' + P.mpUp * U2.step + '）　費用 ' + cost + 'G＋ボス素材' + U2.mat, CX, y + 12, 6, '#d0c8c0');
+      U.text('魔力の器を広げる。スキルを使える回数が増える。MP上限+' + U2.step + '（現在 +' + P.mpUp * U2.step + '）　費用 ' + cost + 'G＋ボス素材' + U2.mat, CX, y + 12, 6, '#d0c8c0');
       if (U.button(CX, y + 20, 80, 15, '強化する', { disabled: P.gold < cost || IT.bossMatTotal(P) < U2.mat, sfx: 'holy' })) { P.gold -= cost; IT.spendBossMat(P); P.mpUp++; msg(o, 'MP上限が' + U2.step + '上がった', '#a0c0ff'); }
-      U.text('熟練度：魔法を使うほど上がる。300で上位魔法、1000で奥義が解放され、奥義はMP−20%', CX, y + 46, 5.5, '#a8a0b0', 'left', { max: CW });
-      U.text('杖以外の武器では魔法威力70%', CX, y + 56, 5.5, '#a8a0b0');
       drawMsg(o, H.W / 2, BIG.y + BIG.h - 8);
     },
   };
