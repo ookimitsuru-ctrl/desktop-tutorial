@@ -471,7 +471,7 @@
       u.globalAlpha = 1;
       if (b.magic !== undefined) {
         const sk = skills[b.magic];
-        if (sk && !H.Party.unlocked(sk)) { U.text('Lv' + sk.lv, b.x, b.y, 5.5, '#807890', 'center', { bold: true }); }
+        if (sk && !H.Party.unlocked(sk)) { U.text('Lv' + H.Party.needLv(sk), b.x, b.y, 5.5, '#807890', 'center', { bold: true }); }
         else if (sk) {
           H.spr(u, sk.icon, 0, b.x - 8, b.y - 8);
           const cd = (S.cds && S.cds[sk.id]) || 0;

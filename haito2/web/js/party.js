@@ -51,20 +51,27 @@
       { id: 'sk_h3', lv: 20, name: '破断撃', pct: 0.5, cd: 12, cast: 0.45, icon: 'w_greatsword', col: '#ffd070', desc: '渾身の一撃。ひるませる' },
     ],
     wiz: [
-      { id: 'sk_w1', lv: 6, name: 'ファイア・ボルト', pct: 0.2, cd: 3, cast: 0.3, icon: 'mg_fire_0', col: '#ff8030', desc: '追尾する火球を3発' },
-      { id: 'sk_w2', lv: 14, name: 'サンダー・チェイン', pct: 0.3, cd: 6, cast: 0.3, icon: 'mg_thunder_0', col: '#ffe860', desc: '最大4体に連鎖し麻痺' },
-      { id: 'sk_w3', lv: 24, name: 'ブリザード', pct: 0.5, cd: 14, cast: 0.6, icon: 'mg_ice_1', col: '#80d8ff', desc: '範囲を凍らせる大魔法' },
+      { id: 'sk_w1', rel: 2, name: 'ファイア・ボルト', pct: 0.2, cd: 3, cast: 0.3, icon: 'mg_fire_0', col: '#ff8030', desc: '追尾する火球を3発' },
+      { id: 'sk_w2', rel: 8, name: 'サンダー・チェイン', pct: 0.3, cd: 6, cast: 0.3, icon: 'mg_thunder_0', col: '#ffe860', desc: '最大4体に連鎖し麻痺' },
+      { id: 'sk_w3', rel: 16, name: 'ブリザード', pct: 0.5, cd: 14, cast: 0.6, icon: 'mg_ice_1', col: '#80d8ff', desc: '範囲を凍らせる大魔法' },
     ],
     heal: [
-      { id: 'sk_p1', lv: 8, name: 'ヒール', pct: 0.25, cd: 5, cast: 0.3, icon: 'mg_holy_0', col: '#90ffc0', desc: 'HP回復＋状態異常を治す' },
-      { id: 'sk_p2', lv: 16, name: '加護', pct: 0.3, cd: 20, cast: 0.4, icon: 'mg_holy_1', col: '#ffe890', desc: '攻撃と防御を25秒間アップ' },
-      { id: 'sk_p3', lv: 26, name: '聖域', pct: 0.5, cd: 25, cast: 0.5, icon: 'mg_holy_2', col: '#fff0a0', desc: '聖域でHPが回復し続ける' },
+      { id: 'sk_p1', rel: 2, name: 'ヒール', pct: 0.25, cd: 5, cast: 0.3, icon: 'mg_holy_0', col: '#90ffc0', desc: 'HP回復＋状態異常を治す' },
+      { id: 'sk_p2', rel: 8, name: '加護', pct: 0.3, cd: 20, cast: 0.4, icon: 'mg_holy_1', col: '#ffe890', desc: '攻撃と防御を25秒間アップ' },
+      { id: 'sk_p3', rel: 16, name: '聖域', pct: 0.5, cd: 25, cast: 0.5, icon: 'mg_holy_2', col: '#fff0a0', desc: '聖域でHPが回復し続ける' },
     ],
   };
   PA.resMax = () => 40 + H.P.lv * 5;
   PA.mpCost = sk => sk.id.indexOf('sk_h') === 0 ? 0 : Math.max(1, Math.round((H.S && H.S.der ? H.S.der.maxMp : 10) * sk.pct));
   PA.skillsOf = id => PA.skills[id] || [];
-  PA.unlocked = sk => !!(sk && H.P && H.P.lv >= sk.lv);
+  // 習得に必要なレベル：シオンは固定、仲間は加入したときのレベルからの相対
+  PA.needLv = function (sk) {
+    if (sk.rel === undefined) return sk.lv;
+    const who = sk.id.indexOf('sk_w') === 0 ? 'wiz' : 'heal';
+    const j = H.P.party && H.P.party[who];
+    return ((j && j.lv) || H.P.lv) + sk.rel;
+  };
+  PA.unlocked = sk => !!(sk && H.P && H.P.lv >= PA.needLv(sk));
   PA.hasSkill = sid => { const s = PA.skillById(sid); return PA.unlocked(s); };
   // レベルが上がって新しいスキルを覚えたら知らせる
   PA.checkUnlocks = function () {
@@ -86,7 +93,7 @@
     for (const id of PA.order) {
       const d = PA.defs[id];
       if (!P.party[id] && P.bossKilled[d.join]) {
-        P.party[id] = { joined: P.day };
+        P.party[id] = { joined: P.day, lv: P.lv };
         PA.ensure();
         const S = H.S;
         S.timers.push({ t: 1.0, fn: () => {
@@ -372,7 +379,7 @@
     const S = H.S, P = H.P, pl = S.pl;
     const sk = PA.skillsOf(PA.leader())[i];
     if (!sk) return;
-    if (!PA.unlocked(sk)) { H.audio.sfx('error'); E.num(pl.x, pl.y - 30, 'Lv' + sk.lv + 'で習得', '#a0a0c0', false, true); return; }
+    if (!PA.unlocked(sk)) { H.audio.sfx('error'); E.num(pl.x, pl.y - 30, 'Lv' + PA.needLv(sk) + 'で習得', '#a0a0c0', false, true); return; }
     S.cds = S.cds || {};
     if ((S.cds[sk.id] || 0) > 0) { H.audio.sfx('error'); return; }
     const cost = PA.mpCost(sk);

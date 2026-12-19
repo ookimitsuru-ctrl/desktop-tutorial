@@ -810,7 +810,7 @@
           U.text(s.desc, sx + 18, sy + 14, 4.5, '#a8a0b0', 'left', { max: (w - 34) / 3 - 20 });
         } else {
           U.text('？？？', sx + 18, sy + 6, 5.5, '#706878', 'left');
-          U.text('Lv' + s.lv + 'で習得', sx + 18, sy + 14, 5, '#8a7ea0', 'left');
+          U.text('Lv' + PA.needLv(s) + 'で習得', sx + 18, sy + 14, 5, '#8a7ea0', 'left');
         }
       });
     });
