@@ -610,7 +610,7 @@
   }
 
   // ===================================================================== メインメニュー
-  const TABS = [['equip', '装備'], ['items', '道具'], ['magic', '魔法'], ['status', '能力'], ['party', '仲間'], ['quest', '依頼'], ['beast', '図鑑'], ['settings', '設定']];
+  const TABS = [['equip', '装備'], ['items', '道具'], ['status', '能力'], ['party', 'パーティ'], ['quest', '依頼'], ['beast', '図鑑'], ['settings', '設定']];
   DEFS.main = {
     keepBelow: false,
     init(o) { o.tab = 'equip'; o.slot = 'weapon'; o.sel = -1; o.mode = 'slot'; },
@@ -801,25 +801,28 @@
   };
   TABV.party = function (o, x0, y0, w, h) {
     const P = H.P, PA = H.Party;
-    U.text('パーティー', x0 + 2, y0 + 6, 7, '#ffe0a0', 'left', { bold: true });
-    U.text('仲間は自動で付いてきて戦います。敵には狙われません。', x0 + 2, y0 + 18, 5.5, '#a098a8');
-    const extra = {
-      wiz: ['攻撃魔法：敵の弱点の属性を選んで連射', '大魔法：群れやボスに範囲魔法（約14秒ごと）', '物語を進めるほど魔力が増す'],
-      heal: ['回復：HPが減ると癒す（約7秒ごと）', '浄化：毒・麻痺などを治す', '加護：攻撃・防御アップ　再生：じわじわ回復'],
-    };
-    PA.order.forEach((id, i) => {
-      const d = PA.defs[id], y = y0 + 28 + i * 70, has = PA.has(id);
-      H.u.fillStyle = 'rgba(0,0,0,0.28)'; U.rr(H.u, x0, y, w - 4, 64, 3); H.u.fill();
-      if (has) {
-        H.spr(H.u, 'ally_idle_' + id + '_down', 0, x0 + 8, y + 12);
-        U.text(d.name, x0 + 34, y + 12, 8, d.col, 'left', { bold: true });
-        U.text(d.job + '　Lv ' + P.lv, x0 + 34, y + 23, 6, '#f0e0c0');
-        U.text(d.desc, x0 + 34, y + 33, 5.5, '#d0c8c0', 'left', { max: w - 44 });
-        extra[id].forEach((t, j) => U.text('・' + t, x0 + 34, y + 43 + j * 7, 5, '#b8b0a8'));
-      } else {
-        U.text('？？？（' + d.job + '）', x0 + 10, y + 20, 8, '#706878', 'left', { bold: true });
-        U.text('物語を進めると、仲間に加わります。', x0 + 10, y + 36, 6, '#807888');
+    PA.ensure();
+    U.text('パーティー', x0 + 2, y0 + 5, 7, '#ffe0a0', 'left', { bold: true });
+    U.text('先頭の1人だけ操作でき、後ろの2人は自動で戦います。「ターン」ボタンで先頭を入れ替えます。', x0 + 2, y0 + 15, 5, '#a098a8');
+    const spritesOf = id => id === 'hero' ? 'pl_idle_down' : 'ally_idle_' + id + '_down';
+    PA.ids.forEach((id, i) => {
+      const d = PA.defs[id], y = y0 + 22 + i * 56, has = PA.has(id);
+      H.u.fillStyle = 'rgba(0,0,0,0.28)'; U.rr(H.u, x0, y, w - 4, 52, 3); H.u.fill();
+      if (!has) {
+        U.text('？？？（' + d.job + '）', x0 + 10, y + 17, 8, '#706878', 'left', { bold: true });
+        U.text('物語を進めると、仲間に加わります。', x0 + 10, y + 32, 6, '#807888');
+        return;
       }
+      const pos = P.order.indexOf(id);
+      H.spr(H.u, spritesOf(id), 0, x0 + 6, y + 8);
+      U.text(PA.nameOf(id), x0 + 28, y + 9, 7.5, d.col, 'left', { bold: true });
+      U.text(d.job + '　Lv ' + P.lv + (pos === 0 ? '　【先頭】' : '　' + (pos + 1) + '番目'), x0 + 28, y + 19, 5.5, pos === 0 ? '#ffe0a0' : '#c8c0d0');
+      PA.skillsOf(id).forEach((s, j) => {
+        const sx = x0 + 26 + j * ((w - 34) / 3), sy = y + 26;
+        H.spr(H.u, s.icon, 0, sx, sy + 1);
+        U.text(s.name + '　MP' + PA.mpCost(s), sx + 18, sy + 6, 5.5, '#f0e0c0', 'left', { max: (w - 34) / 3 - 20 });
+        U.text(s.desc, sx + 18, sy + 14, 4.5, '#a8a0b0', 'left', { max: (w - 34) / 3 - 20 });
+      });
     });
   };
   TABV.quest = function (o, x0, y0, w, h) {

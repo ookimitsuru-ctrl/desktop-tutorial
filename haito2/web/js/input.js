@@ -1,10 +1,10 @@
 // input.js — キーボード、タッチ（仮想スティック＋ボタン）、ゲームパッドを一つの「行動」にまとめる
 'use strict';
 (function () {
-  const ACTIONS = ['attack', 'heavy', 'roll', 'guard', 'm1', 'm2', 'm3', 'swap', 'i1', 'i2', 'i3', 'i4', 'act', 'lock', 'map', 'menu', 'walk', 'back'];
+  const ACTIONS = ['attack', 'turn', 'roll', 'guard', 'm1', 'm2', 'm3', 'i1', 'i2', 'i3', 'i4', 'act', 'lock', 'map', 'menu', 'walk', 'back'];
   const KEYMAP = {
-    KeyJ: 'attack', KeyK: 'heavy', Space: 'roll', KeyF: 'guard', KeyL: 'guard',
-    Digit1: 'm1', Digit2: 'm2', Digit3: 'm3', KeyQ: 'swap',
+    KeyJ: 'attack', KeyK: 'turn', KeyQ: 'turn', Space: 'roll', KeyF: 'guard', KeyL: 'guard',
+    Digit1: 'm1', Digit2: 'm2', Digit3: 'm3',
     Digit4: 'i1', Digit5: 'i2', Digit6: 'i3', Digit7: 'i4',
     KeyE: 'act', Enter: 'act', KeyR: 'lock', KeyM: 'map', Tab: 'menu', KeyI: 'menu',
     ShiftLeft: 'walk', ShiftRight: 'walk', Escape: 'back', Backspace: 'back',
@@ -25,9 +25,9 @@
   };
   ACTIONS.forEach(a => I.st[a] = { held: false, pressed: false, released: false, t: 0, latch: false, src: {}, buf: 0, flash: 0 });
   // 先行入力：動作中に押しても、この秒数のあいだは覚えておき、動けるようになったら実行する
-  const BUF = { attack: 0.3, heavy: 0.25, roll: 0.3, m1: 0.4, m2: 0.4, m3: 0.4, i1: 0.6, i2: 0.6, i3: 0.6, i4: 0.6 };
+  const BUF = { attack: 0.3, turn: 0.25, roll: 0.3, m1: 0.4, m2: 0.4, m3: 0.4, i1: 0.6, i2: 0.6, i3: 0.6, i4: 0.6 };
   // 指を滑らせて乗り換えられるのは戦闘の基本ボタンだけ（アイテムや魔法の誤爆を防ぐ）
-  const SLIDE = ['attack', 'heavy', 'roll', 'guard'];
+  const SLIDE = ['attack', 'turn', 'roll', 'guard'];
 
   function setHeld(a, src, v) {
     const s = I.st[a]; if (!s) return;
@@ -61,13 +61,12 @@
     const ax = R - m - 28, ay = B - m - 28;
     I.buttons = [
       { a: 'attack', x: ax, y: ay, r: 28, label: '攻', icon: 'w_sword' },
-      { a: 'heavy', x: ax - 52, y: ay + 10, r: 14, label: '強' },
+      { a: 'turn', x: ax - 52, y: ay + 10, r: 14, label: 'ターン' },
       { a: 'roll', x: ax - 4, y: ay - 50, r: 15, label: '避' },
       { a: 'guard', x: ax - 50, y: ay - 34, r: 14, label: '守' },
       { a: 'm1', x: ax - 92, y: ay + 2, r: 12, magic: 0 },
       { a: 'm2', x: ax - 88, y: ay - 30, r: 12, magic: 1 },
       { a: 'm3', x: ax - 64, y: ay - 62, r: 12, magic: 2 },
-      { a: 'swap', x: ax - 108, y: ay - 52, r: 8, label: '⇄' },
       { a: 'lock', x: ax + 10, y: ay - 84, r: 9, label: '◎' },
       { a: 'menu', x: R - m - 10, y: T + m + 10 + 54, r: 10, label: '≡' },
       { a: 'map', x: R - m - 34, y: T + m + 10 + 54, r: 10, label: '図' },
@@ -173,8 +172,8 @@
     const b = i => gp.buttons[i] && gp.buttons[i].pressed;
     const rt = b(7);
     const map = {
-      act: b(0), roll: b(1) && !rt, attack: b(2) && !rt, heavy: b(3) && !rt, guard: b(4),
-      m1: rt && b(2), m2: rt && b(3), m3: rt && b(1), swap: b(6),
+      act: b(0), roll: b(1) && !rt, attack: b(2) && !rt, turn: (b(3) || b(6)) && !rt, guard: b(4),
+      m1: rt && b(2), m2: rt && b(3), m3: rt && b(1),
       i1: b(12), i2: b(13), i3: b(14), i4: b(15), map: b(8), menu: b(9), lock: b(11), back: b(1),
     };
     let any = false;

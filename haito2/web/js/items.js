@@ -118,7 +118,7 @@
       bag: [], cons: { hp_s: 5, mp_s: 2, torch: 2, return: 1 }, mats: {}, keys: {},
       books: {}, read: {}, prof: { poison: 0, thunder: 0, ice: 0, fire: 0, holy: 0, void: 0 },
       wprof: { sword: 0, greatsword: 0, spear: 0, axe: 0, dagger: 0, bow: 0, staff: 0 },
-      slots: [[null, null, null], [null, null, null]], set: 0,
+      slots: [[null, null, null], [null, null, null]], set: 0, order: ['hero'], party: {},
       shortcuts: ['hp_s', 'mp_s', 'antidote', 'torch'],
       lit: {}, church: 'lantu', lastTown: 'lantu', visited: { lantu: true },
       lamps: {}, wbossDay: {}, firstKill: {}, bossKilled: {},

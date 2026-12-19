@@ -298,8 +298,7 @@
       S.bossDoorClosed = false;
       H.audio.stopMusic();
       S.timers.push({ t: 2.2, fn: () => {
-        if (!P.books[D.book]) { P.books[D.book] = true; PL.toast(H.D.dungeons.books[D.book].name + 'を手に入れた！（街の魔法書庫で読める）', '#ffe080'); H.audio.sfx('legend'); }
-        else PL.toast('最深部に灯がともった', '#ffe080');
+        PL.toast('最深部に灯がともった', '#ffe080');
       } });
       S.timers.push({ t: 5.0, fn: () => {
         if (e.d.final) { PL.startEnding(); return; }
@@ -930,7 +929,8 @@
     if (pl.stam <= 0) pl.exhausted = true; else if (pl.stam > 30) pl.exhausted = false;
     const can = (pl.state === 'idle' || pl.state === 'move') && !frozen;
     // 入力 → 行動
-    if (I.p('swap')) { P.set = 1 - P.set; H.audio.sfx('menu'); PL.toast('魔法セット ' + (P.set + 1), '#c0d0ff'); }
+    const lead = H.Party.leader();
+    if (I.p('turn') && !frozen && (pl.state === 'idle' || pl.state === 'move') && pl.useT <= 0) { I.consume('turn'); H.Party.turn(); }
     if (can && pl.useT <= 0) {
       if (I.b('roll') && pl.stam > 0) {
         I.consume('roll');
@@ -938,19 +938,18 @@
         pl.rollDir = mag > 0.1 ? Math.atan2(my, mx) : pl.face + Math.PI;
         pl.stam -= B.roll.st; pl.stDelay = B.stDelay; pl.inv = B.roll.iframe; pl.dodgeShown = false;
         H.audio.sfx('roll');
-      } else if (I.h('guard') && P.equip.shield && !d.twoHand) {
+      } else if (I.h('guard') && lead === 'hero' && P.equip.shield && !d.twoHand) {
         pl.state = 'guard'; pl.guardT = 0; pl.face = aimAng();
       } else if (I.b('attack') && S.ctx) {
         I.consume('attack'); PL.interact(S.ctx);
+      } else if (I.b('attack') && lead !== 'hero') {
+        I.consume('attack'); pl.face = atkAng(); H.Party.basicAttack();
       } else if (I.b('attack')) {
         I.consume('attack');
         pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = atkAng();
         if (pl.comboT <= 0) pl.combo = 0;
-      } else if (I.b('heavy') && pl.stam > 0) {
-        I.consume('heavy');
-        pl.state = 'heavy_charge'; pl.charge = 0; pl.face = atkAng();
       } else {
-        for (let i = 0; i < 3; i++) if (I.b('m' + (i + 1))) { I.consume('m' + (i + 1)); PL.tryCast(P.slots[P.set][i]); break; }
+        for (let i = 0; i < 3; i++) if (I.b('m' + (i + 1))) { I.consume('m' + (i + 1)); pl.face = atkAng(); H.Party.useSkill(i); break; }
         for (let i = 0; i < 4; i++) if (I.b('i' + (i + 1))) {
           I.consume('i' + (i + 1));
           if (P.shortcuts[i]) PL.useItem(P.shortcuts[i]); else { H.audio.sfx('error'); PL.toast('この枠にはアイテムが登録されていない', '#c0b0a0'); }
@@ -1038,8 +1037,8 @@
       case 'cast': {
         pl.castT -= dt;
         vx = mx * spd * 0.2; vy = my * spd * 0.2;
-        if (S.frame % 3 === 0) { const ec = H.D.magic.elements[H.D.magic.list[pl.castSpell].elem].col; const a = Math.random() * 6.28; E.fx({ x: pl.x + Math.cos(a) * 14, y: pl.y - 10 + Math.sin(a) * 8, vx: -Math.cos(a) * 30, vy: -Math.sin(a) * 20, life: 0.4, col: ec, add: true }); }
-        if (pl.castT <= 0) { pl.face = atkAng(); C.castSpell(pl.castSpell); pl.state = 'idle'; pl.castSpell = null; }
+        if (S.frame % 3 === 0) { const ec = H.Party.skillCol(pl.castSpell); const a = Math.random() * 6.28; E.fx({ x: pl.x + Math.cos(a) * 14, y: pl.y - 10 + Math.sin(a) * 8, vx: -Math.cos(a) * 30, vy: -Math.sin(a) * 20, life: 0.4, col: ec, add: true }); }
+        if (pl.castT <= 0) { pl.face = atkAng(); H.Party.castSkill(pl.castSpell); pl.state = 'idle'; pl.castSpell = null; }
         break;
       }
       case 'hurt': pl.hurtT -= dt; if (pl.hurtT <= 0) pl.state = 'idle'; break;
@@ -1099,7 +1098,7 @@
           if (e.dead || p.hit.has(e) || e.invisible > 0) continue;
           if (H.dist(p.x, p.y + 8, e.x, e.y) < e.r + p.r + 3) {
             if (p.bomb) { PL.bomb(p.x, p.y + 8); p.dead = true; break; }
-            if (p.ally) H.Party.allyHit(e, p.mult, p.elem, { col: p.col, kb: 0.3 });
+            if (p.ally) H.Party.allyHit(e, p.mult, p.elem, { col: p.col, kb: 0.3, who: p.who });
             else if (p.magic) C.playerHit(e, p.spell.pow, { magic: true, elem: p.spell.elem, kb: 0.3 });
             else {
               let mult = p.mult;
@@ -1155,6 +1154,7 @@
     }
     S.zonesFx = S.zonesFx.filter(z => z.t > 0);
     if (S.cds) for (const k in S.cds) if (S.cds[k] > 0) S.cds[k] -= dt;
+    if (S.turnCD > 0) S.turnCD -= dt;
   }
   function updatePickups(dt) {
     const S = H.S, P = H.P, pl = S.pl;

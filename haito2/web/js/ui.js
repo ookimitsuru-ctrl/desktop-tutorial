@@ -192,9 +192,19 @@
     // 肖像の輪
     u.fillStyle = 'rgba(10,8,16,0.8)'; u.beginPath(); u.arc(L + 11, T0 + 11, 11, 0, Math.PI * 2); u.fill();
     u.strokeStyle = '#d6b068'; u.lineWidth = 0.7; u.beginPath(); u.arc(L + 11, T0 + 11, 11, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
-    H.spr(u, 'pl_idle_down', 0, L + 3, T0 - 1);
+    { const ld = H.Party.leader(); H.spr(u, ld === 'hero' ? 'pl_idle_down' : 'ally_idle_' + ld + '_down', 0, L + 3, T0 - 1); }
     U.text(P.lv, L + 11, T0 + 24, 6, '#ffe0a0', 'center', { bold: true, stroke: 1.5 });
     const bx = L + 29;
+    if (P.order && P.order.length > 1) { // 控えの仲間
+      P.order.slice(1).forEach((id, i) => {
+        const cx = bx + hpW + 40 + i * 15, cy = T0 + 8;
+        u.fillStyle = 'rgba(10,8,16,0.8)'; u.beginPath(); u.arc(cx, cy, 6.5, 0, Math.PI * 2); u.fill();
+        u.strokeStyle = H.Party.defs[id].col; u.lineWidth = 0.6; u.beginPath(); u.arc(cx, cy, 6.5, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
+        u.save(); u.beginPath(); u.arc(cx, cy, 6.5, 0, Math.PI * 2); u.clip();
+        H.spr(u, id === 'hero' ? 'pl_idle_down' : 'ally_idle_' + id + '_down', 0, cx - 8, cy - 9);
+        u.restore();
+      });
+    }
     U.bar(bx, T0 + 2, hpW, 5, P.hp, d.maxHp, P.hp < d.maxHp * 0.25 ? '#ff3030' : '#e04848', '#ff9090', { lag: lagHp });
     U.text(Math.ceil(P.hp) + '/' + d.maxHp, bx + hpW + 3, T0 + 4.5, 5.5, '#ffd0d0', 'left', { bold: true });
     U.bar(bx, T0 + 10, H.clamp(40 + d.maxMp * 0.3, 40, 110), 3, P.mp, d.maxMp, '#4878f0', '#a0c0ff');
@@ -421,17 +431,17 @@
   function drawTouch(E) {
     const I = H.input, u = H.u, S = H.S, P = H.P;
     const touch = I.lastDevice === 'touch';
-    const set = P.slots[P.set];
+    const skills = H.Party.skillsOf(H.Party.leader());
     if (!touch) { // キー案内（小さく）
       const y = E.B - 9;
       let x = Math.max(E.L, -40) + 5;
       for (let i = 0; i < 3; i++) {
-        const id = set[i]; drawSlot(x, y - 9, 18, id, i + 1 + '');
+        drawSlot(x, y - 9, 18, skills[i], i + 1 + '');
         x += 21;
       }
       x += 6;
       for (let i = 0; i < 4; i++) { drawItemSlot(x, y - 9, 18, P.shortcuts[i], String(i + 4)); x += 21; }
-      U.text('J攻撃 K強攻撃 Space回避 F防御 R注目 E調べる Tabメニュー Mマップ', Math.min(E.R, H.W + 60) - 5, E.B - 6, 5, 'rgba(220,210,230,0.55)', 'right');
+      U.text('J攻撃 Kターン Space回避 F防御 R注目 E調べる Tabメニュー Mマップ', Math.min(E.R, H.W + 60) - 5, E.B - 6, 5, 'rgba(220,210,230,0.55)', 'right');
       return;
     }
     // スティック
@@ -454,13 +464,12 @@
       u.strokeStyle = held ? '#ffe8b0' : 'rgba(214,176,104,0.9)'; u.lineWidth = 0.7; u.beginPath(); u.arc(b.x, b.y, b.r, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
       u.globalAlpha = 1;
       if (b.magic !== undefined) {
-        const id = set[b.magic];
-        if (id) {
-          const sp = H.D.magic.list[id];
-          H.spr(u, 'mg_' + sp.elem + '_' + sp.tier, 0, b.x - 8, b.y - 8);
-          const cd = (S.cds && S.cds[id]) || 0;
-          if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.6)'; u.beginPath(); u.moveTo(b.x, b.y); u.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cd / sp.cd); u.closePath(); u.fill(); U.text(Math.ceil(cd), b.x, b.y, 7, '#fff', 'center', { bold: true }); }
-          else if (P.mp < H.Items.spellMp(P, id)) { u.fillStyle = 'rgba(0,0,60,0.5)'; u.beginPath(); u.arc(b.x, b.y, b.r, 0, Math.PI * 2); u.fill(); }
+        const sk = skills[b.magic];
+        if (sk) {
+          H.spr(u, sk.icon, 0, b.x - 8, b.y - 8);
+          const cd = (S.cds && S.cds[sk.id]) || 0;
+          if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.6)'; u.beginPath(); u.moveTo(b.x, b.y); u.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cd / sk.cd); u.closePath(); u.fill(); U.text(Math.ceil(cd), b.x, b.y, 7, '#fff', 'center', { bold: true }); }
+          else if (P.mp < H.Party.mpCost(sk)) { u.fillStyle = 'rgba(0,0,60,0.5)'; u.beginPath(); u.arc(b.x, b.y, b.r, 0, Math.PI * 2); u.fill(); }
         } else U.text('―', b.x, b.y, 6, '#807890', 'center');
       } else if (b.item !== undefined) {
         const id = P.shortcuts[b.item];
@@ -471,27 +480,29 @@
         u.strokeStyle = 'rgba(255,224,140,' + (0.5 + pulse * 0.5) + ')'; u.lineWidth = 1.5; u.beginPath(); u.arc(b.x, b.y, b.r - 2, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1;
         U.text(H.Play.interactLabel(S.ctx), b.x, b.y + 0.5, 9, '#ffe8b0', 'center', { bold: true, max: b.r * 2 - 6, stroke: 1.2 });
       } else if (b.a === 'attack') {
-        const d = S.der; if (d && d.wtype) H.spr(u, H.D.items.weapons[d.wtype].icon, 0, b.x - 12, b.y - 12, false, 1, 1.5);
+        const ld = H.Party.leader(); if (ld !== 'hero') H.spr(u, ld === 'wiz' ? 'mg_fire_0' : 'mg_holy_0', 0, b.x - 12, b.y - 12, false, 1, 1.5); else { const d = S.der; if (d && d.wtype) H.spr(u, H.D.items.weapons[d.wtype].icon, 0, b.x - 12, b.y - 12, false, 1, 1.5); }
       } else if (b.a === 'act') {
         U.text(H.Play.interactLabel(S.inter), b.x, b.y, 6, '#ffe8b0', 'center', { bold: true, max: b.r * 2 + 6 });
+      } else if (b.a === 'turn') {
+        const nx = P.order && P.order[1];
+        if (nx) { u.strokeStyle = H.Party.defs[nx].col; u.lineWidth = 1.2; u.beginPath(); u.arc(b.x, b.y, b.r - 1.5, 0, Math.PI * 2); u.stroke(); u.lineWidth = 1; }
+        U.text(b.label, b.x, b.y + 0.5, 5.5, nx ? '#f0e4c8' : '#807890', 'center', { bold: true });
       } else {
         U.text(b.label, b.x, b.y + 0.5, b.r > 12 ? 8 : 6.5, '#f0e4c8', 'center', { bold: true });
       }
       if (b.a === 'lock' && S.lock) { u.strokeStyle = '#ff6060'; u.beginPath(); u.arc(b.x, b.y, b.r + 1.5, 0, Math.PI * 2); u.stroke(); }
-      if (b.a === 'guard' && !(P.equip.shield && !S.der.twoHand)) { u.fillStyle = 'rgba(0,0,0,0.5)'; u.beginPath(); u.arc(b.x, b.y, b.r, 0, Math.PI * 2); u.fill(); }
+      if (b.a === 'guard' && !(H.Party.leader() === 'hero' && P.equip.shield && !S.der.twoHand)) { u.fillStyle = 'rgba(0,0,0,0.5)'; u.beginPath(); u.arc(b.x, b.y, b.r, 0, Math.PI * 2); u.fill(); }
     }
-    U.text('セット' + (P.set + 1), I.buttons.find(b => b.a === 'swap').x, I.buttons.find(b => b.a === 'swap').y + 13, 5, '#c0c8ff', 'center');
   }
-  function drawSlot(x, y, s, id, key) {
+  function drawSlot(x, y, s, sk, key) {
     const u = H.u, S = H.S, P = H.P;
     u.fillStyle = 'rgba(10,8,18,0.7)'; rr(u, x, y, s, s, 2); u.fill();
     u.strokeStyle = 'rgba(214,176,104,0.7)'; u.lineWidth = 0.5; rr(u, x, y, s, s, 2); u.stroke(); u.lineWidth = 1;
-    if (id) {
-      const sp = H.D.magic.list[id];
-      H.spr(u, 'mg_' + sp.elem + '_' + sp.tier, 0, x + 1, y + 1);
-      const cd = (S.cds && S.cds[id]) || 0;
-      if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.65)'; u.fillRect(x, y + s * (1 - cd / sp.cd), s, s * cd / sp.cd); }
-      else if (P.mp < H.Items.spellMp(P, id)) { u.fillStyle = 'rgba(0,0,80,0.5)'; u.fillRect(x, y, s, s); }
+    if (sk) {
+      H.spr(u, sk.icon, 0, x + 1, y + 1);
+      const cd = (S.cds && S.cds[sk.id]) || 0;
+      if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.65)'; u.fillRect(x, y + s * (1 - cd / sk.cd), s, s * cd / sk.cd); }
+      else if (P.mp < H.Party.mpCost(sk)) { u.fillStyle = 'rgba(0,0,80,0.5)'; u.fillRect(x, y, s, s); }
     }
     U.text(key, x + 2, y + 3, 5, '#ffe0a0', 'left', { bold: true });
   }

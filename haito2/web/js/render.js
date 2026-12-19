@@ -177,6 +177,12 @@
   }
   function drawAlly(g, a) {
     let name, fr = 0;
+    if (a.id === 'hero') {
+      name = a.state === 'move' ? 'pl_walk_' + a.facing : (a.state === 'cast' ? 'pl_atk_' + a.facing : 'pl_idle_' + a.facing);
+      fr = a.state === 'move' ? Math.floor(a.anim * 1.4) : (a.state === 'cast' ? 0 : Math.floor(a.anim * 0.25));
+      H.spr(g, name, fr, a.x - 8, a.y - 24, a.facing === 'side' && a.flip);
+      return;
+    }
     if (a.state === 'cast') name = 'ally_cast_' + a.id + '_' + a.facing;
     else if (a.state === 'move') { name = 'ally_walk_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 1.4); }
     else { name = 'ally_idle_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 0.25); }
@@ -194,6 +200,16 @@
       if (S.frame % 3 === 0 && t < 2) H.Ent.fx({ x: pl.x + H.rr(-6, 6), y: pl.y - H.rr(4, 20), vy: -25, vx: H.rr(-5, 5), life: 1.2, col: '#a098a8', size: 2, type: 'smoke' });
       return;
     }
+    const lead = P.order ? P.order[0] : 'hero';
+    if (lead !== 'hero') {
+      let nm;
+      if (pl.state === 'roll') { nm = 'ally_roll_' + lead; fr = Math.floor(pl.st / 0.08); }
+      else if (pl.state === 'cast' || pl.state === 'attack') nm = 'ally_cast_' + lead + '_' + fc;
+      else if (pl.state === 'move') { nm = 'ally_walk_' + lead + '_' + fc; fr = Math.floor(pl.anim * (pl.walking ? 5 : 9)); }
+      else { nm = 'ally_idle_' + lead + '_' + fc; fr = Math.floor(pl.anim * 1.5); }
+      const fl = fc === 'side' && pl.flip;
+      if (pl.flash > 0) H.sprFlash(g, nm, fr, pl.x - 8, pl.y - 24, fl, '#ff4040', 0.9); else H.spr(g, nm, fr, pl.x - 8, pl.y - 24, fl);
+    } else {
     if (pl.state === 'roll') { name = 'pl_roll'; fr = Math.floor(pl.st / 0.08); }
     else if (pl.state === 'attack' || pl.state === 'heavy') name = 'pl_atk_' + fc;
     else if (pl.state === 'cast') name = 'pl_cast_' + fc;
@@ -211,6 +227,7 @@
       const sx = pl.x + Math.cos(pl.face) * 7, sy = pl.y - 10 + Math.sin(pl.face) * 5;
       H.spr(g, 'a_shield', 0, sx - 8, sy - 8);
       if (pl.guardT <= H.D.balance.player.justGuard) { g.strokeStyle = 'rgba(255,250,200,0.9)'; g.beginPath(); g.arc(sx, sy, 10, 0, Math.PI * 2); g.stroke(); }
+    }
     }
     // 松明
     if (P.torch > 0 && pl.state !== 'roll') {

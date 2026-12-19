@@ -670,6 +670,7 @@ def build_people(atlas):
             atlas.add_frames('ally_walk_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, f, 'walk') for f in range(4)])
             atlas.add_frames('ally_idle_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, f, 'idle') for f in range(2)])
             atlas.add_frames('ally_cast_%s_%s' % (nid, facing), [humanoid(16, 24, cfg, facing, 0, 'cast')])
+        atlas.add_frames('ally_roll_' + nid, [humanoid(16, 24, cfg, 'down', f, 'roll') for f in range(4)])
     for nid, cfg in NPCS.items():
         atlas.add_frames('npc_' + nid, [humanoid(16, 24, cfg, 'down', f, 'idle') for f in range(2)])
         for facing in ('down', 'up', 'side'):
