@@ -97,7 +97,12 @@ H.uc = document.getElementById('ui');
 H.u = H.uc.getContext('2d');
 H.view = { S: 1, ox: 0, oy: 0, uw: 384, uh: 216, dpr: 1 };
 H.resize = function () {
-  const dpr = window.devicePixelRatio || 1;
+  let dpr = window.devicePixelRatio || 1;
+  // 描画解像度の上限（折りたたみ端末を開いた大画面など、高解像度でのカクつき対策）。
+  // 画素数が予算を超える場合は実効dprを下げ、CSSで拡大表示する。
+  const BUDGET = 1100000;
+  const px = window.innerWidth * window.innerHeight * dpr * dpr;
+  if (px > BUDGET) dpr = dpr * Math.sqrt(BUDGET / px);
   const pw = Math.floor(window.innerWidth * dpr), ph = Math.floor(window.innerHeight * dpr);
   // 全画面：高さ216ドットを基準に拡大し、横は画面の縦横比に合わせて視界を広げる。
   // 縦長・正方形に近い画面では幅384ドットを基準にして縦を広げる。
