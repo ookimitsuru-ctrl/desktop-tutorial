@@ -803,9 +803,15 @@
       U.text(d.job + '　Lv ' + P.lv + (pos === 0 ? '　【先頭】' : '　' + (pos + 1) + '番目'), x0 + 28, y + 19, 5.5, pos === 0 ? '#ffe0a0' : '#c8c0d0');
       PA.skillsOf(id).forEach((s, j) => {
         const sx = x0 + 26 + j * ((w - 34) / 3), sy = y + 26;
-        H.spr(H.u, s.icon, 0, sx, sy + 1);
-        U.text(s.name + '　MP' + PA.mpCost(s), sx + 18, sy + 6, 5.5, '#f0e0c0', 'left', { max: (w - 34) / 3 - 20 });
-        U.text(s.desc, sx + 18, sy + 14, 4.5, '#a8a0b0', 'left', { max: (w - 34) / 3 - 20 });
+        const ok = PA.unlocked(s);
+        H.spr(H.u, s.icon, 0, sx, sy + 1, false, ok ? 1 : 0.25);
+        if (ok) {
+          U.text(s.name + '　MP' + PA.mpCost(s), sx + 18, sy + 6, 5.5, '#f0e0c0', 'left', { max: (w - 34) / 3 - 20 });
+          U.text(s.desc, sx + 18, sy + 14, 4.5, '#a8a0b0', 'left', { max: (w - 34) / 3 - 20 });
+        } else {
+          U.text('？？？', sx + 18, sy + 6, 5.5, '#706878', 'left');
+          U.text('Lv' + s.lv + 'で習得', sx + 18, sy + 14, 5, '#8a7ea0', 'left');
+        }
       });
     });
   };

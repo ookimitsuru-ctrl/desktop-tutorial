@@ -46,23 +46,36 @@
   // ---- スキル（キャラごとに3つ。先頭になると3つのボタンに入る） -----------------
   PA.skills = {
     hero: [
-      { id: 'sk_h1', name: '旋風斬', pct: 0.2, cd: 4, cast: 0.12, icon: 'w_sword', col: '#ffffff', desc: '周囲の敵をまとめて斬る' },
-      { id: 'sk_h2', name: '閃光突き', pct: 0.3, cd: 6, cast: 0.1, icon: 'w_spear', col: '#c0e0ff', desc: '前方へ踏み込んで貫く' },
-      { id: 'sk_h3', name: '破断撃', pct: 0.5, cd: 12, cast: 0.45, icon: 'w_greatsword', col: '#ffd070', desc: '渾身の一撃。ひるませる' },
+      { id: 'sk_h1', lv: 3, name: '旋風斬', pct: 0.2, cd: 4, cast: 0.12, icon: 'w_sword', col: '#ffffff', desc: '周囲の敵をまとめて斬る' },
+      { id: 'sk_h2', lv: 10, name: '閃光突き', pct: 0.3, cd: 6, cast: 0.1, icon: 'w_spear', col: '#c0e0ff', desc: '前方へ踏み込んで貫く' },
+      { id: 'sk_h3', lv: 20, name: '破断撃', pct: 0.5, cd: 12, cast: 0.45, icon: 'w_greatsword', col: '#ffd070', desc: '渾身の一撃。ひるませる' },
     ],
     wiz: [
-      { id: 'sk_w1', name: 'ファイア・ボルト', pct: 0.2, cd: 3, cast: 0.3, icon: 'mg_fire_0', col: '#ff8030', desc: '追尾する火球を3発' },
-      { id: 'sk_w2', name: 'サンダー・チェイン', pct: 0.3, cd: 6, cast: 0.3, icon: 'mg_thunder_0', col: '#ffe860', desc: '最大4体に連鎖し麻痺' },
-      { id: 'sk_w3', name: 'ブリザード', pct: 0.5, cd: 14, cast: 0.6, icon: 'mg_ice_1', col: '#80d8ff', desc: '範囲を凍らせる大魔法' },
+      { id: 'sk_w1', lv: 6, name: 'ファイア・ボルト', pct: 0.2, cd: 3, cast: 0.3, icon: 'mg_fire_0', col: '#ff8030', desc: '追尾する火球を3発' },
+      { id: 'sk_w2', lv: 14, name: 'サンダー・チェイン', pct: 0.3, cd: 6, cast: 0.3, icon: 'mg_thunder_0', col: '#ffe860', desc: '最大4体に連鎖し麻痺' },
+      { id: 'sk_w3', lv: 24, name: 'ブリザード', pct: 0.5, cd: 14, cast: 0.6, icon: 'mg_ice_1', col: '#80d8ff', desc: '範囲を凍らせる大魔法' },
     ],
     heal: [
-      { id: 'sk_p1', name: 'ヒール', pct: 0.25, cd: 5, cast: 0.3, icon: 'mg_holy_0', col: '#90ffc0', desc: 'HP回復＋状態異常を治す' },
-      { id: 'sk_p2', name: '加護', pct: 0.3, cd: 20, cast: 0.4, icon: 'mg_holy_1', col: '#ffe890', desc: '攻撃と防御を25秒間アップ' },
-      { id: 'sk_p3', name: '聖域', pct: 0.5, cd: 25, cast: 0.5, icon: 'mg_holy_2', col: '#fff0a0', desc: '聖域でHPが回復し続ける' },
+      { id: 'sk_p1', lv: 8, name: 'ヒール', pct: 0.25, cd: 5, cast: 0.3, icon: 'mg_holy_0', col: '#90ffc0', desc: 'HP回復＋状態異常を治す' },
+      { id: 'sk_p2', lv: 16, name: '加護', pct: 0.3, cd: 20, cast: 0.4, icon: 'mg_holy_1', col: '#ffe890', desc: '攻撃と防御を25秒間アップ' },
+      { id: 'sk_p3', lv: 26, name: '聖域', pct: 0.5, cd: 25, cast: 0.5, icon: 'mg_holy_2', col: '#fff0a0', desc: '聖域でHPが回復し続ける' },
     ],
   };
   PA.mpCost = sk => Math.max(1, Math.round((H.S && H.S.der ? H.S.der.maxMp : 10) * sk.pct));
   PA.skillsOf = id => PA.skills[id] || [];
+  PA.unlocked = sk => !!(sk && H.P && H.P.lv >= sk.lv);
+  PA.hasSkill = sid => { const s = PA.skillById(sid); return PA.unlocked(s); };
+  // レベルが上がって新しいスキルを覚えたら知らせる
+  PA.checkUnlocks = function () {
+    const P = H.P; P.skSeen = P.skSeen || {};
+    for (const id of P.order || ['hero']) for (const sk of PA.skillsOf(id)) {
+      if (PA.unlocked(sk) && !P.skSeen[sk.id]) {
+        P.skSeen[sk.id] = true;
+        H.Play.toast(PA.nameOf(id) + 'は「' + sk.name + '」を習得した！', PA.defs[id].col);
+        H.audio.sfx('levelup');
+      }
+    }
+  };
   PA.skillById = function (sid) { for (const k in PA.skills) for (const s of PA.skills[k]) if (s.id === sid) return s; return null; };
 
   // ---- 加入 -------------------------------------------------------------------
@@ -175,6 +188,7 @@
 
   PA.update = function (dt) {
     const S = H.S, P = H.P, pl = S.pl, m = S.map, d = S.der;
+    PA.checkUnlocks();
     if (!S.allies || !S.allies.length) return;
     const dead = pl.state === 'dead' || S.plHidden;
     // 支援効果の時間
@@ -247,7 +261,7 @@
     const tgt = (S.lock && !S.lock.dead && foes.includes(S.lock)) ? S.lock : nearestOf(a, foes);
     if (!tgt) return;
     // 大魔法
-    if (a.cd.big <= 0 && (foes.length >= 2 || tgt.isBoss || tgt.tier === 'elite') && H.dist(a.x, a.y, tgt.x, tgt.y) < 8 * T) {
+    if (a.cd.big <= 0 && PA.hasSkill('sk_w3') && (foes.length >= 2 || tgt.isBoss || tgt.tier === 'elite') && H.dist(a.x, a.y, tgt.x, tgt.y) < 8 * T) {
       a.cd.big = 14; a.cd.atk = Math.max(a.cd.atk, 1.0); a.castT = 0.6;
       face(a, tgt.x, tgt.y);
       const el = bestElem(tgt), col = ELCOL[el];
@@ -275,7 +289,7 @@
     const S = H.S, P = H.P, pl = S.pl, d = S.der;
     const hpR = P.hp / d.maxHp;
     // 回復
-    if (hpR < 0.55 && a.cd.heal <= 0) {
+    if (hpR < 0.55 && a.cd.heal <= 0 && PA.hasSkill('sk_p1')) {
       a.cd.heal = hpR < 0.3 ? 4 : 7; a.castT = 0.5;
       const v = Math.floor(d.maxHp * (0.3 + Math.min(0.2, P.lv * 0.004)));
       P.hp = Math.min(d.maxHp, P.hp + v);
@@ -287,7 +301,7 @@
       return;
     }
     // 状態異常を治す
-    if (a.cd.cure <= 0) {
+    if (a.cd.cure <= 0 && PA.hasSkill('sk_p1')) {
       const bad = ['poison', 'paralyze', 'freeze', 'blind', 'bleed', 'curse'].filter(k => P.status[k]);
       if (bad.length) {
         for (const k of bad) delete P.status[k];
@@ -300,7 +314,7 @@
     }
     if (foes.length) {
       // 戦闘の支援：加護（攻撃・防御アップ）
-      if (a.cd.bless <= 0 && !pl.buffs.bless) {
+      if (a.cd.bless <= 0 && !pl.buffs.bless && PA.hasSkill('sk_p2')) {
         a.cd.bless = 35; a.castT = 0.5;
         pl.buffs.bless = { t: 25 };
         E.ringFx(pl.x, pl.y - 6, 26, '#ffe890', 0.6, 3); E.burst(pl.x, pl.y - 14, '#fff0b0', 18, 80);
@@ -310,7 +324,7 @@
         return;
       }
       // 継続回復
-      if (a.cd.regen <= 0 && hpR < 0.85 && !pl.buffs.regen) {
+      if (a.cd.regen <= 0 && hpR < 0.85 && !pl.buffs.regen && PA.hasSkill('sk_p3')) {
         a.cd.regen = 22; a.castT = 0.4;
         pl.buffs.regen = { t: 12, pct: 0.025, tick: 0 };
         E.ringFx(pl.x, pl.y - 8, 24, '#80ff90', 0.5, 2); face(a, pl.x, pl.y);
@@ -355,6 +369,7 @@
     const S = H.S, P = H.P, pl = S.pl;
     const sk = PA.skillsOf(PA.leader())[i];
     if (!sk) return;
+    if (!PA.unlocked(sk)) { H.audio.sfx('error'); E.num(pl.x, pl.y - 30, 'Lv' + sk.lv + 'で習得', '#a0a0c0', false, true); return; }
     S.cds = S.cds || {};
     if ((S.cds[sk.id] || 0) > 0) { H.audio.sfx('error'); return; }
     const cost = PA.mpCost(sk);

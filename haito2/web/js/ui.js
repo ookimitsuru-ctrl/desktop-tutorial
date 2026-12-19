@@ -465,7 +465,8 @@
       u.globalAlpha = 1;
       if (b.magic !== undefined) {
         const sk = skills[b.magic];
-        if (sk) {
+        if (sk && !H.Party.unlocked(sk)) { U.text('Lv' + sk.lv, b.x, b.y, 5.5, '#807890', 'center', { bold: true }); }
+        else if (sk) {
           H.spr(u, sk.icon, 0, b.x - 8, b.y - 8);
           const cd = (S.cds && S.cds[sk.id]) || 0;
           if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.6)'; u.beginPath(); u.moveTo(b.x, b.y); u.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cd / sk.cd); u.closePath(); u.fill(); U.text(Math.ceil(cd), b.x, b.y, 7, '#fff', 'center', { bold: true }); }
@@ -501,7 +502,8 @@
     if (sk) {
       H.spr(u, sk.icon, 0, x + 1, y + 1);
       const cd = (S.cds && S.cds[sk.id]) || 0;
-      if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.65)'; u.fillRect(x, y + s * (1 - cd / sk.cd), s, s * cd / sk.cd); }
+      if (!H.Party.unlocked(sk)) { u.fillStyle = 'rgba(0,0,0,0.6)'; u.fillRect(x, y, s, s); }
+      else if (cd > 0) { u.fillStyle = 'rgba(0,0,0,0.65)'; u.fillRect(x, y + s * (1 - cd / sk.cd), s, s * cd / sk.cd); }
       else if (P.mp < H.Party.mpCost(sk)) { u.fillStyle = 'rgba(0,0,80,0.5)'; u.fillRect(x, y, s, s); }
     }
     U.text(key, x + 2, y + 3, 5, '#ffe0a0', 'left', { bold: true });
