@@ -207,8 +207,14 @@
     }
     U.bar(bx, T0 + 2, hpW, 5, P.hp, d.maxHp, P.hp < d.maxHp * 0.25 ? '#ff3030' : '#e04848', '#ff9090', { lag: lagHp });
     U.text(Math.ceil(P.hp) + '/' + d.maxHp, bx + hpW + 3, T0 + 4.5, 5.5, '#ffd0d0', 'left', { bold: true });
-    U.bar(bx, T0 + 10, H.clamp(40 + d.maxMp * 0.3, 40, 110), 3, P.mp, d.maxMp, '#4878f0', '#a0c0ff');
-    U.text(Math.floor(P.mp), bx + H.clamp(40 + d.maxMp * 0.3, 40, 110) + 3, T0 + 11.5, 5, '#c0d0ff');
+    if (H.Party.leader() === 'hero') { // 主人公は MP の代わりに「対魔法耐性ゲージ」
+      const rm = H.Party.resMax(), rw = H.clamp(40 + rm * 0.3, 40, 110);
+      U.bar(bx, T0 + 10, rw, 3, P.res === undefined ? rm : P.res, rm, '#a060f0', '#e0c0ff');
+      U.text('耐魔 ' + Math.floor(P.res === undefined ? rm : P.res), bx + rw + 3, T0 + 11.5, 5, '#d8c0ff');
+    } else {
+      U.bar(bx, T0 + 10, H.clamp(40 + d.maxMp * 0.3, 40, 110), 3, P.mp, d.maxMp, '#4878f0', '#a0c0ff');
+      U.text(Math.floor(P.mp), bx + H.clamp(40 + d.maxMp * 0.3, 40, 110) + 3, T0 + 11.5, 5, '#c0d0ff');
+    }
     const stam = S.pl.stam === undefined ? d.maxSt : S.pl.stam;
     U.bar(bx, T0 + 16, H.clamp(30 + d.maxSt * 0.3, 40, 90), 2, stam, d.maxSt, S.pl.exhausted ? '#c09030' : '#60d070', '#c0ffc0');
     // 経験値（増えた分は明るい色で先に伸び、本体のゲージが追いかける）

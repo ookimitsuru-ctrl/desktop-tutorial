@@ -61,7 +61,8 @@
       { id: 'sk_p3', lv: 26, name: '聖域', pct: 0.5, cd: 25, cast: 0.5, icon: 'mg_holy_2', col: '#fff0a0', desc: '聖域でHPが回復し続ける' },
     ],
   };
-  PA.mpCost = sk => Math.max(1, Math.round((H.S && H.S.der ? H.S.der.maxMp : 10) * sk.pct));
+  PA.resMax = () => 40 + H.P.lv * 5;
+  PA.mpCost = sk => sk.id.indexOf('sk_h') === 0 ? 0 : Math.max(1, Math.round((H.S && H.S.der ? H.S.der.maxMp : 10) * sk.pct));
   PA.skillsOf = id => PA.skills[id] || [];
   PA.unlocked = sk => !!(sk && H.P && H.P.lv >= sk.lv);
   PA.hasSkill = sid => { const s = PA.skillById(sid); return PA.unlocked(s); };
@@ -189,6 +190,8 @@
   PA.update = function (dt) {
     const S = H.S, P = H.P, pl = S.pl, m = S.map, d = S.der;
     PA.checkUnlocks();
+    { const mx = PA.resMax(); if (P.res === undefined || P.res > mx) P.res = mx;
+      if (P.resT > 0) P.resT -= dt; else if (P.res < mx) P.res = Math.min(mx, P.res + mx * 0.1 * dt); }
     if (!S.allies || !S.allies.length) return;
     const dead = pl.state === 'dead' || S.plHidden;
     // 支援効果の時間

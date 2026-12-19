@@ -806,7 +806,7 @@
         const ok = PA.unlocked(s);
         H.spr(H.u, s.icon, 0, sx, sy + 1, false, ok ? 1 : 0.25);
         if (ok) {
-          U.text(s.name + '　MP' + PA.mpCost(s), sx + 18, sy + 6, 5.5, '#f0e0c0', 'left', { max: (w - 34) / 3 - 20 });
+          U.text(s.name + (PA.mpCost(s) ? '　MP' + PA.mpCost(s) : '　消費なし'), sx + 18, sy + 6, 5.5, '#f0e0c0', 'left', { max: (w - 34) / 3 - 20 });
           U.text(s.desc, sx + 18, sy + 14, 4.5, '#a8a0b0', 'left', { max: (w - 34) / 3 - 20 });
         } else {
           U.text('？？？', sx + 18, sy + 6, 5.5, '#706878', 'left');

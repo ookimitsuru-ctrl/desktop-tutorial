@@ -144,7 +144,7 @@
       }
       const raw = C.formula(e.atk, pow, 1, 1, e.lv - P.lv, d.def);
       const red = d.guard || 0.3;
-      const dmg = Math.max(0, Math.floor(raw * (1 - red)));
+      const dmg = C.magicResist(Math.max(0, Math.floor(raw * (1 - red))), a);
       pl.stam -= raw * red * 1.2;
       H.audio.sfx('guard');
       E.burst(pl.x + Math.cos(pl.face) * 6, pl.y - 10 + Math.sin(pl.face) * 6, '#ffffff', 5, 60);
@@ -160,11 +160,24 @@
     if (P.status.paralyze) mul *= H.D.balance.status.paralyze.taken;
     if (P.status.freeze) mul *= H.D.balance.status.freeze.taken;
     if (S.weather === 'sandstorm') mul *= 1.1;
-    const dmg = C.formula(e.atk, mul, em, 1, e.lv - P.lv, d.def);
+    const dmg = C.magicResist(C.formula(e.atk, mul, em, 1, e.lv - P.lv, d.def), a);
     C.damagePlayer(dmg, a, e);
     // ノックバック
     const kb = (a.kb || (pow >= 1.4 ? 1.5 : 0.8)) * T * 5;
     pl.kbx = -Math.cos(fromAng) * kb; pl.kby = -Math.sin(fromAng) * kb;
+  };
+  // 主人公の「対魔法耐性ゲージ」：魔法（属性つき）の攻撃のダメージをゲージが肩代わりする
+  C.magicResist = function (dmg, a) {
+    const P = H.P, pl = H.S.pl;
+    if (!(a && a.elem && a.elem !== 'physical') || H.Party.leader() !== 'hero') return dmg;
+    if (P.res > 0 && dmg > 0) {
+      const ab = Math.min(P.res, Math.ceil(dmg * 0.7));
+      P.res -= ab; dmg -= ab; P.resT = 3;
+      E.num(pl.x + 10, pl.y - 30, '耐魔' + ab, '#c0a0ff', false, true);
+      E.ringFx(pl.x, pl.y - 10, 16, '#b080ff', 0.3, 2);
+      if (P.res <= 0) { P.res = 0; E.num(pl.x, pl.y - 40, '耐魔が切れた！', '#ff90ff', false, true); }
+    }
+    return dmg;
   };
   C.damagePlayer = function (dmg, a, e, guarded) {
     const S = H.S, pl = S.pl, P = H.P, d = S.der, B = H.D.balance.player;
