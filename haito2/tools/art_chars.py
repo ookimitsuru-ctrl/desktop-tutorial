@@ -31,8 +31,9 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
         a = frame * math.pi / 2
         hx_, hy_ = cx + math.cos(a) * r * 0.5, H - r - 1 + math.sin(a) * r * 0.5
         s.ellipse(hx_, hy_, 3 * k, 3 * k, hair)
-        if cape:
-            s.ellipse(cx - math.cos(a) * r * 0.4, H - r - 1 - math.sin(a) * r * 0.4, 3 * k, 2.5 * k, cape)
+        trail = cape or cfg.get('scarf')
+        if trail:
+            s.ellipse(cx - math.cos(a) * r * 0.4, H - r - 1 - math.sin(a) * r * 0.4, 3 * k, 2.5 * k, trail)
         s.outline()
         return s
     ly = H - 7 * k
@@ -251,7 +252,7 @@ def darker_r(rmp):
     return [darker(c, 0.75) for c in rmp]
 
 
-PLAYER = dict(skin=R['skin'], hair=ramp('2a1a30', '4a2e52', '6e4678', '9a6aa6', 'c8a0d0'), hair_style='short',
+PLAYER_OLD = dict(skin=R['skin'], hair=ramp('2a1a30', '4a2e52', '6e4678', '9a6aa6', 'c8a0d0'), hair_style='short',
               body=ramp('1a2a4a', '24406e', '345e96', '5486c0', '8ab8e8'), legs=R['brown'], cape=R['orange'],
               belt=R['brown'], boots=R['bark'])
 
@@ -282,6 +283,9 @@ HERO_ALTS = {
               body=ramp('140c22', '241838', '3a2856', '56407a', '8468ac'), coat=ramp('140c22', '241838', '3a2856', '56407a', '8468ac'),
               trim=R['snow'], legs=R['black'], belt=R['steel'], boots=R['black'], scarf=ramp('3a0814', '6e1022', 'a81c34', 'd83c50', 'f88090')),
 }
+
+# 採用した主人公デザイン
+PLAYER = HERO_ALTS['D']
 
 NPCS = {
     'priest': dict(skin=R['skin'], hair=R['white'], hair_style='bald', body=R['white'], legs=R['white'], cape=R['gold']),
