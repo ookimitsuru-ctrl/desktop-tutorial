@@ -21,6 +21,25 @@
     return m;
   };
 
+  // 斬られた敵の反応：のけぞりと潰れ（描画側で使う）
+  C.react = function (e, a, k) { e.hitT = 0.2; e.hitA = a; e.hitK = (e.isBoss ? 0.5 : 1) * k; };
+  // 命中の手ごたえ：斬り跡・火花・のけぞり
+  C.impact = function (e, src, o) {
+    const a = Math.atan2(e.y - src.y, e.x - src.x), x = e.x - Math.cos(a) * e.r * 0.4, y = e.y - e.h * 0.45;
+    const sw = src.sw, col = o.col || (o.crit ? '#ffd040' : o.big ? '#ffc060' : '#bfe0ff');
+    // 斬り跡は刃の進む向きに沿わせる
+    let ca = a;
+    if (sw && !o.arrow) ca = sw.kind === 'thrust' ? a : a + sw.dir * (sw.kind === 'smash' ? 1.25 : 0.95);
+    E.fx({ type: 'cut', x, y, ang: ca, len: (o.big || o.crit ? 24 : 17) + e.r * 0.6, w: o.big || o.crit ? 3.4 : 2.4, life: o.big || o.crit ? 0.2 : 0.15, col });
+    E.fx({ type: 'star', x, y, r: o.crit ? 13 : o.big ? 11 : 7, life: 0.12, col });
+    const n = o.crit ? 14 : o.big ? 11 : 7;
+    for (let i = 0; i < n; i++) {
+      const b = a + (Math.random() - 0.5) * 1.5, v = (o.big || o.crit ? 190 : 140) * (0.35 + Math.random() * 0.65);
+      E.fx({ type: 'streak', x, y, vx: Math.cos(b) * v, vy: Math.sin(b) * v * 0.8 - 20, grav: 160, life: 0.16 + Math.random() * 0.2, col: Math.random() < 0.4 ? '#ffffff' : col });
+    }
+    C.react(e, a, o.big || o.crit ? 1.5 : 1);
+  };
+
   // ---- 主人公 → 敵 --------------------------------------------------------------
   C.playerHit = function (e, mult, o) {
     const S = H.S, pl = S.pl, P = H.P, d = S.der;
@@ -58,18 +77,19 @@
     const isCrit = !o.noCrit && Math.random() * 100 < crit;
     const dmg = C.formula(atk, m, em, isCrit ? H.D.balance.player.critMul : 1, P.lv - e.lv, def);
     e.hp -= dmg; e.dmgTaken += dmg;
-    e.flash = 0.12;
+    e.flash = 0.06;
     if (e.state === 'wander' || e.state === 'notice') { e.state = 'chase'; e.alert = 2; e.alertT = 1; }
     // 数字
     const col = o.magic ? ELEMCOL[elem] : (isCrit ? '#ffe040' : (em > 1.05 ? '#ffb080' : '#ffffff'));
     E.num(e.x + H.rr(-4, 4), e.y - e.h * 0.7, dmg, col, isCrit);
     if (em > 1.2) E.num(e.x, e.y - e.h - 6, '弱点', '#ffa040', false, true);
     // 効果
-    const hs = isCrit ? 0.15 : (o.heavy ? 0.1 : 0.05);
+    const hs = isCrit ? 0.15 : (o.heavy || o.fin ? 0.1 : 0.055);
     if (!o.noStop) S.hitstop = Math.max(S.hitstop, o.magic ? 0.03 : hs);
-    E.burst(e.x, e.y - e.h * 0.5, o.magic ? ELEMCOL[elem] : (isCrit ? '#ffe060' : '#ffffff'), isCrit ? 10 : 5, isCrit ? 110 : 70);
+    if (o.magic) { E.burst(e.x, e.y - e.h * 0.5, ELEMCOL[elem], isCrit ? 10 : 5, isCrit ? 110 : 70); C.react(e, Math.atan2(e.y - pl.y, e.x - pl.x), 0.6); }
+    else C.impact(e, pl, { crit: isCrit, big: o.heavy || o.fin, col: d.elem ? ELEMCOL[d.elem] : null, arrow: !o.melee });
     if (!o.magic) H.audio.sfx(isCrit ? 'crit' : (o.heavy ? 'hit_blunt' : 'hit'));
-    if (isCrit || o.heavy) E.shake(isCrit ? 3 : 2, 0.12);
+    if (isCrit || o.heavy || o.fin) E.shake(isCrit ? 3 : 2, 0.12);
     if (o.kb && !e.isBoss) {
       const a = Math.atan2(e.y - pl.y, e.x - pl.x);
       const k = o.kb * T * 6 * (e.d.cls === 'plant' ? 0.3 : 1);
@@ -248,10 +268,11 @@
     const face = Math.atan2(pl.y - e.y, pl.x - e.x);
     switch (a.k) {
       case 'bite':
+        e.lungeT = 0.26; e.lungeA = e.face;
         H.audio.sfx('swing2', 0.7);
         if (a.combo && (e.combo || 0) < a.combo - 1) { e.combo = (e.combo || 0) + 1; C.startAttack(e, Object.assign({}, a, { wind: 0.28 })); return; }
         e.combo = 0; break;
-      case 'slam': H.audio.sfx('hit_blunt', 0.8); break;
+      case 'slam': e.lungeT = 0.26; e.lungeA = null; H.Sw.dust(e.x, e.y, 8 + Math.round(e.r / 2), 40 + e.r * 3); H.audio.sfx('hit_blunt', 0.8); break;
       case 'charge': {
         const h = S.hazards.find(z => z.src === e && z.shape === 'line'); const ang = h ? h.ang : face;
         e.dash = { a: ang, spd: (a.d * T + 10) / 0.35, t: 0.35, atk: a }; H.audio.sfx('swing2'); break;
@@ -342,7 +363,7 @@
   };
 
   // ---- 主人公の攻撃 -----------------------------------------------------------
-  C.weaponSwing = function (kind, mult) {
+  C.weaponSwing = function (kind, mult, fin) {
     const S = H.S, pl = S.pl, d = S.der;
     const wt = d.wtype || 'sword';
     const W = H.D.items.weapons[wt];
@@ -360,8 +381,7 @@
       H.audio.sfx('bow');
       return;
     }
-    H.audio.sfx(kind === 'light' ? 'swing' : 'swing2');
-    E.fx({ type: 'slash', x: pl.x, y: pl.y - 8, ang: pl.face, arc: Math.max(arc, 40), r: range, life: 0.16, col: d.elem ? ELEMCOL[d.elem] : '#ffffff', mine: true, thrust: wt === 'spear' });
+    H.audio.sfx(fin || wt === 'greatsword' || wt === 'axe' || kind !== 'light' ? 'swing2' : 'swing');
     let hits = 0;
     for (const e of S.enemies) {
       if (e.dead) continue;
@@ -370,7 +390,7 @@
         : E.inSector(pl.x, pl.y - 6, pl.face, arc, range, e.x, e.y - 4, e.r);
       if (!ok) continue;
       hits++;
-      C.playerHit(e, mult, { melee: true, heavy: kind !== 'light', kb: kind === 'light' ? (wt === 'spear' ? 0.6 : 0.3) : 1.2 });
+      C.playerHit(e, mult, { melee: true, fin, heavy: kind !== 'light', kb: kind === 'light' ? (fin ? 0.8 : wt === 'spear' ? 0.6 : 0.3) : 1.2 });
     }
     // 壊せる物（根・氷）
     if (kind !== 'light' || hits === 0) H.Play.hitBreakables(pl.x + Math.cos(pl.face) * 12, pl.y + Math.sin(pl.face) * 12, range, null);

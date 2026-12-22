@@ -37,22 +37,33 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
         s.outline()
         return s
     ly = H - 7 * k
-    # 足
+    # 足（靴は脚といっしょに動く）
     lw = 3 * k
-    lo = [0, 0]
-    if pose == 'walk':
-        lo = [[0, 0], [-1.5, 1], [0, 0], [1, -1.5]][frame % 4]
-    if facing == 'side':
-        sw = [[0, 0], [2, -2], [0, 0], [-2, 2]][frame % 4] if pose == 'walk' else [0, 0]
-        s.vrect(cx - 2.5 * k + sw[0] * k * 0.6, ly + bob, lw, 7 * k - bob, darker_r(legs))
-        s.vrect(cx - 0.5 * k + sw[1] * k * 0.6, ly + bob, lw, 7 * k - bob, legs)
-    else:
-        s.vrect(cx - 3.5 * k, ly + bob + lo[0] * k * 0.5, lw, 7 * k - bob - lo[0] * k * 0.5, legs)
-        s.vrect(cx + 0.5 * k, ly + bob + lo[1] * k * 0.5, lw, 7 * k - bob - lo[1] * k * 0.5, legs)
-    # 靴
     boot = cfg.get('boots', R['brown'])
-    s.rect(cx - 3.5 * k, H - 2 * k, 3 * k, 2 * k, boot[1])
-    s.rect(cx + 0.5 * k, H - 2 * k, 3 * k, 2 * k, boot[1])
+    lean = 0
+    if pose == 'sw':   # 武器を振る：0=引く 1=踏み込む 2=振り抜く
+        bob = {'side': [0, 1, 1], 'down': [-1, 1, 1], 'up': [1, -1, 0]}[facing][frame] * max(1, int(k))
+        lean = [-1.5, 2, 2.4][frame] * k if facing == 'side' else 0
+    if facing == 'side':
+        dx = [[0, 0], [2.4, -2.4], [0, 0], [-2.4, 2.4]][frame % 4] if pose == 'walk' else [0, 0]
+        up = [[0, 0], [0, 1.2], [0, 0], [1.2, 0]][frame % 4] if pose == 'walk' else [0, 0]
+        if pose == 'sw':
+            dx = [[-2.2, 1.6], [-3.6, 3.4], [-3.2, 3.2]][frame]
+            up = [[0, 0], [1, 0], [0.6, 0]][frame]
+        feet = [(cx - 2.5 * k + dx[0] * k * 0.7, up[0] * k, darker_r(legs), boot[0]), (cx - 0.5 * k + dx[1] * k * 0.7, up[1] * k, legs, boot[1])]
+    else:
+        up = [[0, 0], [2, 0], [0, 0], [0, 2]][frame % 4] if pose == 'walk' else [0, 0]
+        sp = 0
+        if pose == 'sw':
+            sp = [0.6, 1.2, 1.2][frame] * k
+            up = [[0, 0.8], [1.2, 0], [1, 0]][frame] if facing == 'down' else [[0.8, 0], [0, 1.2], [0, 1]][frame]
+        feet = [(cx - 3.5 * k - sp, up[0] * k, legs, boot[1]), (cx + 0.5 * k + sp, up[1] * k, legs, boot[1])]
+    for fx_, fu, lr, bc in feet:
+        s.vrect(fx_, ly + bob, lw, 7 * k - bob - fu, lr)
+        s.rect(fx_, H - 2 * k - fu, 3 * k, 2 * k, bc)
+        if facing == 'side' and k <= 1.6:
+            s.rect(fx_ + 3 * k, H - 1 * k - fu, max(1, 0.6 * k), max(1, k), bc)
+    cx += lean
     # マント（背面）
     ty = 9.5 * k + bob
     if cape and facing != 'up':
@@ -69,8 +80,8 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
     # 長衣の裾（前開き・縁取り）
     if cfg.get('coat'):
         ct, tr = cfg['coat'], cfg.get('trim', R['gold'])
-        s.poly([(cx - 4 * k, ty + 6 * k), (cx + 4 * k, ty + 6 * k), (cx + 5 * k, H - 2.5 * k), (cx - 5 * k, H - 2.5 * k)], ct, lo=0.65, hi=0.3)
-        s.rect(cx - 5 * k, H - 3.5 * k, 10 * k, max(1, k), tr[3])
+        s.poly([(cx - 4 * k, ty + 6 * k), (cx + 4 * k, ty + 6 * k), (cx - lean * 1.2 + 5 * k, H - 2.5 * k), (cx - lean * 1.2 - 5 * k, H - 2.5 * k)], ct, lo=0.65, hi=0.3)
+        s.rect(cx - lean * 1.2 - 5 * k, H - 3.5 * k, 10 * k, max(1, k), tr[3])
         if facing == 'down':
             s.rect(cx - 1 * k, ty + 7 * k, 2 * k, H - 2.5 * k - ty - 7 * k, legs[1])
             s.rect(cx - 1 * k, ty + 1 * k, max(1, k), 4 * k, tr[3])
@@ -88,6 +99,16 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
         else:
             s.vrect(cx + 2.5 * k, ty - 3 * k, aw, 5 * k, body)
             s.vrect(cx - 5.5 * k, ty + 1 * k, aw, 5 * k, body)
+    elif pose == 'sw':
+        if facing == 'side':
+            ox = [2.2, -4.2, -4.6][frame] * k
+            s.vrect(cx + ox, ty + [2, 1.6, 1.4][frame] * k, aw + (k if frame else 1.6 * k), 2.4 * k, darker_r(body))
+            s.ellipse(cx + ox + (4 * k if frame == 0 else -0.6 * k), ty + [3.2, 3.4, 3.0][frame] * k, 1.2 * k, 1.2 * k, skin)
+        else:
+            sd = 1 if facing == 'down' else -1
+            ax = cx + sd * (tw / 2 + 0.4 * k) - aw / 2
+            s.vrect(ax + sd * [0.6, 1, 1.2][frame] * k, ty + [0, 1, 1][frame] * k, aw, [4, 4.5, 4.5][frame] * k, body)
+            s.ellipse(cx + sd * (tw / 2 + [1.2, 1.8, 2][frame] * k), ty + [4.6, 5.6, 5.4][frame] * k, 1.3 * k, 1.3 * k, skin)
     elif pose == 'cast':
         s.vrect(cx - 6 * k, ty - 2 * k, aw, 6 * k, body)
         s.vrect(cx + 3.6 * k, ty - 2 * k, aw, 6 * k, body)
@@ -120,7 +141,7 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
     # 頭
     hy = 5.5 * k + bob
     hr = cfg.get('head_r', 4.6) * k
-    hcx = cx + (0.8 * k if facing == 'side' else 0)
+    hcx = cx + (0.8 * k if facing == 'side' else 0) + lean * 0.35
     if head == 'skull':
         s.ellipse(hcx, hy, hr, hr * 0.95, R['bone'])
         if facing != 'up':
@@ -751,12 +772,84 @@ def build_monsters(atlas):
 # --------------------------------------------------------------------------
 # 主人公と NPC
 # --------------------------------------------------------------------------
+# 手に持つ武器。右向き（刃先が +x）で描き、ゲーム側で握りを中心に回す
+def held_weapon(kind):
+    st, wd, gd = R['steel'], R['wood'], R['gold']
+    if kind == 'sword':
+        s = Spr(24, 9)
+        for x in range(7, 23):
+            s.set(x, 3, st[4]); s.set(x, 4, st[3]); s.set(x, 5, st[1])
+        s.set(22, 3, None); s.px[3][22] = None; s.px[5][22] = None
+        s.set(23, 4, st[4]); s.set(9, 4, st[2]); s.set(12, 4, st[2])
+        for y in range(1, 8):
+            s.set(6, y, gd[4] if y in (1, 7) else gd[3]); s.set(5, y, gd[1]) if 2 <= y <= 6 else None
+        s.rect(2, 4, 3, 1, wd[2]); s.rect(2, 3, 3, 1, wd[3]); s.rect(2, 5, 3, 1, wd[1])
+        s.set(1, 4, gd[3])
+    elif kind == 'greatsword':
+        s = Spr(34, 13)
+        s.poly([(9, 3), (29, 3), (33, 6.5), (29, 10), (9, 10)], st, lo=0.95, hi=0.35)
+        s.rect(10, 6, 18, 1, st[1]); s.rect(10, 3, 19, 1, st[4])
+        s.rect(7, 1, 2, 11, gd[3]); s.rect(7, 1, 1, 11, gd[1])
+        s.set(8, 6, hx('ff6040')); s.rect(2, 5, 5, 3, wd[2]); s.rect(2, 5, 5, 1, wd[3])
+        s.rect(1, 5, 1, 3, gd[2])
+    elif kind == 'spear':
+        s = Spr(40, 9)
+        s.rect(1, 4, 29, 1, wd[3]); s.rect(1, 5, 29, 1, wd[1])
+        s.poly([(29, 4.5), (32, 1), (39, 4.6), (32, 8)], st, lo=0.95, hi=0.35)
+        s.rect(30, 4, 8, 1, st[4]); s.rect(28, 3, 2, 4, gd[3])
+        s.rect(26, 6, 2, 2, R['red'][3])
+    elif kind == 'axe':
+        s = Spr(25, 17)
+        s.rect(1, 8, 21, 1, wd[3]); s.rect(1, 9, 21, 1, wd[1])
+        s.poly([(15, 8), (13, 15), (17, 16.5), (23, 14), (22, 8)], st, lo=0.35, hi=1.0)
+        s.poly([(16, 8), (16, 3), (20, 4), (21, 8)], st, lo=0.8, hi=0.4)
+        s.rect(14, 15, 7, 1, st[4]); s.rect(20, 6, 2, 5, gd[2])
+    elif kind == 'dagger':
+        s = Spr(16, 7)
+        s.rect(5, 2, 9, 1, st[4]); s.rect(5, 3, 10, 1, st[3]); s.rect(5, 4, 8, 1, st[1])
+        s.rect(4, 1, 1, 5, gd[3]); s.rect(1, 3, 3, 1, wd[3]); s.rect(1, 4, 3, 1, wd[1])
+    elif kind in ('staff', 'staff_wiz', 'staff_heal'):
+        s = Spr(28, 11)
+        orb = {'staff': R['purple'], 'staff_wiz': R['violet'], 'staff_heal': R['cyan']}[kind]
+        sh = R['white'] if kind == 'staff_heal' else wd
+        s.rect(1, 5, 20, 1, sh[3]); s.rect(1, 6, 20, 1, sh[1])
+        s.rect(19, 3, 2, 1, gd[3]); s.rect(19, 7, 2, 1, gd[3]); s.rect(20, 2, 3, 1, gd[3]); s.rect(20, 8, 3, 1, gd[2])
+        s.ellipse(23.5, 5.5, 2.9, 2.9, orb, amb=0.7)
+        s.set(22, 4, hx('ffffff')); s.set(23, 4, orb[4])
+    elif kind == 'bow':
+        s = Spr(9, 25)
+        for y in range(1, 24):
+            t = (y - 12) / 11.0
+            x = 6 - 4.6 * t * t
+            s.set(int(x), y, wd[3]); s.set(int(x) - 1, y, wd[1])
+        s.rect(5, 10, 2, 5, gd[2]); s.rect(5, 10, 1, 5, gd[3])
+    s.outline()
+    return s
+
+
+def build_held(atlas):
+    for kind in ('sword', 'greatsword', 'spear', 'axe', 'dagger', 'staff', 'staff_wiz', 'staff_heal', 'bow'):
+        atlas.add('wh_' + kind, held_weapon(kind))
+    # 小さな盾（構えているときに持つ）
+    s = Spr(9, 10)
+    s.poly([(1, 1), (8, 1), (8, 5.5), (4.5, 9.2), (1, 5.5)], R['steel'], lo=0.95, hi=0.35)
+    s.poly([(2.5, 2.5), (6.5, 2.5), (6.5, 5), (4.5, 7.4), (2.5, 5)], R['blue'], lo=0.85, hi=0.4)
+    s.set(4, 4, R['gold'][4]); s.set(4, 3, R['gold'][3]); s.set(4, 5, R['gold'][3])
+    s.outline()
+    atlas.add('wh_shield', s)
+
+
 def build_people(atlas):
     for facing in ('down', 'up', 'side'):
         atlas.add_frames('pl_walk_' + facing, [humanoid(16, 24, PLAYER, facing, f, 'walk') for f in range(4)])
         atlas.add_frames('pl_idle_' + facing, [humanoid(16, 24, PLAYER, facing, f, 'idle') for f in range(2)])
         atlas.add_frames('pl_atk_' + facing, [humanoid(16, 24, PLAYER, facing, 0, 'attack')])
         atlas.add_frames('pl_cast_' + facing, [humanoid(16, 24, PLAYER, facing, 0, 'cast')])
+    for facing in ('down', 'up', 'side'):
+        atlas.add_frames('pl_sw_' + facing, [humanoid(24, 24, PLAYER, facing, f, 'sw') for f in range(3)])
+        for nid, cfg in ALLIES.items():
+            atlas.add_frames('ally_sw_%s_%s' % (nid, facing), [humanoid(24, 24, cfg, facing, f, 'sw') for f in range(3)])
+    build_held(atlas)
     atlas.add_frames('pl_roll', [humanoid(16, 24, PLAYER, 'down', f, 'roll') for f in range(4)])
     for nid, cfg in ALLIES.items():
         for facing in ('down', 'up', 'side'):

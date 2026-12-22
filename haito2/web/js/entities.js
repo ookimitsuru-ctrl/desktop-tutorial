@@ -112,6 +112,8 @@
     const S = H.S, pl = S.pl;
     e.anim += dt * 6;
     if (e.flash > 0) e.flash -= dt;
+    if (e.hitT > 0) e.hitT -= dt;
+    if (e.lungeT > 0) e.lungeT -= dt;
     // 状態異常
     for (const k in e.st) { e.st[k].t -= dt; if (e.st[k].t <= 0) delete e.st[k]; }
     if (e.st.poison || e.st.dot) {

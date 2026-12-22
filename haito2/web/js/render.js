@@ -175,63 +175,78 @@
       g.beginPath(); g.ellipse(o.x + Math.cos(a) * 18, o.y + Math.sin(a) * 14, 16, 12, 0, 0, Math.PI * 2); g.fill();
     }
   }
-  function drawAlly(g, a) {
-    let name, fr = 0;
-    if (a.id === 'hero') {
-      name = a.state === 'move' ? 'pl_walk_' + a.facing : (a.state === 'cast' ? 'pl_atk_' + a.facing : 'pl_idle_' + a.facing);
-      fr = a.state === 'move' ? Math.floor(a.anim * 1.4) : (a.state === 'cast' ? 0 : Math.floor(a.anim * 0.25));
-      H.spr(g, name, fr, a.x - 8, a.y - 24, a.facing === 'side' && a.flip);
+  // ---- 主人公と仲間 -----------------------------------------------------------
+  const sprOf = (who, kind, fc) => who === 'hero' ? 'pl_' + kind + '_' + fc : 'ally_' + kind + '_' + who + '_' + fc;
+  // 体・腕・武器・盾をまとめて描く。o=主人公か仲間、leader=操作中か
+  function drawFighter(g, o, who, leader) {
+    const S = H.S, P = H.P, d = S.der, pl = S.pl;
+    const hero = who === 'hero', combat = S.combatT > 0;
+    const wt = hero ? (P.equip.weapon ? d.wtype : null) : (who === 'heal' ? 'staff_heal' : 'staff_wiz');
+    const glow = hero && d.elem ? H.C.ELEMCOL[d.elem] : null;
+    const flash = o.flash > 0;
+    const body = (nm, fr, x, y, flip) => { H.spr(g, nm, fr, x, y, flip); if (flash) H.sprFlash(g, nm, fr, x, y, flip, '#ff3030', 0.6); };
+    let fc = o.facing, flip = o.flip;
+    if (o.state === 'roll') {
+      const r = hero ? 'pl_roll' : 'ally_roll_' + who;
+      body(r, Math.floor(o.st / 0.08), o.x - 8, o.y - 24, Math.cos(o.rollDir || 0) < 0);
       return;
     }
-    if (a.state === 'cast') name = 'ally_cast_' + a.id + '_' + a.facing;
-    else if (a.state === 'move') { name = 'ally_walk_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 1.4); }
-    else { name = 'ally_idle_' + a.id + '_' + a.facing; fr = Math.floor(a.anim * 0.25); }
-    H.spr(g, name, fr, a.x - 8, a.y - 24, a.facing === 'side' && a.flip);
-    if (a.state === 'cast') { g.fillStyle = a.def.col; g.globalAlpha = 0.5 + 0.3 * Math.sin(a.anim * 3); g.fillRect(a.x - 1, a.y - 29, 2, 2); g.globalAlpha = 1; }
+    const v = o.sw ? H.Sw.eval(o.sw) : null;
+    if (v && v.frame >= 0 && (wt || !hero)) {
+      const f = v.facing !== null ? v.facing : o.sw.face;
+      fc = H.Ent.faceName(f); flip = Math.cos(f) < 0;
+      const sh = hero && P.equip.shield && !d.twoHand;
+      const shield = () => {
+        const m = flip ? -1 : 1;
+        const p = fc === 'down' ? [6, -8] : fc === 'up' ? [-6, -8] : [(v.frame === 0 ? 7 : -6) * m, -10];
+        H.spr(g, 'wh_shield', 0, o.x + p[0] - 4, o.y + p[1] - 5 - v.hop, flip);
+      };
+      H.Sw.drawArmed(g, o, who, v, fc, flip, true, glow);
+      if (sh && (fc === 'up' || fc === 'side' && v.frame !== 0)) shield();
+      body(sprOf(who, 'sw', fc), v.frame, o.x - 12, o.y - 24 - Math.round(v.hop), fc === 'side' && flip);
+      if (sh && !(fc === 'up' || fc === 'side' && v.frame !== 0)) shield();
+      H.Sw.drawArmed(g, o, who, v, fc, flip, false, glow);
+      return;
+    }
+    let kind = 'idle', fr = Math.floor(o.anim * (leader ? 1.5 : 0.25));
+    const moving = o.state === 'move';
+    if (o.state === 'hurt' || o.state === 'stagger') { // のけぞる
+      if (wt) H.Sw.drawCarried(g, o, who, wt, fc, flip, false, 0, combat, true, glow);
+      body(sprOf(who, 'sw', fc), 0, o.x - 12 + (o.state === 'stagger' ? Math.round(Math.sin(S.frame * 0.4)) : 0), o.y - 24, fc === 'side' && flip);
+      if (wt) H.Sw.drawCarried(g, o, who, wt, fc, flip, false, 0, combat, false, glow);
+      return;
+    }
+    if (o.state === 'cast' && !o.sw) kind = 'cast';
+    else if (moving) { kind = 'walk'; fr = Math.floor(o.anim * (leader ? (o.walking ? 5 : 9) : 1.4)); }
+    const carry = wt && kind !== 'cast';
+    const shd = hero && combat && P.equip.shield && !d.twoHand && o.state !== 'guard' && !(leader && P.torch > 0);
+    const shield = () => { const m = flip ? -1 : 1, p = fc === 'down' ? [5, -8] : fc === 'up' ? [-5, -8] : [5 * m, -9]; H.spr(g, 'wh_shield', 0, o.x + p[0] - 4, o.y + p[1] - 5, flip); };
+    if (carry) H.Sw.drawCarried(g, o, who, wt, fc, flip, moving, fr, combat, true, glow);
+    if (shd && fc !== 'down') shield();
+    body(sprOf(who, kind, fc), kind === 'cast' ? 0 : fr, o.x - 8, o.y - 24, fc === 'side' && flip);
+    if (shd && fc === 'down') shield();
+    if (carry) H.Sw.drawCarried(g, o, who, wt, fc, flip, moving, fr, combat, false, glow);
   }
+  function drawAlly(g, a) { drawFighter(g, a, a.id, false); }
   function drawPlayer(g, pl) {
-    const S = H.S, P = H.P, d = S.der;
-    if (pl.inv > 0 && pl.state !== 'roll' && Math.floor(performance.now() / 60) % 2 === 0 && pl.state !== 'dead') return;
-    let name, fr = 0;
-    const fc = pl.facing;
+    const S = H.S, P = H.P;
+    if (pl.inv > 0 && pl.state !== 'roll' && !pl.sw && Math.floor(performance.now() / 60) % 2 === 0 && pl.state !== 'dead') return;
     if (pl.state === 'dead') {
-      const t = S.dead ? S.dead.t : 0;
-      H.spr(g, 'pl_idle_down', 0, pl.x - 8, pl.y - 24 + Math.min(6, t * 8), false, Math.max(0, 1 - t / 2));
+      const t = S.dead ? S.dead.t : 0, ld = P.order ? P.order[0] : 'hero';
+      H.spr(g, sprOf(ld, 'idle', 'down'), 0, pl.x - 8, pl.y - 24 + Math.min(6, t * 8), false, Math.max(0, 1 - t / 2));
       if (S.frame % 3 === 0 && t < 2) H.Ent.fx({ x: pl.x + H.rr(-6, 6), y: pl.y - H.rr(4, 20), vy: -25, vx: H.rr(-5, 5), life: 1.2, col: '#a098a8', size: 2, type: 'smoke' });
       return;
     }
-    const lead = P.order ? P.order[0] : 'hero';
-    if (lead !== 'hero') {
-      let nm;
-      if (pl.state === 'roll') { nm = 'ally_roll_' + lead; fr = Math.floor(pl.st / 0.08); }
-      else if (pl.state === 'cast' || pl.state === 'attack') nm = 'ally_cast_' + lead + '_' + fc;
-      else if (pl.state === 'move') { nm = 'ally_walk_' + lead + '_' + fc; fr = Math.floor(pl.anim * (pl.walking ? 5 : 9)); }
-      else { nm = 'ally_idle_' + lead + '_' + fc; fr = Math.floor(pl.anim * 1.5); }
-      const fl = fc === 'side' && pl.flip;
-      if (pl.flash > 0) H.sprFlash(g, nm, fr, pl.x - 8, pl.y - 24, fl, '#ff4040', 0.9); else H.spr(g, nm, fr, pl.x - 8, pl.y - 24, fl);
-    } else {
-    if (pl.state === 'roll') { name = 'pl_roll'; fr = Math.floor(pl.st / 0.08); }
-    else if (pl.state === 'attack' || pl.state === 'heavy') name = 'pl_atk_' + fc;
-    else if (pl.state === 'cast') name = 'pl_cast_' + fc;
-    else if (pl.state === 'move') { name = 'pl_walk_' + fc; fr = Math.floor(pl.anim * (pl.walking ? 5 : 9)); }
-    else { name = 'pl_idle_' + fc; fr = Math.floor(pl.anim * 1.5); }
-    const flip = fc === 'side' && pl.flip;
-    // 武器（背面側は先に）
-    const behind = fc === 'up';
-    if (behind) drawWeapon(g, pl);
-    if (pl.flash > 0) H.sprFlash(g, name, fr, pl.x - 8, pl.y - 24, flip, '#ff4040', 0.9);
-    else H.spr(g, name, fr, pl.x - 8, pl.y - 24, flip);
-    if (!behind) drawWeapon(g, pl);
+    drawFighter(g, pl, P.order ? P.order[0] : 'hero', true);
     // 盾
     if (pl.state === 'guard') {
       const sx = pl.x + Math.cos(pl.face) * 7, sy = pl.y - 10 + Math.sin(pl.face) * 5;
       H.spr(g, 'a_shield', 0, sx - 8, sy - 8);
       if (pl.guardT <= H.D.balance.player.justGuard) { g.strokeStyle = 'rgba(255,250,200,0.9)'; g.beginPath(); g.arc(sx, sy, 10, 0, Math.PI * 2); g.stroke(); }
     }
-    }
     // 松明
     if (P.torch > 0 && pl.state !== 'roll') {
-      const tx = pl.x + (pl.flip ? -7 : 7), ty = pl.y - 16;
+      const tx = Math.round(pl.x + (pl.flip ? -7 : 7)), ty = Math.round(pl.y - 16);
       g.fillStyle = '#6a4020'; g.fillRect(tx, ty, 1, 6);
       g.fillStyle = Math.random() < 0.5 ? '#ffd060' : '#ff9030'; g.fillRect(tx - 1, ty - 3, 3, 3);
       g.fillStyle = '#fff4c0'; g.fillRect(tx, ty - 2, 1, 1);
@@ -245,31 +260,35 @@
       g.fillStyle = '#60e080'; g.fillRect(bx, by, Math.round(18 * k), 2);
       if (c && c.icon) H.spr(g, c.icon, 0, pl.x - 8, by - 15, false, 0.9);
     }
-    // 溜め
-    if (pl.state === 'heavy_charge') {
-      const B = H.D.balance.player.heavy;
-      const p = Math.min(1, pl.charge / B.charge2);
-      g.strokeStyle = pl.charge >= B.charge2 ? '#ffe060' : pl.charge >= B.charge1 ? '#ffffff' : '#8080ff';
-      g.lineWidth = 2; g.beginPath(); g.arc(pl.x, pl.y - 12, 13, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); g.stroke(); g.lineWidth = 1;
-    }
   }
-  function drawWeapon(g, pl) {
-    const S = H.S, d = S.der;
-    if (!H.P.equip.weapon) return;
-    const st = pl.state;
-    if (!['attack', 'heavy', 'heavy_charge'].includes(st)) return;
-    const icon = H.D.items.weapons[d.wtype].icon;
-    let ang = pl.face;
-    if (st === 'attack') { const dur = 1 / (d.atkSpd * H.D.items.weapons[d.wtype].spd); const p = H.clamp(pl.st / (dur * 0.5), 0, 1); const sw = (pl.combo % 2 ? -1 : 1) * (d.wtype === 'spear' || d.wtype === 'bow' ? 0 : 1.6); ang = pl.face - sw / 2 + sw * p; }
-    if (st === 'heavy_charge') ang = pl.face + Math.PI * 0.75 * (pl.flip ? -1 : 1);
-    const r = d.wtype === 'spear' ? 12 : 8;
-    g.save();
-    g.translate(Math.round(pl.x + Math.cos(ang) * r * 0.6), Math.round(pl.y - 11 + Math.sin(ang) * r * 0.5));
-    g.rotate(ang + Math.PI / 4);
-    H.spr(g, icon, 0, -8, -8);
+  // 敵の動き：溜めで身を縮め、攻撃で飛びかかり、斬られるとのけぞる
+  function drawEnemy(g, e) {
+    let ox = 0, oy = 0, sx = 1, sy = 1;
+    const big = Math.min(3, e.w / 18);
+    if (!e.dead && e.cur && e.cur.wind) {
+      const p = H.clamp(1 - e.wind / e.cur.wind, 0, 1), k = Math.sin(Math.min(1, p * 1.4) * Math.PI / 2);
+      ox -= Math.cos(e.face) * 3.5 * k * big; oy -= Math.sin(e.face) * 2.5 * k * big;
+      sy = 1 - 0.13 * k; sx = 1 + 0.1 * k;
+      if (e.cur.k === 'slam') { oy -= Math.max(0, p - 0.45) / 0.55 * 9 * big; sy = 1 + 0.1 * p; sx = 1 - 0.06 * p; }
+      if (e.wind < 0.22) ox += H.S.frame % 4 < 2 ? 0.8 : -0.8;
+    }
+    if (!e.dead && e.lungeT > 0) {
+      const k = Math.sin(Math.pow(e.lungeT / 0.26, 1.6) * Math.PI);
+      if (e.lungeA !== null && e.lungeA !== undefined) { ox += Math.cos(e.lungeA) * 9 * k * big; oy += Math.sin(e.lungeA) * 7 * k * big; sx = 1 + 0.14 * k; sy = 1 - 0.08 * k; }
+      else { const q = e.lungeT / 0.26; sy = 1 - 0.24 * q; sx = 1 + 0.2 * q; }
+    }
+    if (e.hitT > 0) {
+      const k = e.hitT / 0.2 * e.hitK;
+      ox += Math.cos(e.hitA) * 4 * k; oy += Math.sin(e.hitA) * 2.5 * k;
+      sx *= 1 + 0.14 * k; sy *= 1 - 0.12 * k;
+      if (H.S.hitstop > 0) ox += Math.random() < 0.5 ? 1 : -1;
+    }
+    if (!ox && !oy && sx === 1 && sy === 1) { drawEnemyBody(g, e); return; }
+    g.save(); g.translate(e.x + ox, e.y + oy); g.scale(sx, sy); g.translate(-e.x, -e.y);
+    drawEnemyBody(g, e);
     g.restore();
   }
-  function drawEnemy(g, e) {
+  function drawEnemyBody(g, e) {
     const S = H.S;
     if (e.invisible > 0) { if (Math.random() < 0.3) H.Ent.fx({ x: e.x + H.rr(-8, 8), y: e.y - H.rr(0, 20), vy: -20, life: 0.4, col: 'rgba(220,200,160,0.6)', size: 2, type: 'smoke' }); return; }
     const moving = e.state === 'chase' || e.state === 'wander' && e.wanderTo || e.dash;
@@ -351,7 +370,8 @@
   function drawProj(g, p) {
     if (p.arrow) {
       const a = Math.atan2(p.vy, p.vx);
-      g.strokeStyle = '#e8e0c8'; g.beginPath(); g.moveTo(p.x - Math.cos(a) * 6, p.y - Math.sin(a) * 6); g.lineTo(p.x + Math.cos(a) * 3, p.y + Math.sin(a) * 3); g.stroke();
+      const c = Math.cos(a), n = Math.sin(a), ln = (x0, x1, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(p.x + c * x0, p.y + n * x0); g.lineTo(p.x + c * x1, p.y + n * x1); g.stroke(); };
+      ln(-26, -9, 'rgba(255,255,255,0.35)', 1); ln(-9, 4, '#2a1a12', 3); ln(-9, 4, '#c89858', 1); ln(-10, -6, '#f0ead8', 2); ln(3, 7, '#ffffff', 2); g.lineWidth = 1;
       return;
     }
     g.globalCompositeOperation = 'lighter';
@@ -364,9 +384,32 @@
   }
   function drawFx(g) {
     const S = H.S;
+    if (S.pl && !S.plHidden && S.pl.state !== 'dead') H.Sw.drawTrail(g, S.pl);
+    for (const a of (S.allies || [])) H.Sw.drawTrail(g, a);
     for (const f of S.fx) {
       const k = f.t / f.life;
       switch (f.type) {
+        case 'cut': { // 斬り跡：細長い光の裂け目
+          const L = f.len * (0.55 + 0.45 * Math.min(1, k * 4)) / 2, w = f.w * (1 - k);
+          g.save(); g.translate(f.x, f.y); g.rotate(f.ang);
+          g.fillStyle = f.col; g.globalAlpha = 0.75 * (1 - k * k); g.beginPath(); g.moveTo(-L, 0); g.lineTo(0, -w); g.lineTo(L, 0); g.lineTo(0, w); g.closePath(); g.fill();
+          g.fillStyle = '#ffffff'; g.globalAlpha = 1 - k * k; g.beginPath(); g.moveTo(-L * 0.85, 0); g.lineTo(0, -w * 0.5); g.lineTo(L * 0.85, 0); g.lineTo(0, w * 0.5); g.closePath(); g.fill();
+          g.restore(); g.globalAlpha = 1; break;
+        }
+        case 'star': { // 命中の閃光
+          const r = f.r * (0.6 + 0.4 * Math.min(1, k * 3)), w = f.r * 0.24 * (1 - k), x = Math.round(f.x), y = Math.round(f.y);
+          g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - k; g.fillStyle = f.col;
+          g.beginPath(); g.moveTo(x - r, y); g.lineTo(x - w, y - w); g.lineTo(x, y - r); g.lineTo(x + w, y - w); g.lineTo(x + r, y); g.lineTo(x + w, y + w); g.lineTo(x, y + r); g.lineTo(x - w, y + w); g.closePath(); g.fill();
+          g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y, f.r * 0.32 * (1 - k), 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; break;
+        }
+        case 'streak': // 火花：飛ぶ向きに尾を引く
+          g.globalAlpha = 1 - k * k; g.strokeStyle = f.col; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(f.x - f.vx * 0.035, f.y - f.vy * 0.035); g.stroke(); g.globalAlpha = 1; break;
+        case 'ghost': { // 残像
+          const i = H.sprInfo(f.name); if (i) H.sprFlash(g, f.name, f.fr, f.x - i[2] / 2, f.y - i[3], f.flip, f.col, 0.5 * (1 - k));
+          g.globalAlpha = 1; break;
+        }
         case 'ring':
           g.strokeStyle = f.col; g.globalAlpha = 1 - k; g.lineWidth = f.w;
           g.beginPath(); const rr = H.lerp(f.r0, f.r1, Math.sqrt(k)); g.ellipse(f.x, f.y, rr, rr * 0.75, 0, 0, Math.PI * 2); g.stroke();

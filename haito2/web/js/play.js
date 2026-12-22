@@ -915,8 +915,21 @@
         const sc = dd + (want !== null ? Math.abs(H.angDiff(want, Math.atan2(e.y - pl.y, e.x - pl.x))) * 8 : 0);
         if (sc < bs) { bs = sc; best = e; }
       }
+      pl.atkTgt = best;
       if (best) return Math.atan2(best.y - pl.y, best.x - pl.x);
       return mag > 0.1 ? Math.atan2(my, mx) : pl.face;
+    };
+    // 攻撃の1振りを始める。相手がいれば間合いまで踏み込む
+    const beginSwing = () => {
+      const W = H.D.items.weapons[d.wtype || 'sword'], last = pl.combo === 2;
+      pl.atkTgt = null;
+      pl.face = atkAng(); if (S.lock) pl.atkTgt = S.lock;
+      pl.state = 'attack'; pl.st = 0; pl.swung = false;
+      const sw = H.Sw.start(pl, { wt: d.wtype || 'sword', face: pl.face, step: pl.combo, dur: 1 / (d.atkSpd * W.spd), hold: last ? B.comboEndLag : 0, range: W.range * T + 4, col: d.elem ? C.ELEMCOL[d.elem] : null });
+      const e = pl.atkTgt, gap = e ? H.dist(pl.x, pl.y, e.x, e.y) - e.r - 11 : 99;
+      const step = d.wtype === 'bow' ? -2 : Math.max(0, Math.min(gap, e ? (last ? 24 : 15) : (last ? 11 : 6)));
+      pl.lungeV = step / sw.strike; pl.lunged = false;
+      S.combatT = 3;
     };
     const aimAng = () => S.lock ? Math.atan2(S.lock.y - pl.y, S.lock.x - pl.x) : (mag > 0.1 ? Math.atan2(my, mx) : pl.face);
     // 速度
@@ -938,17 +951,17 @@
         pl.state = 'roll'; pl.st = 0;
         pl.rollDir = mag > 0.1 ? Math.atan2(my, mx) : pl.face + Math.PI;
         pl.stam -= B.roll.st; pl.stDelay = B.stDelay; pl.inv = B.roll.iframe; pl.dodgeShown = false;
-        H.audio.sfx('roll');
+        H.audio.sfx('roll'); pl.sw = null; H.Sw.dust(pl.x, pl.y, 7, 45);
       } else if (I.h('guard') && lead === 'hero' && P.equip.shield && !d.twoHand) {
-        pl.state = 'guard'; pl.guardT = 0; pl.face = aimAng();
+        pl.state = 'guard'; pl.guardT = 0; pl.sw = null; pl.face = aimAng();
       } else if (I.b('attack') && S.ctx) {
         I.consume('attack'); PL.interact(S.ctx);
       } else if (I.b('attack') && lead !== 'hero') {
         I.consume('attack'); pl.face = atkAng(); H.Party.basicAttack();
       } else if (I.b('attack')) {
         I.consume('attack');
-        pl.state = 'attack'; pl.st = 0; pl.swung = false; pl.face = atkAng();
         if (pl.comboT <= 0) pl.combo = 0;
+        beginSwing();
       } else {
         for (let i = 0; i < 3; i++) if (I.b('m' + (i + 1))) { I.consume('m' + (i + 1)); pl.face = atkAng(); H.Party.useSkill(i); break; }
         for (let i = 0; i < 4; i++) if (I.b('i' + (i + 1))) {
@@ -968,6 +981,11 @@
     // アイテム使用中
     if (pl.useT > 0) { pl.useT -= dt; spd *= 0.4; if (pl.useT <= 0) { PL.finishUse(pl.useItem); pl.useItem = null; } }
     let vx = 0, vy = 0;
+    H.Sw.tick(pl, dt);
+    if (pl.sw && (pl.state === 'hurt' || pl.state === 'stagger' || pl.state === 'dead')) pl.sw = null;
+    // 戦いの構え：近くに気付いた敵がいるあいだと、攻撃してからしばらく
+    if (S.combatT > 0) S.combatT -= dt;
+    if (S.frame % 10 === 0 && S.enemies.some(e => !e.dead && (e.state === 'chase' || e.cur) && H.dist(pl.x, pl.y, e.x, e.y) < 9 * T)) S.combatT = Math.max(S.combatT || 0, 1.2);
     const atkSpd = d.atkSpd * H.D.items.weapons[d.wtype || 'sword'].spd;
     switch (pl.state) {
       case 'idle': case 'move': {
@@ -976,32 +994,34 @@
           if (!S.lock) pl.face = Math.atan2(my, mx);
           else pl.face = aimAng();
           pl.state = 'move';
-          pl.stepT += dt; if (pl.stepT > (walking ? 0.5 : 0.3)) { pl.stepT = 0; if (S.map.kind !== 'town') H.audio.sfx('step', 0.6); }
+          pl.stepT += dt; if (pl.stepT > (walking ? 0.5 : 0.3)) { pl.stepT = 0; if (S.map.kind !== 'town') H.audio.sfx('step', 0.6); if (!walking && sp !== 2) E.fx({ type: 'smoke', x: pl.x - mx * 5 - 1, y: pl.y - 1, vx: -mx * 10, vy: -8, life: 0.3, col: 'rgba(216,204,176,0.8)', size: 2 }); }
         } else pl.state = 'idle';
         break;
       }
       case 'attack': {
         pl.st += dt;
-        const dur = 1 / atkSpd;
-        if (!pl.swung && pl.st >= Math.min(0.08, dur * 0.25)) {
-          pl.swung = true;
-          pl.facing = E.faceName(pl.face); pl.flip = Math.cos(pl.face) < 0;
-          C.weaponSwing('light', B.combo[pl.combo]);
-          vx = Math.cos(pl.face) * 40; vy = Math.sin(pl.face) * 40;
+        const dur = 1 / atkSpd, sw = pl.sw;
+        // 振り始めで踏み込む
+        if (sw && sw.t >= sw.wind && sw.t < sw.wind + sw.strike) {
+          vx = Math.cos(pl.face) * pl.lungeV; vy = Math.sin(pl.face) * pl.lungeV;
+          if (!pl.lunged) { pl.lunged = true; if (pl.lungeV > 60) H.Sw.dust(pl.x - Math.cos(pl.face) * 5, pl.y, sw.big ? 6 : 3, 30); }
         }
-        if (pl.st < dur * 0.4) { vx = Math.cos(pl.face) * 30; vy = Math.sin(pl.face) * 30; }
+        if (!pl.swung && (!sw || sw.t >= sw.hitT)) {
+          pl.swung = true;
+          C.weaponSwing('light', B.combo[pl.combo], pl.combo === 2);
+        }
         const endLag = pl.combo === 2 ? B.comboEndLag : 0;
-        if (pl.st >= dur * 0.6 && I.b('attack') && pl.combo < 2) { // 次の段（早めに押しても受け付ける）
+        if (pl.swung && pl.st >= dur * 0.6 && I.b('attack') && pl.combo < 2) { // 次の段（早めに押しても受け付ける）
           I.consume('attack');
-          pl.combo++; pl.st = 0; pl.swung = false; pl.face = atkAng();
+          pl.combo++; beginSwing();
         } else if (pl.st >= dur + endLag) {
-          if (pl.combo === 2 && d.skills.includes('連撃') && !pl.extra) { pl.extra = true; C.weaponSwing('light', 0.4); }
+          if (pl.combo === 2 && d.skills.includes('連撃') && !pl.extra) { pl.extra = true; H.Sw.start(pl, { wt: d.wtype, face: pl.face, step: 1, dur: 0.34, windT: 0.03, range: H.D.items.weapons[d.wtype].range * T + 4, col: d.elem ? C.ELEMCOL[d.elem] : null }); C.weaponSwing('light', 0.4); }
           pl.extra = false;
           pl.comboT = pl.combo < 2 ? B.comboWindow : 0;
           if (pl.combo < 2) pl.combo++; else pl.combo = 0;
           pl.state = 'idle';
         }
-        if (I.b('roll') && pl.stam > 0 && pl.st > dur * 0.3) pl.state = 'idle'; // 次のティックで回避へ
+        if (I.b('roll') && pl.stam > 0 && pl.st > dur * 0.3) { pl.state = 'idle'; pl.sw = null; } // 次のティックで回避へ
         break;
       }
       case 'heavy_charge': {
@@ -1022,6 +1042,7 @@
       case 'heavy': pl.st += dt; if (pl.st < 0.1) { vx = Math.cos(pl.face) * 60; vy = Math.sin(pl.face) * 60; } if (pl.st > 0.45 / Math.max(0.8, atkSpd / H.D.items.weapons[d.wtype || 'sword'].spd)) pl.state = 'idle'; break;
       case 'roll': {
         pl.st += dt;
+        if (S.frame % 3 === 0 && pl.st < B.roll.time) { const ld = H.Party.leader(); E.fx({ type: 'ghost', x: pl.x, y: pl.y, name: ld === 'hero' ? 'pl_roll' : 'ally_roll_' + ld, fr: Math.floor(pl.st / 0.08), life: 0.22, col: '#a0c8ff' }); }
         const dist = B.roll.dist * T * d.rollMul;
         const v = dist / B.roll.time;
         if (pl.st < B.roll.time) { vx = Math.cos(pl.rollDir) * v; vy = Math.sin(pl.rollDir) * v; }

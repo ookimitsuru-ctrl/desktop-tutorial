@@ -805,6 +805,64 @@
     return m;
   };
 
+  // ---- 草と道・水の境目 -------------------------------------------------------
+  // 四角いマスの角を丸め、草がでこぼこに食い込む縁を作る（周囲8マスの並びごとに一度だけ作って使い回す）
+  const EDGE_N = [[1, 1, 2, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 1], [1, 0, 0, 1, 2, 3, 2, 1, 1, 0, 1, 2, 2, 3, 2, 1]];
+  const edgeCache = {};
+  let edgeTmp = null;
+  function edgeTile(key, v) {
+    const id = key + ':' + v;
+    if (edgeCache[id]) return edgeCache[id];
+    const n = EDGE_N[v], has = i => (key >> i) & 1; // 0=上 1=右 2=下 3=左 4=右上 5=右下 6=左下 7=左上
+    const cov = (x, y) => {
+      if (x < 0 || y < 0 || x > 15 || y > 15) return false;
+      if (has(0) && y < 1 + n[x]) return true;
+      if (has(2) && 15 - y < 1 + n[15 - x]) return true;
+      if (has(3) && x < 1 + n[y]) return true;
+      if (has(1) && 15 - x < 1 + n[15 - y]) return true;
+      const R = 9;
+      for (const [a, b, cx, cy] of [[0, 3, R, R], [0, 1, 15 - R, R], [2, 1, 15 - R, 15 - R], [2, 3, R, 15 - R]]) {
+        if (!has(a) || !has(b)) continue;
+        const dx = x - cx, dy = y - cy;
+        if ((cx === R ? dx < 0 : dx > 0) && (cy === R ? dy < 0 : dy > 0) && Math.hypot(dx, dy) > R - 1 - n[(x + y) % 16] * 0.5) return true;
+      }
+      for (const [i, cx, cy] of [[4, 15, 0], [5, 15, 15], [6, 0, 15], [7, 0, 0]]) if (has(i) && Math.hypot(x - cx, y - cy) < 2 + n[(x * 3 + y) % 16] * 0.6) return true;
+      return false;
+    };
+    const mk = () => { const c = document.createElement('canvas'); c.width = c.height = T; return c; };
+    const cover = mk(), rim = mk(), gc = cover.getContext('2d'), gr = rim.getContext('2d');
+    gc.fillStyle = '#000';
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      if (cov(x, y)) { gc.fillRect(x, y, 1, 1); continue; }
+      // 草の縁が落とす影（上側の縁ほど濃い）
+      const a = cov(x, y - 1) ? 0.42 : cov(x, y - 2) ? 0.24 : cov(x - 1, y) || cov(x + 1, y) ? 0.26 : cov(x, y + 1) ? 0.2 : 0;
+      if (a) { gr.fillStyle = 'rgba(10,16,8,' + a + ')'; gr.fillRect(x, y, 1, 1); }
+    }
+    return edgeCache[id] = { cover, rim };
+  }
+  function drawEdges(m, g) {
+    if (!edgeTmp) { edgeTmp = document.createElement('canvas'); edgeTmp.width = edgeTmp.height = T; }
+    const tg = edgeTmp.getContext('2d');
+    const type = (x, y) => { if (x < 0 || y < 0 || x >= m.w || y >= m.h) return -1; const n = m.ground[y * m.w + x] || ''; return n.endsWith('_w') ? 2 : n.endsWith('_path') ? 1 : 0; };
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+      const t = type(x, y); if (t < 1) continue;
+      const land = (dx, dy) => { const o = type(x + dx, y + dy); return o >= 0 && o !== t; };
+      const N = land(0, -1), E = land(1, 0), S = land(0, 1), W_ = land(-1, 0);
+      let key = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (W_ ? 8 : 0);
+      if (!N && !E && land(1, -1)) key |= 16;
+      if (!S && !E && land(1, 1)) key |= 32;
+      if (!S && !W_ && land(-1, 1)) key |= 64;
+      if (!N && !W_ && land(-1, -1)) key |= 128;
+      if (!key) continue;
+      const e = edgeTile(key, (x * 7 + y * 13) % 3 === 0 ? 1 : 0);
+      tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, T, T);
+      H.spr(tg, m.theme + '_g' + ((x * 5 + y * 3) % 4), 0, 0, 0);
+      tg.globalCompositeOperation = 'destination-in'; tg.drawImage(e.cover, 0, 0);
+      g.drawImage(e.rim, x * T, y * T);
+      g.drawImage(edgeTmp, x * T, y * T);
+    }
+  }
+
   // ---- 地形の事前描画 ---------------------------------------------------------
   function prerender(m) {
     const frames = [];
@@ -842,11 +900,13 @@
         else if (sp === 1) H.spr(g, 't_bolt0', 0, x * T, y * T);
         else if (sp === 6) H.spr(g, 't_shallow' + f, 0, x * T, y * T, false, 0.35);
       }
+      const soft = m.kind === 'field';
+      if (soft) drawEdges(m, g);
       // 水辺の縁取りと、壁の下の影
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
         const k = y * m.w + x;
         const isW = m.ground[k] && m.ground[k].endsWith('_w');
-        if (isW) {
+        if (isW && !soft) {
           // 岸の内側に影を落として水の形を見やすくする
           const dry = (xx, yy) => xx >= 0 && yy >= 0 && xx < m.w && yy < m.h && !(m.ground[yy * m.w + xx] || '').endsWith('_w');
           if (dry(x, y - 1)) { g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x * T, y * T, T, 3); }

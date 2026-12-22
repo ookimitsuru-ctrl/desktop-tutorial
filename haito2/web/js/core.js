@@ -8,6 +8,14 @@ H.DT = 1 / 60;
 // ---- 小道具 ---------------------------------------------------------------
 H.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 H.lerp = (a, b, t) => a + (b - a) * t;
+H.mixCol = (function () { // '#rrggbb' 同士を混ぜる
+  const memo = {};
+  return (a, b, t) => {
+    const key = a + b + t; if (memo[key]) return memo[key];
+    const p = s => [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)), x = p(a), y = p(b);
+    return memo[key] = '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  };
+})();
 H.dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
 H.ang = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
 H.angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
