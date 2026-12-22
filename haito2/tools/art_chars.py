@@ -166,6 +166,10 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
             s.set(int(hcx + 2.4 * k), int(hy + 2.2 * k), with_alpha(R['pink'][3], 120))
         elif facing == 'side':
             eye(s, int(hcx + 2 * k), int(hy + 1 * k), cfg.get('eyeglow'), big=k > 1.6)
+    if cfg.get('band') and head == 'human' and facing != 'up':
+        s.rect(hcx - hr, hy - 1.4 * k, hr * 2, max(1, 1.1 * k), cfg['band'][3])
+        if facing == 'down':
+            s.set(int(hcx), int(hy - 1.4 * k), R['gold'][4])
     if cfg.get('hat'):
         ht = cfg['hat']
         by = hy - hr * 0.55
@@ -193,6 +197,22 @@ def darker_r(rmp):
 PLAYER = dict(skin=R['skin'], hair=ramp('2a1a30', '4a2e52', '6e4678', '9a6aa6', 'c8a0d0'), hair_style='short',
               body=ramp('1a2a4a', '24406e', '345e96', '5486c0', '8ab8e8'), legs=R['brown'], cape=R['orange'],
               belt=R['brown'], boots=R['bark'])
+
+# 主人公デザイン案
+HERO_ALTS = {
+    # A 灯火の剣士：銀髪・深紅の胴着・白いマント・額当て
+    'A': dict(skin=R['skin'], hair=ramp('4a5060', '7a8296', 'a8b0c4', 'd4dae8', 'f4f6fc'), hair_style='short',
+              body=ramp('2a0a10', '521620', '7e2230', 'ac3a48', 'd8707a'), legs=R['navy'], cape=R['white'],
+              belt=R['gold'], boots=R['bark'], band=R['gold'], eyeglow=hx('60c0ff')),
+    # B 灰の旅人：フード付きの緑の外套・革装備
+    'B': dict(skin=R['skin'], hair=R['brown'], hair_style='hood', hood=R['teal'],
+              body=ramp('1a2a1c', '2c4a30', '41703f', '5e9a56', '98cc88'), legs=R['bark'], cape=R['ash'],
+              belt=R['wood'] if 'wood' in R else R['brown'], boots=R['bark']),
+    # C 青の見習い騎士：金髪・鋼の鎧・青いマント
+    'C': dict(skin=R['skin'], hair=ramp('5a3a0a', '8a6414', 'c4961e', 'f0c850', 'fff0a0'), hair_style='short',
+              body=R['steel'], legs=R['navy'], cape=ramp('0c1a4a', '16308a', '2250c0', '4a82e8', '9cc0ff'),
+              belt=R['gold'], boots=R['steel'], torso_w=9),
+}
 
 NPCS = {
     'priest': dict(skin=R['skin'], hair=R['white'], hair_style='bald', body=R['white'], legs=R['white'], cape=R['gold']),
