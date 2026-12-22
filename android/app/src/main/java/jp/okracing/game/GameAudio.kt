@@ -16,7 +16,7 @@ private const val BLOCK = 64
 private const val NOISE_LEVEL = 0.55
 private const val D_MID = 2.5; private const val D_MIDHI = 3.0; private const val D_COMP = 0.15
 private const val G_MID = 0.4; private const val G_MIDHI = 0.5; private const val G_HIGH = 0.25
-private const val R_PITCH = 0.04; private const val R_LEVEL = 0.8; private const val R_NOISE = 0.9
+private const val R_PITCH = 0.012; private const val R_LEVEL = 0.8; private const val R_NOISE = 0.9
 private const val ENGINE_CLEAN_K = 2.8; private const val MASTER_CLEAN_K = 1.5
 private const val SOFT_DRIVE = 2.4
 private fun smooth01(v0: Double): Double { val v = clamp(v0, 0.0, 1.0); return v * v * (3 - 2 * v) }
@@ -105,12 +105,24 @@ private class Engine(main: Boolean, noise: FloatArray) {
     val mix = Param(1.0); val ng = Param(0.0); val nfF = Param(1500.0); val drive = Param(1.0)
     val shG = Param(1.0); val cleanG = Param(0.0); val lpF = Param(2000.0); val pkG = Param(5.0)
     val gritG = Param(0.0); val dryG = Param(1.0); val out = Param(0.0); val pan = Param(0.0)
-    val all = arrayOf(f1, f2, f3, f4, g1, g2, g3, g4, mix, ng, nfF, drive, shG, cleanG, lpF, pkG, gritG, dryG, out, pan)
+    /** 低回転のバラツキ (音程・音量・ノイズ量の倍率)。1/60 秒ごとに新しい乱数にする */
+    val jp = Param(1.0); var ja = 1.0; var jn = 1.0; var jt = Math.random() / 60
+    val all = arrayOf(f1, f2, f3, f4, g1, g2, g3, g4, mix, ng, nfF, drive, shG, cleanG, lpF, pkG, gritG, dryG, out, pan, jp)
     val sh = Shaper { x -> tanh(x * 3.5 + 0.12) * 0.8 - 0.07 }
     val soft = Shaper { x -> tanh(SOFT_DRIVE * x) / tanh(SOFT_DRIVE) }
     val grit = Shaper { x -> tanh(x * 2.2 + 0.18) / tanh(2.2) - tanh(0.18) / tanh(2.2) }
     val nf = Biquad("bandpass"); val lp = Biquad("lowpass"); val pk = Biquad("peaking")
     val nz = Noise(noise)
+    var id = -1; var snap = false   // 鳴らしている車。変わったときは音程を滑らせずに切り替える
+    var rpm = 0.0
+    /** 回転数の細かい揺れ (自動運転のアクセルの刻みなど、2% に満たないもの) だけをならす。変速のような大きな変化にはすぐ追いつく */
+    fun follow(target0: Double, tc: Double): Double {
+        val target = max(target0, 1000.0)   // 使っていない枠は 0 が来る (0 で割ると値が壊れて無音になる)
+        if (snap || rpm <= 0) rpm = target
+        val e = (target - rpm) / rpm / 0.02
+        rpm += (target - rpm) * min(1.0, BLOCK.toDouble() / SR / tc * (1 + e * e))
+        return rpm
+    }
     fun block() { for (p in all) p.step(); nf.setup(nfF.v, 0.9); lp.setup(lpF.v, 0.8); pk.setup(1300.0, 1.2, pkG.v) }
     /** 1 サンプル (モノラル) */
     fun sample(): Double {
@@ -145,6 +157,74 @@ private class Voice(val kind: String, val freq: Double, val dur: Double, val vol
     }
 }
 
+/** エンジン 1 台ぶんの、ある時刻の状態 (ゲーム側 → 音声側)。id が変わったら別の車 (前の値からつながない) */
+private class EngState { var id = 0; var rpm = 0.0; var load = 0.0; var gain = 0.0; var pan = 0.0
+    fun copy(o: EngState) { id = o.id; rpm = o.rpm; load = o.load; gain = o.gain; pan = o.pan }
+}
+
+/**
+ * エンジン音の「時間の帯」。
+ * ゲームは画面の 1 コマごとにしか回転数を渡せず、音声スレッドは出力先の空きに合わせて 20〜40ms ぶんをまとめて計算する。
+ * 渡された値をそのまま目標にすると、音程がコマやまとめ書きの間隔で段々に動き、音階のように聞こえる。
+ * そこで、ゲーム側はシミュレーションの時刻を付けて値を並べ (push)、音声側は「作った音の長さ」で進む時計で
+ * 少し前の時刻を読み、前後の値を直線でつなぐ (read)。遅れは、値が足りなくならない範囲でいちばん短くなるよう自動で合わせる。
+ */
+private class Timeline(val engines: Int) {
+    private val N = 64
+    private val t = DoubleArray(N); private val st = Array(N) { Array(engines) { EngState() } }; private val lim = BooleanArray(N)
+    private var head = 0; private var count = 0          // 新しいほうの端は (head - 1)
+    private var clock = 0.0; private var simT = Double.NaN; private var src: Any? = null
+    private var pos = 0.0                                // 音声側がいま読んでいる時刻
+    private var lag = 0.045                              // 読み始めるときの遅れ (前に落ち着いたときの値を覚えておく)
+    private var minNow = 1.0; private var minPrev = 1.0; private var maxNow = 0.0; private var winT = 0.0; private var rate = 1.0; private var fresh = 0.0
+    val out = Array(engines) { EngState() }; var limiter = false
+    /** 値が 1 つもない (音を出さない) */
+    val empty get() = count == 0
+
+    /** いまの状態を fill で書き込む。simTime が進んでいなければ (画面の 1 コマでシミュレーションが進まなかった) 何もしない */
+    @Synchronized fun push(owner: Any, simTime: Double, limiterOn: Boolean, fill: (Array<EngState>) -> Unit) {
+        val d = simTime - simT
+        if (src !== owner || simT.isNaN() || d < 0 || d > 0.25) { count = 0; head = 0; src = owner }   // 別の走行・巻き戻し: 新しく始める
+        else { fresh = 0.0; if (d == 0.0) return; clock += d }
+        simT = simTime
+        val i = head; head = (head + 1) % N; if (count < N) count++
+        t[i] = clock; lim[i] = limiterOn; fill(st[i])
+        if (count == 1) { pos = clock - lag; minNow = 1.0; minPrev = 1.0; maxNow = 0.0; winT = 0.0; rate = 1.0 }
+        fresh = 0.0
+    }
+    @Synchronized fun clear() { count = 0; head = 0; src = null; simT = Double.NaN }
+
+    /** 時計を dt 進めて、その時刻の値を out に入れる */
+    @Synchronized fun read(dt: Double) {
+        if (count == 0) return
+        val last = t[(head + N - 1) % N]
+        fresh += dt
+        if (fresh < 0.2) {   // ゲームが進んでいる間だけ、遅れを調整する
+            val m = last - pos
+            if (m < minNow) minNow = m; if (m > maxNow) maxNow = m
+            winT += dt
+            if (winT > 0.4) { winT = 0.0; minPrev = minNow; lag = clamp(maxNow, 0.02, 0.15); minNow = 1.0; maxNow = 0.0 }
+            // 余りの最小が 5ms になるように、読む速さをわずかに変える (音程そのものは変わらない)
+            val spare = min(minNow, minPrev)
+            val want = if (spare > 0.9) 1.0 else 1 + (if (spare > 0.005) min(0.12, (spare - 0.005) * 3) else (spare - 0.005) * 12)
+            rate += (want - rate) * min(1.0, dt * 8)
+        }
+        pos = min(last, pos + dt * rate)
+        // pos をはさむ 2 つを探す
+        var b = (head + N - 1) % N; var k = 1
+        while (k < count) { val a = (b + N - 1) % N; if (t[a] <= pos) break; b = a; k++ }
+        limiter = lim[b]
+        if (k >= count) { for (e in 0 until engines) out[e].copy(st[b][e]); return }   // いちばん古い値より前
+        val a = (b + N - 1) % N; val w = clamp((pos - t[a]) / max(1e-6, t[b] - t[a]), 0.0, 1.0)
+        for (e in 0 until engines) {
+            val p = st[a][e]; val q = st[b][e]; val o = out[e]
+            if (p.id != q.id) { o.copy(q); continue }
+            o.id = q.id; o.rpm = p.rpm + (q.rpm - p.rpm) * w; o.load = p.load + (q.load - p.load) * w
+            o.gain = p.gain + (q.gain - p.gain) * w; o.pan = p.pan + (q.pan - p.pan) * w
+        }
+    }
+}
+
 class GameAudio {
     @Volatile var ready = false
     @Volatile private var track: AudioTrack? = null
@@ -152,7 +232,10 @@ class GameAudio {
     @Volatile private var running = false
     private val noise = FloatArray(SR * 2) { (Math.random() * 2 - 1).toFloat() }
     private lateinit var player: Engine; private val others = ArrayList<Engine>()
-    private val nearD = DoubleArray(3); private val nearX = DoubleArray(3); private val nearY = DoubleArray(3); private val nearC = arrayOfNulls<Car>(3)
+    private val nearD = DoubleArray(3); private val nearC = arrayOfNulls<Car>(3)
+    // 他車の音の枠: 近い順が入れ替わっても、同じ車は同じ枠で鳴らし続ける (入れ替えると音程が別の車へ飛ぶ)
+    private val slotC = arrayOfNulls<Car>(3); private val slotId = IntArray(3); private val slotG = DoubleArray(3)
+    private val line = Timeline(4)
     private lateinit var squeal: NoiseCh; private lateinit var wind: NoiseCh; private lateinit var rumble: NoiseCh; private lateinit var rainN: NoiseCh; private lateinit var scrapeN: NoiseCh
     private val master = Param(0.8); private val satG = Param(1.0); private val cleanG = Param(0.0)
     private val masterSat = Shaper { x -> tanh(x * 1.9) / tanh(1.9) * 0.96 + x * 0.04 }
@@ -171,6 +254,8 @@ class GameAudio {
     }
     /** 音を出さずに合成だけ行う (テスト・動画の書き出し用)。以後 init() は何もしない */
     internal var offline = false; internal var fixedDt = -1.0
+    /** 自車のエンジン音の、いま鳴らしている基音の高さ (Hz)。テストで音程のなめらかさを測るため */
+    internal val pitch get() = player.f1.v
     internal fun initOffline() { if (!ready) { build(); ready = true }; offline = true }
     fun init() {
         if (offline) return
@@ -181,11 +266,14 @@ class GameAudio {
         start()
     }
     private fun newTrack(): AudioTrack {
-        val minBuf = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        return AudioTrack.Builder()
+        val minBuf = max(AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT), BLOCK * 4 * 16)
+        // 器は大きめに確保し、使う量は最小から始める。音切れが起きたら loop が使う量を増やす
+        val tr = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(SR).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(max(minBuf, BLOCK * 4 * 16)).setTransferMode(AudioTrack.MODE_STREAM).build()
+            .setBufferSizeInBytes(minBuf * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
+        bufStep = minBuf / 4 / 2; tr.bufferSizeInFrames = minBuf / 4
+        return tr
     }
     private fun start() {
         val tr = track ?: return
@@ -195,12 +283,24 @@ class GameAudio {
     fun stop() { running = false; thread?.join(300); thread = null; track?.pause() }
     fun release() { stop(); track?.release(); track = null; ready = false }
 
+    private var audioT = 0.0
     private val outBuf = ShortArray(BLOCK * 2); private val o2 = DoubleArray(2)
     private val engines by lazy { arrayOf(player) + others.toTypedArray() }
     private val chans by lazy { arrayOf(squeal, wind, rumble, rainN, scrapeN) }
     /** 1 ブロック (BLOCK サンプル・ステレオ) を合成する */
     internal fun renderBlock(): ShortArray {
         val buf = outBuf; val o = o2
+        val dtB = BLOCK.toDouble() / SR
+        audioT += dtB; line.read(dtB)
+        if (line.empty) for (e in engines) e.out.set(0.0, 0.08)
+        else for (k in engines.indices) {
+            val st = line.out[k]; val e = engines[k]
+            if (e.id != st.id) { e.id = st.id; e.snap = true }
+            // 回転の上限に当たったときの「バババ」(1 秒に 28 回、点火を切る)
+            val cut = if (k == 0 && line.limiter && floor(audioT * 28).toLong() % 2 == 0L) 0.35 else 1.0
+            setEngine(e, e.follow(st.rpm, if (k == 0) 0.03 else 0.045), st.load, st.gain * cut, st.pan)
+            if (e.snap) { e.snap = false; e.f1.v = e.f1.target; e.f2.v = e.f2.target; e.f3.v = e.f3.target; e.f4.v = e.f4.target; e.pan.v = e.pan.target }
+        }
         for (e in engines) e.block(); for (c in chans) c.block(); master.step(); satG.step(); cleanG.step()
         while (true) { val v = pending.poll() ?: break; voices.add(v) }
         for (s in 0 until BLOCK) {
@@ -218,27 +318,41 @@ class GameAudio {
         }
         return buf
     }
+    private var bufStep = 0
+    /** 音切れ (計算が出力に間に合わなかった) の回数。自動テストの記録に出す */
+    @Volatile var underruns = 0; private set
     private fun loop(tr0: AudioTrack) {
-        var tr = tr0
+        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (e: Throwable) { }
+        var tr = tr0; var seen = tr.underrunCount; var n64 = 0
         while (running) {
             val b = renderBlock()
-            if (tr.write(b, 0, b.size) >= 0) continue
+            if (tr.write(b, 0, b.size) >= 0) {
+                if (++n64 >= 64) {   // 約 0.1 秒ごと
+                    n64 = 0; val u = tr.underrunCount
+                    if (u > seen) { underruns += u - seen; seen = u; tr.bufferSizeInFrames = min(tr.bufferCapacityInFrames, tr.bufferSizeInFrames + bufStep) }
+                }
+                continue
+            }
             // 出力先が使えなくなった (イヤホンの抜き差しなど)。待たずに回り続けると CPU を使い切るので、少し待って作り直す
             try { Thread.sleep(200) } catch (e: InterruptedException) { }
             if (!running) break
             val n = try { newTrack() } catch (e: Throwable) { continue }
             try { n.play() } catch (e: Throwable) { n.release(); continue }   // まだ使えない: 次の周でもう一度
-            track = n; try { tr.release() } catch (e: Throwable) { }; tr = n
+            track = n; try { tr.release() } catch (e: Throwable) { }; tr = n; seen = 0
         }
     }
 
+    /** エンジン 1 台の音の作りを決める。音声スレッドが 1 ブロックごとに呼ぶ */
     private fun setEngine(e: Engine, rpm: Double, load: Double, gain: Double, pan: Double = 0.0) {
         val f = clamp(rpm, 1500.0, 14500.0) / 60 * 5
         val a1 = smooth01((rpm - 4500) / 2500); val a2 = smooth01((rpm - 8000) / 2000); val a3 = smooth01((rpm - 11000) / 1500)
         val wLow = 1 - a1; val wMid = a1 * (1 - a2); val wMidHi = a2 * (1 - a3); val wHigh = a3
         val rough = wLow + wMid * 0.35
-        val jf = 1 + (Math.random() - 0.5) * R_PITCH * rough; val ja = 1 + (Math.random() - 0.5) * R_LEVEL * rough; val jn = 1 + (Math.random() - 0.5) * R_NOISE * rough
-        val tj = if (rough > 0.05) 0.012 else 0.02
+        // 揺らぎの間隔は音の時計で決める (画面のコマ数やまとめ書きの幅で変わると、低回転の音程が段々に飛ぶ)
+        e.jt -= BLOCK.toDouble() / SR
+        if (e.jt <= 0) { e.jt += 1.0 / 60; e.jp.set(1 + (Math.random() - 0.5) * R_PITCH * rough, 0.012); e.ja = 1 + (Math.random() - 0.5) * R_LEVEL * rough; e.jn = 1 + (Math.random() - 0.5) * R_NOISE * rough }
+        val jf = e.jp.v; val ja = e.ja; val jn = e.jn
+        val tj = 0.005   // 回転数はもう時間の帯でなめらかにつながっているので、角を丸めるだけ
         val x = clamp((rpm - 8500) / 3000, 0.0, 1.0); val murk = 1 - x * x * (3 - 2 * x)
         e.f1.set(f * jf, tj); e.f2.set(f * 0.5 * jf, tj); e.f3.set(f * 0.2 * jf, tj); e.f4.set(f * jf * (1 + 0.011 + 0.006 * (1 - murk)), tj)
         e.g4.set(0.30 * murk, 0.05); e.g2.set(0.30 + 0.12 * murk, 0.05); e.g3.set(0.35 + 0.12 * murk, 0.05)
@@ -264,7 +378,6 @@ class GameAudio {
         if (!ready) return
         val pl = session.player; val c = pl.car
         val now = System.nanoTime(); val dt = if (dtFixed >= 0) dtFixed else if (fixedDt >= 0) fixedDt else if (lastT == 0L) 0.0 else clamp((now - lastT) / 1e9, 0.0, 0.1); lastT = now
-        val cut = if (c.limiter && floor(now / 1e9 * 28).toLong() % 2 == 0L) 0.35 else 1.0
         val rf = clamp((c.rpm - 3000) / 9500, 0.0, 1.0)
         val target = if (pl.pit != null) 0.25 else max(clamp(c.throttle, 0.0, 1.0), 0.15 + 0.5 * rf)
         if (loadSm.isNaN()) loadSm = target
@@ -274,7 +387,6 @@ class GameAudio {
         prevDown = down; dnT = max(0.0, dnT - dt / 0.4)
         val upShifting = c.shiftT > 0 && c.nextGear >= c.gear
         val load = clamp(loadSm + 0.35 * dnT, 0.0, 1.15) * (if (upShifting) 0.25 else 1.0)
-        setEngine(player, c.rpm, load, (0.16 + 0.26 * load) * cut * (1 + 0.25 * dnT))
         run { val hw = if (pl.pit != null) 0.0 else highBand(c.rpm); satG.set(1 - hw, 0.05); cleanG.set(hw * MASTER_CLEAN_K, 0.05) }
         // 近い他車 3 台
         // (毎フレームのリスト・並べ替えをやめ、決まった配列に近い順で差し込む)
@@ -285,18 +397,33 @@ class GameAudio {
             val dx = e.car.x - c.x; val dy = e.car.y - c.y; val d2 = dx * dx + dy * dy
             if (d2 >= 150 * 150 || d2 >= nearD[K - 1]) continue
             var j = K - 1
-            while (j > 0 && nearD[j - 1] > d2) { nearD[j] = nearD[j - 1]; nearC[j] = nearC[j - 1]; nearX[j] = nearX[j - 1]; nearY[j] = nearY[j - 1]; j-- }
-            nearD[j] = d2; nearC[j] = e.car; nearX[j] = dx; nearY[j] = dy
+            while (j > 0 && nearD[j - 1] > d2) { nearD[j] = nearD[j - 1]; nearC[j] = nearC[j - 1]; j-- }
+            nearD[j] = d2; nearC[j] = e.car
         }
+        // 枠の割り当て: 近い 3 台から外れた車は 0.08 秒で消してから枠を空け、新しい車は空いた枠で小さい音から鳴らし始める
         for (k in 0 until K) {
-            val oc = nearC[k]; val o = others[k]
-            if (oc == null) { o.out.set(0.0, 0.1); continue }
-            val d = sqrt(nearD[k]); val g = 0.2 / (1 + d * d / 500)
-            val ndx = nearX[k]; val ndy = nearY[k]
-            val rel = ((oc.vx * cos(oc.yaw) - c.vx * cos(c.yaw)) * ndx + (oc.vx * sin(oc.yaw) - c.vx * sin(c.yaw)) * ndy) / (d + 1)
-            val dop = 1 - clamp(rel / 340, -0.25, 0.25)
-            val sx = cos(camRot) * ndx - sin(camRot) * ndy
-            setEngine(o, oc.rpm * dop, clamp(oc.throttle, 0.0, 1.0), g, sx / 40)
+            val sc = slotC[k] ?: continue
+            if (nearC.any { it === sc }) slotG[k] = min(1.0, slotG[k] + dt / 0.08)
+            else { slotG[k] -= dt / 0.08; if (slotG[k] <= 0) { slotG[k] = 0.0; slotC[k] = null } }
+        }
+        for (n in nearC) {
+            if (n == null || slotC.any { it === n }) continue
+            val k = slotC.indexOfFirst { it == null }; if (k < 0) break
+            slotC[k] = n; slotId[k]++; slotG[k] = 0.0
+        }
+        line.push(session, session.time, c.limiter) { st ->
+            st[0].id = 0; st[0].rpm = c.rpm; st[0].load = load; st[0].gain = (0.16 + 0.26 * load) * (1 + 0.25 * dnT); st[0].pan = 0.0
+            for (k in 0 until K) {
+                val o = st[k + 1]; o.id = slotId[k]
+                val oc = slotC[k]
+                if (oc == null) { o.gain = 0.0; continue }
+                val ndx = oc.x - c.x; val ndy = oc.y - c.y
+                val d = hypot(ndx, ndy); val g = 0.2 / (1 + d * d / 500)
+                val rel = ((oc.vx * cos(oc.yaw) - c.vx * cos(c.yaw)) * ndx + (oc.vx * sin(oc.yaw) - c.vx * sin(c.yaw)) * ndy) / (d + 1)
+                val dop = 1 - clamp(rel / 340, -0.25, 0.25)
+                val sx = cos(camRot) * ndx - sin(camRot) * ndy
+                o.rpm = oc.rpm * dop; o.load = clamp(oc.throttle, 0.0, 1.0); o.gain = g * slotG[k]; o.pan = sx / 40
+            }
         }
         val slip = max(max(abs(c.saF) - 0.1, abs(c.saR) - 0.09), max(max(abs(c.kR) - 0.14, abs(c.kF) - 0.14), 0.0))
         val onRoad = c.offCount < 3 && pl.pit == null
@@ -316,7 +443,8 @@ class GameAudio {
     }
     fun silence() {
         if (!ready) return
-        player.out.set(0.0, 0.08); for (e in others) e.out.set(0.0, 0.08)
+        line.clear()   // エンジンは音声スレッドが 0.08 秒で消す
+        slotC.fill(null); slotG.fill(0.0)
         for (n in arrayOf(squeal, wind, rumble, rainN, scrapeN)) n.g.set(0.0, 0.08)
         lastT = 0L
     }

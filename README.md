@@ -17,7 +17,7 @@ Android 版は 3.0.0 から車とコース・背景がすべて 3D ポリゴン�
 
 | 方法 | 手順 |
 |---|---|
-| **Android (APK)** | `release/FormulaSimulator-3.0.0.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。標準版 2.1.0 が入っていれば上書きでき、設定と記録も引き継ぎます。Android 7.0 以上・OpenGL ES 3.0 対応の端末向け |
+| **Android (APK)** | `release/FormulaSimulator-3.0.1.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。標準版 2.1.0 が入っていれば上書きでき、設定と記録も引き継ぎます。Android 7.0 以上・OpenGL ES 3.0 対応の端末向け |
 | **ブラウザ** | `npm run dev` → `http://localhost:8080/` を開く。HTTPS で公開すればホーム画面に追加(PWA)も可能 |
 | **単体HTML** | `npm run build` で作られる `dist/index.html` 1ファイルだけで動作 |
 
@@ -144,6 +144,12 @@ gradle :pcgl:shots -Pargs="<出力先> suzuka tilt,chase,board dry 600,1500"   #
 
 APK の署名には `android/debug.keystore` を使います。2.1.0 以降はどの環境でビルドしても同じ署名になり、上書きインストールできます (このファイルを消したり作り直したりすると、アンインストールが必要になります)。2.0.5 以前の APK は別の鍵で署名されています。
 
+### 3.0.1 で直したもの
+
+- **エンジン音が音階のように段々に上がる**: 回転数を画面の 1 コマごとにしか音へ渡しておらず、音声スレッドのまとめ書きと重なって音程が階段状になっていた。ゲーム側がシミュレーションの時刻つきで値を並べ、音声側が音の時計で前後の値をつないで読む形に変えた (fps が落ちても音程はなめらか)。低回転の揺らぎも音の時計で作り、音程の揺れ幅を小さくした
+- 近い他車が入れ替わったとき、同じ音の枠で別の車の音程へ滑らないようにした
+- 音声スレッドの優先度を上げ、音切れが起きたら出力のバッファを自動で増やす。自動テストの記録の「累計」に音切れの回数を追加
+
 ### 3.0.0 で変わったもの
 
 - **1 つのアプリに統合**: オープニングで標準版かオリジナル版を選ぶ。メニューの「版の選択」か戻るキーで選び直せる。最後に選んだ版とコースは次の起動でも覚えている
@@ -164,7 +170,7 @@ Web 版には入っていません (タイム表示の丸めの修正だけは�
 
 ### 自動テスト版 (端末で長時間テスト)
 
-`release/FormulaSimulator-3.0.0-autotest.apk` は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 両方の版の全 6 コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleRelease`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
+`release/FormulaSimulator-3.0.1-autotest.apk` は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 両方の版の全 6 コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleRelease`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
 
 `-ProbolectricDir` には Robolectric が使う `android-all-instrumented-14-robolectric-10818077-i7.jar` と `android-all-instrumented-15-robolectric-12650502-i7.jar` を置いたディレクトリを指定します (ネット経由の自動取得が使えない環境向け)。
 

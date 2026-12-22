@@ -128,7 +128,7 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     }
     fun totals() {
         val min = (System.currentTimeMillis() - t0) / 60000.0
-        line(String.format(Locale.US, "# 累計 %.1f分: フレーム%d  カクつき%d (%.2f%%)  大きな停止%d  最大間隔%.0fms  区間%d  エラー%d  解像度の不一致%d", min, totFrames, totJank, 100.0 * totJank / max(1L, totFrames), totBig, worst, segsDone, errors, mismatch))
+        line(String.format(Locale.US, "# 累計 %.1f分: フレーム%d  カクつき%d (%.2f%%)  大きな停止%d  最大間隔%.0fms  区間%d  エラー%d  解像度の不一致%d  音切れ%d", min, totFrames, totJank, 100.0 * totJank / max(1L, totFrames), totBig, worst, segsDone, errors, mismatch, g.audio.underruns))
     }
     fun onError(e: Throwable) {
         errors++
