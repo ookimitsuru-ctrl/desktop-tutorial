@@ -137,6 +137,8 @@ gradle :core:sim -Pargs=lap                       # AI 単独ラップ (Web 版�
 gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric)
 ```
 
+APK の署名には `android/debug.keystore` を使います。2.1.0 以降はどの環境でビルドしても同じ署名になり、上書きインストールできます (このファイルを消したり作り直したりすると、アンインストールが必要になります)。2.0.5 以前の APK は別の鍵で署名されています。
+
 ### 2.1.0 で Android 版に加わったもの (標準版・オリジナル版とも)
 
 Web 版には入っていません (タイム表示の丸めの修正だけは両方に入っています)。
