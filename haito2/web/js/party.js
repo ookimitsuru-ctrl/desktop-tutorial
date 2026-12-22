@@ -263,7 +263,7 @@
       a.combo = a.cd.atk > -0.5 ? ((a.combo || 0) + 1) % 3 : 0;
       a.cd.atk = a.combo === 2 ? 1.15 : 0.7; face(a, tgt.x, tgt.y);
       const wt = S.der.wtype || 'sword', el = S.der.elem;
-      const sw = H.Sw.start(a, { wt, face: Math.atan2(tgt.y - a.y, tgt.x - a.x), step: a.combo, dur: 0.5, range: 28, col: el ? C.ELEMCOL[el] : null });
+      const sw = H.Sw.start(a, { wt, face: Math.atan2(tgt.y - a.y, tgt.x - a.x), step: a.combo, dur: 0.5 / H.Sw.RATE, range: 28, col: el ? C.ELEMCOL[el] : null });
       a.castT = sw.end; S.combatT = Math.max(S.combatT || 0, 2);
       const fin = a.combo === 2;
       S.timers.push({ t: sw.hitT, fn: () => {

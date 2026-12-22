@@ -925,7 +925,7 @@
       pl.atkTgt = null;
       pl.face = atkAng(); if (S.lock) pl.atkTgt = S.lock;
       pl.state = 'attack'; pl.st = 0; pl.swung = false;
-      const sw = H.Sw.start(pl, { wt: d.wtype || 'sword', face: pl.face, step: pl.combo, dur: 1 / (d.atkSpd * W.spd), hold: last ? B.comboEndLag : 0, range: W.range * T + 4, col: d.elem ? C.ELEMCOL[d.elem] : null });
+      const sw = H.Sw.start(pl, { wt: d.wtype || 'sword', face: pl.face, step: pl.combo, dur: 1 / (d.atkSpd * W.spd * H.Sw.RATE), hold: last ? B.comboEndLag : 0, range: W.range * T + 4, col: d.elem ? C.ELEMCOL[d.elem] : null });
       const e = pl.atkTgt, gap = e ? H.dist(pl.x, pl.y, e.x, e.y) - e.r - 11 : 99;
       const step = d.wtype === 'bow' ? -2 : Math.max(0, Math.min(gap, e ? (last ? 24 : 15) : (last ? 11 : 6)));
       pl.lungeV = step / sw.strike; pl.lunged = false;
@@ -986,7 +986,7 @@
     // 戦いの構え：近くに気付いた敵がいるあいだと、攻撃してからしばらく
     if (S.combatT > 0) S.combatT -= dt;
     if (S.frame % 10 === 0 && S.enemies.some(e => !e.dead && (e.state === 'chase' || e.cur) && H.dist(pl.x, pl.y, e.x, e.y) < 9 * T)) S.combatT = Math.max(S.combatT || 0, 1.2);
-    const atkSpd = d.atkSpd * H.D.items.weapons[d.wtype || 'sword'].spd;
+    const atkSpd = d.atkSpd * H.D.items.weapons[d.wtype || 'sword'].spd * H.Sw.RATE;
     switch (pl.state) {
       case 'idle': case 'move': {
         if (mag > 0.05) {
