@@ -1,13 +1,11 @@
 package jp.okracing.game
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import jp.okracing.core.*
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -28,11 +26,10 @@ class VideoTest {
         val track = System.getProperty("videoTrack") ?: "suzuka"
         val W = 844.0; val H = 390.0; val DPR = 1.5; val FPS = 60; val SR = 44100
         val fdir = File(out, "f").also { it.deleteRecursively(); it.mkdirs() }
-        val bmp = Bitmap.createBitmap((W * DPR).toInt(), (H * DPR).toInt(), Bitmap.Config.ARGB_8888)
-        val ctx = Ctx2D(Canvas(bmp))
-        val g = Game(RuntimeEnvironment.getApplication()); g.resize(W, H, DPR, Safe())
+        val k = Desk(W, H, DPR); val g = k.game; val ctx = k.ctx; val bmp = k.hud
         g.audio.initOffline(); g.audio.fixedDt = 1.0 / FPS; g.audio.setVolume(0.8)
-        val l = g.store.last(); l.track = track; l.laps = 1; l.gridMode = "mid"; l.weather = "dry"; l.setup = "mid"; l.tyre = "soft"; g.store.saveLast(l)
+        g.autoLoadTrack(track); System.getProperty("videoView")?.takeIf { it.isNotEmpty() }?.let { v -> g.store.settings().also { it.view = v; g.store.saveSettings(it) } }
+        val l = g.store.last(); l.laps = 1; l.gridMode = "mid"; l.weather = "dry"; l.setup = "mid"; l.tyre = "soft"; g.store.saveLast(l)
         g.startSession("race")
         val S = g.session!!; val c = S.player.car
         c.assistTC = true; c.assistABS = true; c.autoShift = true
@@ -45,10 +42,10 @@ class VideoTest {
                 val b = g.audio.renderBlock(); for (v in b) { pcm.write(v.toInt() and 0xff); pcm.write((v.toInt() shr 8) and 0xff) }; samples += 64
             }
         }
-        fun save() { FileOutputStream(File(fdir, String.format("%05d.jpg", frame))).use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }; frame++ }
+        fun save(b: Bitmap = k.picture()) { FileOutputStream(File(fdir, String.format("%05d.jpg", frame))).use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }; frame++ }
         // タイトル (ゲームは止めたまま、最初のコマの上に重ねる)
-        g.frame(ctx, 1.0 / FPS)
-        val base = bmp.copy(Bitmap.Config.ARGB_8888, false)
+        k.frame(1.0 / FPS)
+        val base = k.picture()
         val TITLE = 4.0
         for (i in 0 until (TITLE * FPS).toInt()) {
             val t = i.toDouble() / FPS; val a = minOf(1.0, t / 0.5, (TITLE - t) / 0.8).coerceAtLeast(0.0)
@@ -59,9 +56,9 @@ class VideoTest {
             drawLogo(ctx, W / 2, H * 0.40, 56.0, g.accent)
             setFont(ctx, 13.0, "700"); ctx.fillStyle = "#ffd9b8"; ctx.textAlign = "center"; ctx.fillText(S.T.def.name.uppercase().let { S.T.def.short } + "  ·  1990 F1  ·  OK-90", W / 2, H * 0.40 + 34)
             setFont(ctx, 21.0, "800"); ctx.fillStyle = "#fff"; ctx.fillText("${S.T.def.name}  決勝 — スターティンググリッドから1周", W / 2, H * 0.40 + 74)
-            setFont(ctx, 12.0, "600"); ctx.fillStyle = "#9aa5ba"; ctx.fillText("Android ネイティブ版 (Kotlin) 2.0.0 の実際の描画とサウンド", W / 2, H * 0.40 + 100)
+            setFont(ctx, 12.0, "600"); ctx.fillStyle = "#9aa5ba"; ctx.fillText("Android 版 3.0 の実際の描画とサウンド", W / 2, H * 0.40 + 100)
             ctx.globalAlpha = 1.0
-            save(); audioTo(frame.toLong() * SR / FPS, true)
+            save(bmp); audioTo(frame.toLong() * SR / FPS, true)
         }
         // 本編
         var doneAt = -1
@@ -69,7 +66,7 @@ class VideoTest {
         for (i in 0 until maxFrames) {
             if (S.state == "green" && S.player.pit == null) { drv.update(1.0 / FPS, S.wet, S.cars, DriveInfo()); g.input.padThr = c.throttle; g.input.padBrk = c.brake }
             else { g.input.padThr = 0.0; g.input.padBrk = if (S.state == "green") 0.0 else 1.0 }
-            g.frame(ctx, 1.0 / FPS)
+            k.frame(1.0 / FPS)
             save(); audioTo(frame.toLong() * SR / FPS, false)
             if (doneAt < 0 && (S.player.finished || S.player.lap >= 2)) doneAt = i
             if (doneAt >= 0 && i - doneAt >= 4 * FPS) break

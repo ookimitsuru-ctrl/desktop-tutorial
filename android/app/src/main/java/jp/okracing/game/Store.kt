@@ -11,7 +11,7 @@ class Settings(
     var pedalRelease: String = "zero",     // zero: 指を離すと0 / hold: 保持
     var autoShift: Boolean = false,
     var assist: Boolean = false,           // TC + ABS
-    var camera: String = "up",             // up / right / north
+    var view: String = "tilt",             // 視点: tilt ななめ上 / chase 追いかけ / board 車載 / up・right・north 真上から
     var zoom: String = "normal",
     var lineAssist: Boolean = true,
     var ghost: Boolean = true,
@@ -25,12 +25,12 @@ class Settings(
     var trainGuide: Boolean = true,
     var haptic: Boolean = true,            // シフトや接触のときに端末を軽く震わせる
 ) {
-    fun toMap(): Map<String, Any?> = linkedMapOf("pedalAccelRight" to pedalAccelRight, "pedalRelease" to pedalRelease, "autoShift" to autoShift, "assist" to assist, "camera" to camera, "zoom" to zoom,
+    fun toMap(): Map<String, Any?> = linkedMapOf("pedalAccelRight" to pedalAccelRight, "pedalRelease" to pedalRelease, "autoShift" to autoShift, "assist" to assist, "view" to view, "zoom" to zoom,
         "lineAssist" to lineAssist, "ghost" to ghost, "damage" to damage, "difficulty" to difficulty, "volume" to volume, "quality" to quality, "fps" to fps, "showBoard" to showBoard, "trainAuto" to trainAuto, "trainGuide" to trainGuide, "haptic" to haptic)
     fun set(k: String, v: Any?) {
         when (k) {
             "pedalAccelRight" -> pedalAccelRight = v as Boolean; "pedalRelease" -> pedalRelease = v as String; "autoShift" -> autoShift = v as Boolean
-            "assist" -> assist = v as Boolean; "camera" -> camera = v as String; "zoom" -> zoom = v as String; "lineAssist" -> lineAssist = v as Boolean
+            "assist" -> assist = v as Boolean; "view" -> view = v as String; "zoom" -> zoom = v as String; "lineAssist" -> lineAssist = v as Boolean
             "ghost" -> ghost = v as Boolean; "damage" -> damage = v as Boolean; "difficulty" -> difficulty = v as String; "volume" -> volume = (v as Number).toDouble()
             "quality" -> quality = v as String; "fps" -> fps = v as String; "showBoard" -> showBoard = v as Boolean; "trainAuto" -> trainAuto = v as Boolean; "trainGuide" -> trainGuide = v as Boolean; "haptic" -> haptic = v as Boolean
         }
@@ -59,7 +59,8 @@ class RaceRecord(val date: String, val laps: Int, val weather: String, val grid:
 class QualiRecord(val grid: List<Int>, val pos: Int, val time: Double?)
 class TrainBest(val score: Int, val stars: Int, val delta: Double)
 
-class Store(ctx: Context, private val storageKey: String, private val firstTrack: String) {
+/** 保存先。記録は版ごとに分け、設定は shared (標準版の保存先) に置いて両方の版で共通に使う */
+class Store(ctx: Context, private val storageKey: String, private val firstTrack: String, private val shared: Store? = null) {
     private val prefs = ctx.getSharedPreferences(storageKey, Context.MODE_PRIVATE)
     @Suppress("UNCHECKED_CAST")
     private val db: MutableMap<String, Any?> = try { (Json.parse(prefs.getString("db", "{}") ?: "{}") as Map<String, Any?>).toMutableMap() } catch (e: Exception) { LinkedHashMap() }
@@ -68,8 +69,10 @@ class Store(ctx: Context, private val storageKey: String, private val firstTrack
     private fun K(name: String) = name + (if (currentTrack == firstTrack) "" else "_$currentTrack")
     private fun save() { prefs.edit().putString("db", Json.write(db)).apply() }
 
-    fun settings(): Settings = Settings.from(db["settings"] as? Map<String, Any?>)
-    fun saveSettings(s: Settings) { db["settings"] = s.toMap(); save() }
+    fun settings(): Settings = shared?.settings() ?: Settings.from(db["settings"] as? Map<String, Any?>)
+    fun saveSettings(s: Settings) { if (shared != null) { shared.saveSettings(s); return }; db["settings"] = s.toMap(); save() }
+    /** 最後に選んだ版 (標準版の保存先だけが覚えておく) */
+    var variantId: String get() = db["variant"] as? String ?: "main"; set(v) { if (db["variant"] != v) { db["variant"] = v; save() } }
     fun last(): Last { val l = Last(firstTrack); (db["last"] as? Map<*, *>)?.forEach { (k, v) -> try { l.set(k as String, v) } catch (e: Exception) { } }; return l }
     fun saveLast(l: Last) { db["last"] = l.toMap(); save() }
 

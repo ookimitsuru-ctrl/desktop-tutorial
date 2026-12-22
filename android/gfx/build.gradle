@@ -1,0 +1,6 @@
+// 3D ポリゴンの描画 (車・コース・背景のモデル作り、シェーダー、カメラ、エフェクト)。Android に依存しない純粋な Kotlin。
+// OpenGL ES 3.0 の命令は Gl インターフェース越しに呼ぶので、Android (:app の AndroidGl) と PC (:pcgl) で同じものが動く。
+plugins { id 'org.jetbrains.kotlin.jvm' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+dependencies { api project(':core') }

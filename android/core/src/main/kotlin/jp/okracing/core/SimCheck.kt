@@ -3,7 +3,7 @@ package jp.okracing.core
 import java.io.File
 import kotlin.math.abs
 
-fun loadDefs(variant: String): List<TrackDef> = TrackDef.parseAll(File("app/src/$variant/assets/tracks.json").readText())
+fun loadDefs(variant: String): List<TrackDef> = TrackDef.parseAll(File("app/src/main/assets/$variant/tracks.json").readText())
 
 fun main(args: Array<String>) {
     val mode = args.getOrElse(0) { "track" }

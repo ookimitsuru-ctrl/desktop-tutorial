@@ -19,23 +19,14 @@ import kotlin.math.*
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FeatureTest {
-    private val W = 844.0; private val H = 390.0; private val DPR = 2.0
-    private val dir = File(System.getProperty("shotDir") ?: "build/shots").also { it.mkdirs() }
-    private val bmp = Bitmap.createBitmap((W * DPR).toInt(), (H * DPR).toInt(), Bitmap.Config.ARGB_8888)
-    private val ctx = Ctx2D(Canvas(bmp))
-    private fun save(name: String) { FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-    private fun game() = Game(RuntimeEnvironment.getApplication()).also { it.resize(W, H, DPR, Safe()); it.drawEnabled = false }
-    private fun auto(g: Game, skill: Double = 0.9): Driver { val S = g.session!!; val c = S.player.car; c.assistTC = true; c.assistABS = true; c.autoShift = true; return Driver(c, S.T, S.line, skill = skill) }
-    private fun step(g: Game, d: Driver?) {
-        val S = g.session
-        if (d != null && S != null && S.state == "green" && g.state == "drive") { d.update(1.0 / 60, S.wet, S.cars, DriveInfo()); g.input.padThr = S.player.car.throttle; g.input.padBrk = S.player.car.brake }
-        g.frame(ctx, 1.0 / 60)
-    }
-    private fun run(g: Game, sec: Double, d: Driver? = null) { var t = 0.0; while (t < sec) { step(g, d); t += 1.0 / 60 } }
-    private fun until(g: Game, max: Double, d: Driver?, cond: () -> Boolean): Boolean { var t = 0.0; while (t < max) { if (cond()) return true; step(g, d); t += 1.0 / 60 }; return cond() }
-    private fun shot(g: Game, name: String) { g.drawEnabled = true; g.frame(ctx, 1.0 / 60); save(name); g.drawEnabled = false }
-    /** 画面を 1 回描いてから、位置で選んだボタンを押す */
-    private fun tap(g: Game, pick: (List<Hit>) -> Hit) { g.drawEnabled = true; g.frame(ctx, 1.0 / 60); val h = pick(g.ui.hits); g.touchDown(0, h.x + h.w / 2, h.y + h.h / 2); g.touchUp(0, h.x + h.w / 2, h.y + h.h / 2); g.frame(ctx, 1.0 / 60); g.drawEnabled = false }
+    private lateinit var k: Desk
+    /** world = true のテストだけ 3D も描いて画像を残す */
+    private fun game(world: Boolean = false): Game { k = Desk(world = world); k.game.drawEnabled = false; return k.game }
+    private fun auto(g: Game, skill: Double = 0.9) = k.auto(skill)
+    private fun run(g: Game, sec: Double, d: Driver? = null) { k.run(sec, d); g.drawEnabled = false }
+    private fun until(g: Game, max: Double, d: Driver?, cond: () -> Boolean): Boolean { val r = k.until(max, d, cond); g.drawEnabled = false; return r }
+    private fun shot(g: Game, name: String) { k.shot(name); g.drawEnabled = false }
+    private fun tap(g: Game, pick: (List<Hit>) -> Hit) { k.tap(pick); g.drawEnabled = false }
 
     @Test fun resumeCountdown() {
         val g = game(); g.startSession("free"); val d = auto(g); run(g, 12.0, d)
@@ -101,7 +92,7 @@ class FeatureTest {
         g.cfg.haptic = false; run(g, 0.5); g.input.onShift!!(1); assertTrue("OFF なら振動しない", got.isEmpty())
     }
     @Test fun raceToResults() {
-        val g = game(); g.autoLoadTrack(if (g.variant.id == "original") "bayside" else "indy")
+        val g = game(); g.autoLoadTrack("indy")
         val l = g.store.last(); l.laps = 5; l.gridMode = "last"; g.store.saveLast(l)
         g.store.settings().also { it.damage = false; g.store.saveSettings(it) }   // 途中で壊れて終わらないように
         g.startSession("race"); val d = auto(g, 1.0); val S = g.session!!
@@ -111,18 +102,35 @@ class FeatureTest {
         shot(g, "44-results"); g.ui.scroll = 9999.0; shot(g, "45-results-bottom")
     }
     @Test fun visuals() {
-        val g = game(); val l = g.store.last(); l.laps = 5; l.gridMode = "mid"; l.weather = "wet"; l.tyre = "rain"; g.store.saveLast(l)
+        val g = game(true); val l = g.store.last(); l.laps = 5; l.gridMode = "mid"; l.weather = "wet"; l.tyre = "rain"; g.store.saveLast(l)
         g.startSession("race"); var d = auto(g); run(g, 7.5, d); shot(g, "50-rain-start"); run(g, 12.0, d); shot(g, "51-rain-run")
         // 青旗と順位の変化
         val S = g.session!!; val pl = S.player; val L = S.T.length
         S.entries.filter { it !== pl && it.dist < pl.dist && pl.dist - it.dist < 60 }.forEach { it.dist += L }
         run(g, 0.4, d); shot(g, "52-blue-flag")
         // ブレーキの熱: 高速から低速まで落とした直後
-        l.weather = "dry"; l.tyre = "soft"; g.store.saveLast(l); g.autoLoadTrack(if (g.variant.id == "original") "mistral" else "suzuka")
+        l.weather = "dry"; l.tyre = "soft"; g.store.saveLast(l); g.autoLoadTrack("suzuka")
         g.startSession("free"); d = auto(g); val c = g.session!!.player.car; var fast = false
         until(g, 200.0, d) { if (c.speed > 75) fast = true; fast && c.brake > 0.3 && c.speed < 38 }; shot(g, "53-brake-glow")
-        until(g, 60.0, d) { val lw = g.R.lastWheel[c]; lw != null && lw[11] > 0.05 && c.speed < 50 }; shot(g, "54-flame")
+        until(g, 60.0, d) { g.R.scene.visOf(c).flame > 0.05 && c.speed < 50 }; shot(g, "54-flame")
         // ゴーストとの見分け
         g.startSession("train"); d = auto(g, 0.55); run(g, 6.5, d); shot(g, "55-ghost")
+    }
+    /** 版の切り替え: コース・色・記録が入れ替わり、設定は共通。最後に選んだ版を覚えている */
+    @Test fun variants() {
+        val g = game(); assertEquals("main", g.pack.id); val c0 = TEAMS.map { it.c1 }; val or0 = C_OR
+        g.store.settings().also { it.zoom = "far"; it.view = "chase"; g.store.saveSettings(it) }
+        g.store.addLap(LapRecord(80.0, "soft", "mid", false, "フリー走行", "2026/1/1"))
+        run(g, 0.2); g.touchDown(0, 640.0, 200.0); g.touchUp(0, 640.0, 200.0)
+        assertEquals("original", g.pack.id); assertEquals("menu", g.state); assertEquals(listOf("bayside", "mistral", "horizon"), g.defs.map { it.id }); assertEquals("bayside", g.T.id)
+        assertTrue("自車の色が替わる", TEAMS[0].c1 == g.pack.colors[0][0] && TEAMS[0].c1 != c0[0]); assertTrue("画面の色が替わる", C_OR != or0 && g.ui.accent == C_OR)
+        assertEquals("設定は共通", "far", g.store.settings().zoom); assertEquals("chase", g.cfg.view); assertEquals("記録は版ごと", 0, g.store.lapRecords().size)
+        g.autoLoadTrack("mistral"); run(g, 0.3)
+        // アプリを起動し直しても、版とコースを覚えている
+        val g2 = game(); assertEquals("original", g2.pack.id); assertEquals("mistral", g2.T.id); assertEquals("title", g2.state)
+        g2.choose("main"); assertEquals(c0, TEAMS.map { it.c1 }); assertEquals(or0, C_OR); assertEquals(1, g2.store.lapRecords().size); assertEquals("suzuka", g2.T.id)
+        // メニュー → オープニングへ戻って選び直せる
+        assertTrue(g2.back()); assertEquals("title", g2.screen); assertFalse("オープニングで戻るとアプリを閉じる", g2.back())
+        g2.startSession("free"); g2.input.onButton!!("cam"); assertEquals("board", g2.cfg.view); g2.input.onButton!!("cam"); assertEquals("up", g2.cfg.view); g2.input.onButton!!("cam"); assertEquals("tilt", g2.cfg.view)
     }
 }

@@ -23,10 +23,11 @@ val TEAMS = listOf(
     Team("kmk", "カミカワ", parseColor("#101010"), parseColor("#c9a24a"), parseColor("#c9a24a"), 0.955, 0.978),
     Team("rss", "ロッソ・ピッコロ", parseColor("#8c1d2f"), parseColor("#f3e9d2"), parseColor("#2b2b2b"), 0.95, 0.972),
 )
-/** 版ごとのカラーリング (オリジナル版の自車は水色) */
-fun applyVariantTeams(v: Variant) {
-    for (t in TEAMS) v.teams[t.id]?.let { m -> m.s("c1").takeIf { it.isNotEmpty() }?.let { t.c1 = parseColor(it) }; m.s("c2").takeIf { it.isNotEmpty() }?.let { t.c2 = parseColor(it) }; m.s("c3").takeIf { it.isNotEmpty() }?.let { t.c3 = parseColor(it) } }
-}
+private val BASE_COLORS = TEAMS.map { intArrayOf(it.c1, it.c2, it.c3) }
+/** 版ごとの全チームの色 [c1, c2, c3] (オリジナル版の自車は水色)。版に指定がないチームは元の色 */
+fun teamColors(v: Variant): List<IntArray> = TEAMS.mapIndexed { k, t -> val m = v.teams[t.id]; IntArray(3) { i -> m?.s("c${i + 1}")?.takeIf { it.isNotEmpty() }?.let { parseColor(it) } ?: BASE_COLORS[k][i] } }
+/** チームの色を版のものに切り替える (何度でも切り替えられる) */
+fun applyVariantTeams(v: Variant) { teamColors(v).forEachIndexed { k, c -> TEAMS[k].c1 = c[0]; TEAMS[k].c2 = c[1]; TEAMS[k].c3 = c[2] } }
 val DRIVERS = listOf(
     DriverInfo(1, "YOU", "YOU", 0, 1.0, 0.5, true),
     DriverInfo(2, "岡 健一", "OKA", 0, 0.80, 0.5), DriverInfo(5, "A. ヴェルナー", "VER", 1, 1.0, 0.8),

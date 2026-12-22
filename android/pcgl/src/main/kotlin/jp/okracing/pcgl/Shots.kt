@@ -1,0 +1,31 @@
+package jp.okracing.pcgl
+
+import jp.okracing.core.*
+import jp.okracing.gfx.*
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.*
+
+/**
+ * 3D の見た目を PC で確かめる: gradle :pcgl:shots -Pargs="<出力先> [コースid,…|car|all] [カメラ,…] [天候] [s,s,…]"
+ * AI が走らせている 20 台のレースを、いろいろなカメラで PNG に書き出す。
+ */
+fun main(args: Array<String>) {
+    val out = File(args[0]); out.mkdirs(); val want = args.getOrElse(1) { "all" }.split(','); val cams = args.getOrElse(2) { "tilt,chase,board,up" }.split(','); val weather = args.getOrElse(3) { "dry" }; val at = args.getOrNull(4)?.split(',')?.map { it.toDouble() }
+    val W = 1280; val H = 592; val gl = PcGl.start(); println(gl.info()); PcGl.target(W, H); val g = GlWorld(gl)
+    fun save(n: String) { ImageIO.write(PcGl.image(), "png", File(out, "$n.png")) }
+    if ("car" in want) { for ((k, a) in listOf(0.7, 2.4, 3.8, 5.5, 1.57, 0.0).withIndex()) { gl.viewport(0, 0, W, H); gl.clear(0.55f, 0.62f, 0.70f); g.showroom(0, 0, W, H, TEAMS[k % TEAMS.size].let { intArrayOf(it.c1, it.c2, it.c3) }, k * 3 + 1, a, 0.0); save("car$k") }; println("GL error ${gl.error()}") }
+    for (v in listOf("main", "original")) for (def in loadDefs(v)) {
+        if ("all" !in want && def.id !in want) continue
+        val T = Track(def); val L = computeRacingLine(T); var t0 = System.nanoTime(); val wm = WorldMesh(T, L); val ms = (System.nanoTime() - t0) / 1e6
+        println("${def.id}: 作成 ${ms.toInt()}ms 頂点 ${wm.mesh.nV} 三角形 ${wm.mesh.nI / 3} (${(wm.mesh.nV * 20 + wm.mesh.nI * 4) / 1000000}MB) 層 " + wm.mesh.layers.joinToString { l -> "${l.sumOf { it.count } / 3}" } + "\n  内訳 ${wm.times}")
+        val S = Session(T, L, SessionOpts(mode = "race", laps = 99, weather = weather, setup = "mid", tyre = if (weather == "wet") "rain" else "soft", difficulty = "hard", damage = false, grid = DRIVERS.indices.toList()))
+        val sc = Scene(T, L); sc.world = wm; val pl = S.player; val drv = Driver(pl.car, T, L, skill = 0.95); val dt = 1.0 / 60
+        fun step() { if (S.state == "green") { drv.update(dt, S.wet, S.cars, DriveInfo()); S.playerInput.throttle = pl.car.throttle; S.playerInput.brake = pl.car.brake } else { S.playerInput.throttle = 0.0; S.playerInput.brake = 1.0 }; S.tick(dt); S.events.clear(); sc.time += dt }
+        fun shot(n: String, cam: String) { sc.updateCamera(pl.car, cam, "mid", dt, true); sc.updateEffects(S, dt); sc.updateCamera(pl.car, cam, "mid", dt); g.render(sc, S, ViewCfg("high", cam == "up", true), W, H); save("${def.id}-$n-$cam"); println("  $n $cam 三角形 ${g.tris} 命令 ${g.calls} GL ${gl.error()}") }
+        if (at == null) {
+            for (k in 0 until 240) { step(); sc.updateEffects(S, dt) }; for (c in cams) shot("grid", c)
+            for (f in listOf(1, 2, 3)) { for (k in 0 until 60 * 14) { step(); sc.updateEffects(S, dt) }; for (c in cams) shot("t$f", c) }
+        } else for (s in at) { placeCar(pl.car, T, T.wrapS(s), L.off[T.idx(s)].toDouble(), 55.0); for (c in cams) shot("s${s.toInt()}", c) }
+    }
+}

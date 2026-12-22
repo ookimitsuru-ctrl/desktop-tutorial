@@ -14,8 +14,9 @@ var C_OR = "#f47a1f"
 var C_ORL = "#ffc79a"; var C_HI = "#ffb347"
 /** ゴーストの色 "r,g,b"。オリジナル版は自車が水色なので、見分けのつく紫にする */
 var C_GHOST = "120,220,255"
+fun variantAccent(original: Boolean) = if (original) "#2fb3e3" else "#f47a1f"
 fun applyVariantColors(original: Boolean) {
-    C_OR = if (original) "#2fb3e3" else "#f47a1f"; C_ORL = if (original) "#a9e1f7" else "#ffc79a"; C_HI = if (original) "#6fd2f5" else "#ffb347"
+    C_OR = variantAccent(original); C_ORL = if (original) "#a9e1f7" else "#ffc79a"; C_HI = if (original) "#6fd2f5" else "#ffb347"
     C_GHOST = if (original) "214,150,255" else "120,220,255"
 }
 const val C_WARN = "#d8402f"

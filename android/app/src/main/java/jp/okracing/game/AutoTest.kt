@@ -32,9 +32,9 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     private var mismatch = 0; private val segLaps = StringBuilder()
 
     init {
-        val l = g.store.last(); l.laps = 5; l.gridMode = "mid"; l.trainSec = 1; g.store.saveLast(l)
+        g.autoSetup { it.laps = 5; it.gridMode = "mid"; it.trainSec = 1 }
         line("# Formula simulator 自動テスト  開始 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
-        line("# 10秒ごとの記録: 時刻, 経過分, コース, モード, 状態, 周, fps, カクつき(>25ms), 大きな停止(>50ms), 最大間隔ms, 処理時間(画面待ちを除く) 平均/95%ms, Javaメモリ MB, ネイティブメモリ MB, 描画バッファ, 倍率, 画質, 画面Hz, 目標fps")
+        line("# 10秒ごとの記録: 時刻, 経過分, コース, モード, 状態, 周, fps, カクつき(>25ms), 大きな停止(>50ms), 最大間隔ms, 処理時間(画面待ちを除く) 平均/95%ms, Javaメモリ MB, ネイティブメモリ MB, 計器の画面, 倍率, 3Dの画面と描いた三角形(千), 画質, 画面Hz, 目標fps")
     }
 
     private fun line(s: String) { synchronized(log) { log.append(s).append('\n') }; flush(false) }
@@ -49,6 +49,7 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     /** 毎フレーム、ゲームを進める前に呼ぶ (ゲームのスレッド) */
     fun tick(dt: Double) {
         segT += dt
+        if (!glLogged) { glLogged = true; glInfo?.let { line("# 3D: ${it()}") }; g.R.problem?.let { line("!! 3D: $it") } }
         when (g.state) {
             "title", "menu" -> startNext()
             "drive" -> drive(dt)
@@ -79,7 +80,9 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
         g.autoToMenu()
         flush(true)
     }
-    private var resets = 0
+    private var resets = 0; private var glLogged = false
+    /** GPU の名前と 3D の画面の大きさ (記録の先頭近くに 1 回だけ書く) */
+    var glInfo: (() -> String)? = null
     fun onEvent(type: String) { if (type == "reset") resets++ }
 
     private fun drive(dt: Double) {
@@ -116,8 +119,8 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
         val expW = (g.w * g.dpr).roundToInt()
         val mm = if (bufW > 0 && abs(expW - bufW) > 2) { mismatch++; " ★不一致 game=${expW}px" } else ""
         val min = (System.currentTimeMillis() - t0) / 60000.0
-        line(String.format(Locale.US, "%s, %.1f, %s, %s, %s, %d, %.1f, %d, %d, %.0f, %.1f/%.1f, %.0f, %.0f, %dx%d, %.2f, %s, %.0f, %s%s",
-            df.format(Date()), min, sg?.track ?: "-", sg?.mode ?: "-", g.state, S?.player?.lap ?: 0, fps, jank, big, mx, wAvg, w95, jMem, nMem, bufW, bufH, g.dpr, g.qualityLabel(), hz, if (g.targetFps() > 0) g.targetFps().toString() else "max", mm))
+        line(String.format(Locale.US, "%s, %.1f, %s, %s, %s, %d, %.1f, %d, %d, %.0f, %.1f/%.1f, %.0f, %.0f, %dx%d, %.2f, %dx%d %dk, %s, %.0f, %s%s",
+            df.format(Date()), min, sg?.track ?: "-", sg?.mode ?: "-", g.state, S?.player?.lap ?: 0, fps, jank, big, mx, wAvg, w95, jMem, nMem, bufW, bufH, g.dpr, g.R.out?.w ?: 0, g.R.out?.h ?: 0, g.R.tris / 1000, g.qualityLabel(), hz, if (g.targetFps() > 0) g.targetFps().toString() else "max", mm))
         summary = String.format(Locale.US, "AUTO TEST %d:%02d  %s %s  %.0ffps  カクつき%d  最大%.0fms  処理%.1fms  %.0fMB  %dx%d  区間%d  エラー%d",
             min.toInt() / 60, min.toInt() % 60, sg?.track ?: "-", MODE_NAME[sg?.mode] ?: "", fps, jank, mx, wAvg, jMem + nMem, bufW, bufH, segsDone, errors)
         if (min.toInt() > 0 && (min * 6).roundToInt() % 30 == 0) totals()

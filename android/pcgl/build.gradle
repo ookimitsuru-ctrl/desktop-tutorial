@@ -1,0 +1,18 @@
+// PC 上で OpenGL ES の描画を確かめるための土台 (LWJGL + EGL。画面なしで描いて PNG に書き出す)。アプリには入らない。
+//   gradle :pcgl:shots -Pargs="<出力先> [コースid ...]"
+plugins { id 'org.jetbrains.kotlin.jvm' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+dependencies {
+    api project(':gfx')
+    def V = '3.3.4'
+    ['lwjgl', 'lwjgl-egl', 'lwjgl-opengles'].each { api "org.lwjgl:$it:$V" }
+    ['lwjgl', 'lwjgl-opengles'].each { runtimeOnly "org.lwjgl:$it:$V:natives-linux" }
+}
+tasks.register('shots', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.pcgl.ShotsKt'; workingDir = rootProject.projectDir
+    environment 'EGL_PLATFORM', 'surfaceless'; maxHeapSize = '2g'
+    args = (project.findProperty('args') ?: '').toString().split(' ').findAll { it }
+}
+// 撮影を何本も並行で動かすときのためのクラスパスの書き出し: gradle :pcgl:cp -Pto=<ファイル>
+tasks.register('cp') { dependsOn 'classes'; def c = sourceSets.main.runtimeClasspath; def f = project.findProperty('to'); doLast { new File(f.toString()).text = c.asPath } }

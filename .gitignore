@@ -10,3 +10,6 @@ android/core/build/
 .kotlin/
 android/.kotlin/
 android/app/build-*/
+android/gfx/build/
+android/pcgl/build/
+android/.lwjgl/

@@ -1,8 +1,8 @@
 package jp.okracing.game
 
 import android.content.Context
-import android.graphics.Bitmap
 import jp.okracing.core.*
+import jp.okracing.gfx.ViewCfg
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,20 +26,42 @@ private val TYRE_IDS = listOf("soft", "medium", "hard", "rain")
 private fun f3(v: Double) = String.format(Locale.US, "%.3f", v)
 private fun f2(v: Double) = String.format(Locale.US, "%.2f", v)
 
+/** 視点の種類と呼び名。走行中の「視点」ボタンでは最初の 4 つを順に切り替える */
+val VIEWS = linkedMapOf("tilt" to "ななめ上", "chase" to "追いかけ", "board" to "車載", "up" to "真上 (進行方向が上)", "right" to "真上 (進行方向が右)", "north" to "真上 (北が上)")
+
+/** 1 つの版 (標準版 / オリジナル版): コース・チームの色・記録の置き場所 */
+class Pack(context: Context, val id: String, shared: Store?) {
+    private fun text(ctx: Context, name: String) = ctx.assets.open("$id/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val variant = Variant(Json.parse(text(context, "variant.json")).obj())
+    val defs: List<TrackDef> = TrackDef.parseAll(text(context, "tracks.json"))
+    val trackIds = defs.map { it.id }
+    val store = Store(context, variant.storageKey, trackIds[0], shared)
+    val colors = teamColors(variant)
+    val original = id == "original"
+    val title = if (original) "オリジナル版" else "標準版"
+    val places = if (original) "ベイサイド ・ ミストラル ・ ホライゾン" else "鈴鹿 ・ 富士 ・ インディ"
+    val note = if (original) "架空の 3 コース" else "実在のコースをもとにした 3 コース"
+    val accent = variantAccent(original)
+    init { val l = store.last(); store.currentTrack = if (l.track in trackIds) l.track else trackIds[0] }
+}
+
 class Game(context: Context) {
-    val variant = Variant(Json.parse(context.assets.open("variant.json").bufferedReader(Charsets.UTF_8).readText()).obj())
-    val defs: List<TrackDef> = TrackDef.parseAll(context.assets.open("tracks.json").bufferedReader(Charsets.UTF_8).readText())
-    private val trackIds = defs.map { it.id }
-    val accent: String = run { applyVariantColors(variant.id == "original"); C_OR }
-    val store = Store(context, variant.storageKey, trackIds[0])
+    // 標準版とオリジナル版を 1 つのアプリに入れ、オープニングで選ぶ。選んだ版の中身は pack で切り替わる
+    val packs: List<Pack> = Pack(context, "main", null).let { m -> listOf(m, Pack(context, "original", m.store)) }
+    var pack: Pack = packs.firstOrNull { it.id == packs[0].store.variantId } ?: packs[0]; private set
+    val variant get() = pack.variant
+    val defs: List<TrackDef> get() = pack.defs
+    private val trackIds get() = pack.trackIds
+    val store: Store get() = pack.store
+    val accent: String get() = pack.accent
     private val trackCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Track, RacingLine>>()   // コースデータの先読み (下の trackData)
     var T: Track; var line: RacingLine
     val R: Renderer
-    val hud = Hud()
+    var hud = Hud(); private set
     var cfg: Settings = store.settings()
     val input = Input()
     val audio = GameAudio()
-    val ui = UiRoot().also { it.accent = accent }
+    val ui = UiRoot()
 
     var state = "title"
     var session: Session? = null; private var demo: Session? = null; private var demoDrv: Driver? = null
@@ -50,22 +72,18 @@ class Game(context: Context) {
     private var lastReviewCtx: Map<String, Any?> = emptyMap()
     private var gridPos = 0
     var w = 0.0; var h = 0.0; var dpr = 1.0; var safe = Safe()
-    // 60fps を目標とした自動負荷調整 (画質「自動」のとき)
-    var dprCap = 2.0; private var perfLow = false; private var perfAcc = 0.0; private var perfN = 0; private var perfLevel = 0
+    // 60fps を目標とした自動負荷調整 (画質「自動」のとき)。3D と、文字や計器 (HUD) の解像度は別々に決める
+    private var worldCap = 2.0; private var hudCap = 2.0; private var perfLow = false; private var perfAcc = 0.0; private var perfN = 0; private var perfLevel = 0
     var onResolution: (() -> Unit)? = null
-    private var showcase: Bitmap? = null; private var showcaseKey = ""
-    private var titleT = 0.0
+    private var titleT = 0.0; private var waitT = 0.0
     private var resumeT = 0.0                                   // ポーズからの再開までの残り時間
     private var armed = ""; private var armT = 0.0              // 取り消せない操作の確認待ち (もう一度押すと実行)
     var onHaptic: ((Int) -> Unit)? = null; private var hapticWait = 0.0
     private fun haptic(k: Int) { if (cfg.haptic) onHaptic?.invoke(k) }
 
     init {
-        applyVariantTeams(variant)
-        val l = store.last()
-        val id = if (l.track in trackIds) l.track else trackIds[0]
-        store.currentTrack = id
-        val tl = trackData(id); T = tl.first; line = tl.second
+        wear()
+        val tl = trackData(store.currentTrack); T = tl.first; line = tl.second
         R = Renderer(T, line)
         input.onShift = { dir -> onShift(dir) }
         input.onButton = { id2 -> onButton(id2) }
@@ -74,16 +92,32 @@ class Game(context: Context) {
     }
     private fun curDef() = T.def
 
+    // ---------------------------------------------------------------- 版 (標準版 / オリジナル版)
+    /** 選んでいる版の色を、画面の部品とチームに反映する */
+    private fun wear() { applyVariantColors(pack.original); ui.accent = pack.accent; applyVariantTeams(pack.variant); hud = Hud() }
+    internal fun selectVariant(id: String) {
+        val p = packs.first { it.id == id }; packs[0].store.variantId = id
+        if (p === pack) return
+        session = null; demo = null; lastOpts = null; lastReviewCtx = emptyMap(); assistKey = ""; pack = p; wear(); cfg = store.settings()
+        val tl = trackData(store.currentTrack); T = tl.first; line = tl.second
+        R.setTrack(T, line)
+    }
+
     // ---------------------------------------------------------------- コースデータの先読み
     // コースの形の計算は端末で 0.5〜1 秒かかり、コースを選んだ瞬間に画面が止まっていた。
     // 起動時に裏のスレッドで全コース分を作っておき (お手本ラップも)、選んだときはそれを使う。
     private fun trackData(id: String): Pair<Track, RacingLine> = synchronized(trackCache) {
-        trackCache.getOrPut(id) { val t = Track(defs.first { it.id == id }); Pair(t, computeRacingLine(t)) }
+        trackCache.getOrPut(id) { val t = Track(packs.firstNotNullOf { p -> p.defs.find { it.id == id } }); Pair(t, computeRacingLine(t)) }
     }
     private fun preload() {
         Thread({
             try {
-                for (id in trackIds) { val (t, l) = trackData(id); val last = store.last(); buildReference(t, l, last.setup, last.tyre, 0.0) }
+                // 選んでいる版が先。もう一方の版も、選んだらすぐ始められるように 3D のコースまで作っておく
+                val first = pack
+                for (p in packs.sortedBy { it !== first }) {
+                    if (p !== first) { val (t, l) = trackData(p.store.currentTrack); R.prepare(t, l, p.colors) }
+                    for (id in p.trackIds) { val (t, l) = trackData(id); val last = p.store.last(); buildReference(t, l, last.setup, last.tyre, 0.0) }
+                }
             } catch (e: Throwable) { }
         }, "preload").apply { priority = Thread.MIN_PRIORITY; isDaemon = true; start() }
     }
@@ -94,11 +128,12 @@ class Game(context: Context) {
     // ---------------------------------------------------------------- 画面サイズ
     fun resize(w: Double, h: Double, dpr: Double, safe: Safe) {
         this.w = w; this.h = h; this.dpr = dpr; this.safe = safe
-        R.resize(w, h, dpr)
+        R.resize(w, h)
         layout = Layout(w, h, safe); input.layout = layout
     }
-    /** 描画解像度の上限 (dp あたりのピクセル数) */
-    fun dprLimit(): Double = if (cfg.quality == "low") 1.5 else if (cfg.quality == "high") 3.0 else dprCap
+    /** 描画解像度の上限 (dp あたりのピクセル数)。前が文字や計器、後が 3D */
+    fun dprLimit(): Double = if (cfg.quality == "low") 1.5 else if (cfg.quality == "high") 3.0 else hudCap
+    fun worldLimit(): Double = if (cfg.quality == "low") 1.25 else if (cfg.quality == "high") 3.0 else worldCap
 
     private fun loadTrack(id: String) {
         if (id == T.id || id !in trackIds) return
@@ -194,10 +229,11 @@ class Game(context: Context) {
         if (state == "pause") { if (screen == "settings") { show("pause", mapOf("mode" to session!!.mode)); return true }; resume(); return true }
         if (state == "results" || state == "review") { toMenu(); return true }
         if (state == "menu" && screen != null && screen != "menu") { backScreen(); return true }
-        if (state == "menu" && screen == "menu") { state = "title"; show("title"); return true }
+        if (state == "menu" && screen == "menu") { toTitle(); return true }
         return false
     }
 
+    private fun toTitle() { menuStack.clear(); state = "title"; show("title") }
     private fun click() { audio.init(); audio.click() }
     private fun setSetting(k: String, v: Any) {
         val s = store.settings(); s.set(k, v); store.saveSettings(s); settingsChanged(s)
@@ -252,6 +288,11 @@ class Game(context: Context) {
     }
     private fun onButton(id: String) {
         if (id == "pause") { if (state == "drive") pause() else if (state == "pause") resume(); return }
+        if (id == "cam") {
+            if (state != "drive") return
+            val order = VIEWS.keys.take(4); val v = order[(order.indexOf(cfg.view) + 1) % order.size]
+            setSetting("view", v); audio.click(); hud.message("視点: ${VIEWS[v]}", "#fff", 1.2); return
+        }
         val S = session ?: return; if (state != "drive" || resumeT > 0) return
         val pl = S.player
         if (S.mode == "train") {
@@ -271,7 +312,7 @@ class Game(context: Context) {
             if (pl.pit != null || pl.finished || S.state != "green") return
             if (pl.car.speed > 14) { hud.message("減速してから復帰できます", "#ffd23a", 1.4); return }
             if (pl.car.retired && S.mode != "race" && S.mode != "quali") S.repairAndReset(pl) else S.resetToTrack(pl)
-            R.lastWheel.clear()
+            R.scene.jumped()
         }
     }
 
@@ -340,6 +381,7 @@ class Game(context: Context) {
     // ---------------------------------------------------------------- メインループ (dt 秒ごとに 1 回)
     fun frame(ctx: Ctx2D, dt0: Double) {
         val dt = min(dt0, 0.1); if (dt <= 0) return
+        if (state == "drive" && !R.ready) { waitWorld(ctx, dt); return }
         autotest?.tick(dt)
         val S = session
         ui.pending?.let { ui.pending = null; click(); it() }
@@ -356,15 +398,15 @@ class Game(context: Context) {
             if (hapticWait > 0) hapticWait -= dt
             if (S.player.car.lockedF && S.player.car.speed > 8 && hapticWait <= 0) { haptic(HAPTIC_LOCK); hapticWait = 0.25 }
             R.updateEffects(S, dt)
-            R.updateCamera(S.player.car.x, S.player.car.y, S.player.car.yaw, S.player.car.speed, cfg.camera, cfg.zoom, dt)
+            R.updateCamera(S.player.car, cfg.view, cfg.zoom, dt)
             prof?.invoke(2)
-            if (drawEnabled) R.render(ctx, S, rcfg(), dt)
+            if (drawEnabled) R.render(S, rcfg(), dt)
             prof?.invoke(3)
-            if (cfg.quality == "auto") {
+            if (cfg.quality == "auto" && !R.building) {   // 裏で 3D のコースを作っている間は重いので、判断に使わない
                 perfAcc += dt; perfN++
                 if (perfN >= 180) {
                     val avg = perfAcc / perfN; perfAcc = 0.0; perfN = 0
-                    if (avg > 1.0 / 50 && perfLevel < 3) { perfLevel++; if (perfLevel == 1) dprCap = 1.6 else if (perfLevel == 2) perfLow = true else dprCap = 1.3; onResolution?.invoke() }
+                    if (avg > 1.0 / 50 && perfLevel < 3) { perfLevel++; if (perfLevel == 1) worldCap = 1.5 else if (perfLevel == 2) perfLow = true else { worldCap = 1.15; hudCap = 1.5 }; onResolution?.invoke() }
                 }
             }
             ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
@@ -375,7 +417,7 @@ class Game(context: Context) {
             if (resultsTimer > 0) { resultsTimer += dt; if (resultsTimer > 1.2) { resultsTimer = 0.0; showResults() } }
             if (reviewT > 0) { reviewT -= dt; if (reviewT <= 0) { reviewT = 0.0; showTrainReview() } }
         } else if ((state == "pause" || state == "results" || state == "review") && S != null) {
-            if (drawEnabled) R.render(ctx, S, rcfg(), 0.0)
+            if (drawEnabled) { R.updateCamera(S.player.car, cfg.view, cfg.zoom, 0.0); R.render(S, rcfg(), 0.0) }
             if (state == "review" && autoT > 0) { autoT -= dt; if (autoT <= 0) trainRestart() }
         } else {
             if (demo == null) startDemo()
@@ -383,13 +425,14 @@ class Game(context: Context) {
             val d = demo!!
             val tgt = d.order[min(2, d.order.size - 1)].car
             R.updateEffects(d, dt)
-            R.updateCamera(tgt.x, tgt.y, tgt.yaw, 40.0, "north", "normal", dt)
-            if (drawEnabled) R.render(ctx, d, Renderer.Cfg(quality = effQuality(), lineAssist = false, ghost = cfg.ghost), dt)
+            R.updateCamera(tgt, "demo", "normal", dt)
+            if (drawEnabled) { R.render(d, ViewCfg(effQuality(), false, cfg.ghost), dt); if (screen == "title") titleCars(dt) }
         }
         // メニュー
         ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
         val sc = screen
-        if (sc != null && drawEnabled) { if (sc == "title") drawTitle(ctx, dt) else ui.drawScreen(ctx, buildScreen(sc), w, h, safe) }
+        if (sc != null && drawEnabled) { if (sc == "title") drawTitle(ctx) else ui.drawScreen(ctx, buildScreen(sc), w, h, safe) }
+        if (drawEnabled) { if (sc != null && sc != "title" && !R.ready) notice(ctx, "コースを準備中…", h - 26 - safe.b, 12.0); R.problem?.let { notice(ctx, it, if (sc == null) h * 0.3 else 22 + safe.t, 12.0) } }
         if (drawEnabled) autotest?.drawOverlay(ctx, w, h)
     }
 
@@ -400,10 +443,26 @@ class Game(context: Context) {
         val n1 = ceil(resumeT / RESUME_STEP).toInt()
         if (n1 != n0) audio.blip(if (n1 == 0) 1040.0 else 640.0, if (n1 == 0) 0.2 else 0.08, 0.14)
         if (!drawEnabled) return
-        R.render(ctx, S, rcfg(), 0.0)
+        R.render(S, rcfg(), 0.0)
         ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
         hud.resumeIn = resumeT; hud.draw(ctx, layout!!, S, input, cfg, R, 0.0); hud.resumeIn = 0.0
         autotest?.drawOverlay(ctx, w, h)
+    }
+
+    /** 3D のコースができるまで、走り出さずに待つ */
+    private fun waitWorld(ctx: Ctx2D, dt: Double) {
+        waitT += dt; if (!drawEnabled) return
+        R.blank(); ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
+        setFont(ctx, 20.0, "900", true); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(T.def.name, w / 2, h * 0.42)
+        setFont(ctx, 13.0, "600"); ctx.fillStyle = C_DIM; ctx.fillText("コースを準備中…", w / 2, h * 0.42 + 30)
+        for (k in 0 until 5) { val a = 0.25 + 0.75 * sat(1 - abs((waitT * 5) % 7 - 1 - k)); ctx.globalAlpha = a; ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(w / 2 - 42 + k * 18, h * 0.42 + 52, 12.0, 6.0, 2.0); ctx.fill() }
+        ctx.globalAlpha = 1.0; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
+    }
+    /** 画面の中央に出す短い知らせ */
+    private fun notice(ctx: Ctx2D, s: String, y: Double, size: Double) {
+        setFont(ctx, size, "700"); val tw = min(ctx.measureText(s), w - 60)
+        ctx.fillStyle = "rgba(8,12,22,0.8)"; ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 12, y - 12, tw + 24, 24.0, 7.0); ctx.fill()
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(ellipsize(ctx, s, w - 60), w / 2, y + 0.5); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
     }
 
     // ---------------------------------------------------------------- 自動テスト用
@@ -413,64 +472,67 @@ class Game(context: Context) {
     var prof: ((Int) -> Unit)? = null
     internal fun autoResume() = resume()
     internal fun autoToMenu() = toMenu()
-    internal fun autoLoadTrack(id: String) { if (id != T.id) { loadTrack(id); startDemo() } }
+    internal fun autoLoadTrack(id: String) { val p = packs.first { id in it.trackIds }; if (p !== pack) { selectVariant(p.id); startDemo() }; if (id != T.id) { loadTrack(id); startDemo() } }
+    /** 両方の版の「前回の選択」を書き換える */
+    internal fun autoSetup(f: (Last) -> Unit) { for (p in packs) { val l = p.store.last(); f(l); p.store.saveLast(l) } }
     fun qualityLabel() = effQuality() + if (cfg.quality == "auto") "(段階$perfLevel)" else ""
     /** 描画中に例外が起きたとき: 記録してメニューへ戻り、続けられるようにする */
     fun recover(e: Throwable) { autotest?.onError(e); try { session = null; state = "menu"; demo = null; screen = "menu" } catch (x: Throwable) { } }
     private fun effQuality() = if (cfg.quality == "auto" && perfLow) "low" else cfg.quality
     /** 描画用の設定。コース上の走行ラインはフリー走行とトレーニングだけで表示する */
-    private fun rcfg(): Renderer.Cfg {
+    private fun rcfg(): ViewCfg {
         val guide = session?.mode == "free" || session?.mode == "train"
-        return Renderer.Cfg(quality = effQuality(), lineAssist = guide && cfg.lineAssist, ghost = cfg.ghost)
+        return ViewCfg(effQuality(), guide && cfg.lineAssist, cfg.ghost)
     }
 
     // ---------------------------------------------------------------- タッチ
     fun touchDown(id: Int, x: Double, y: Double) {
-        if (screen == "title") { titleTap(); return }
+        if (screen == "title") { titleTap(x, y); return }
         if (screen != null) { if (id == 0) ui.down(x, y); return }
         if (state == "drive") input.down(id, x, y)
     }
     fun touchMove(id: Int, x: Double, y: Double) { if (screen != null) { if (id == 0) ui.move(x, y) } else input.move(id, x, y) }
     fun touchUp(id: Int, x: Double, y: Double) { if (screen != null) { if (id == 0) ui.up(x, y) } else input.up(id) }
     fun touchCancel() { input.cancelAll() }
-    private fun titleTap() { audio.init(); audio.setVolume(cfg.volume); audio.click(); state = "menu"; show("menu") }
+    /** オープニングのカードを押したら、その版でメニューへ */
+    private fun titleTap(x: Double, y: Double) {
+        audio.init(); audio.setVolume(cfg.volume)
+        val k = titleCards().indexOfFirst { it.has(x, y, 6.0) }; if (k < 0) return
+        audio.click(); choose(packs[k].id)
+    }
+    internal fun choose(id: String) { selectVariant(id); if (demo == null) startDemo(); state = "menu"; show("menu") }
 
     // ---------------------------------------------------------------- タイトル画面
-    private fun drawTitle(ctx: Ctx2D, dt: Double) {
+    // 標準版とオリジナル版のカードを左右に並べ、それぞれの車を 3D で見せる。カードがそのまま選択ボタンになる
+    private fun titleCards(): List<Rc> {
+        val m = clamp(w * 0.03, 12.0, 34.0); val gap = clamp(w * 0.022, 10.0, 24.0); val wide = w - safe.l - safe.r; val y = h * 0.27; val ch = h * 0.60 - safe.b
+        val cw = min((wide - m * 2 - gap) / 2, 460.0); val x = safe.l + (wide - cw * 2 - gap) / 2
+        return List(2) { k -> Rc(x + k * (cw + gap), y, cw, ch) }
+    }
+    private fun titleCars(dt: Double) {
         titleT += dt
-        val W = w; val H = h
-        val g = ctx.createRadialGradient(W / 2, H / 2, 0.0, W / 2, H / 2, max(W, H) * 0.7); g.addColorStop(0.0, "rgba(8,12,24,0.35)"); g.addColorStop(1.0, "rgba(8,12,24,0.78)")
-        ctx.fillStyle = g; ctx.fillRect(0.0, 0.0, W, H)
-        val logo = clamp(min(H * 0.105, W * 0.076), 26.0, 78.0)
-        val gap = clamp(H * 0.016, 4.0, 14.0)
-        val tagS = clamp(H * 0.026, 10.0, 15.0); val scW = min(W * 0.62, 560.0); val scH = min(H * 0.30, 240.0); val btnS = clamp(H * 0.046, 16.0, 24.0); val footS = clamp(H * 0.024, 10.0, 13.0)
-        val total = logo * 0.95 + gap + tagS * 1.3 + gap + scH + gap + btnS * 2 + gap + footS * 1.3
-        var y = (H - total) / 2 + logo * 0.86
-        drawLogo(ctx, W / 2, y, logo, accent)
-        y += logo * 0.12 + gap + tagS
-        setFont(ctx, tagS, "700"); ctx.fillStyle = mixColor(C_ORL, "#ffffff", 0.35); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
-        ctx.fillText(variant.tag.toCharArray().joinToString(" "), W / 2, y)
-        y += tagS * 0.3 + gap
-        // ショーケース (横から見た車)
-        val key = "${scW.toInt()}x${scH.toInt()}x$dpr"
-        if (showcase == null || showcaseKey != key) {
-            val oc = OffCanvas((scW * dpr).toInt(), (scH * dpr).toInt())
-            CarSprite.drawShowcase(oc.ctx, scW * dpr, scH * dpr, TEAMS[0], 1); showcase = oc.bmp; showcaseKey = key
+        R.showroom(titleCards().mapIndexed { k, r ->
+            val c = Ctx2D.color(packs[k].accent); val tint = (0xb4 shl 24) or (mixColor("#0b1430", packs[k].accent, 0.22) and 0xffffff)
+            Renderer.Stand(r.x, r.y, r.w, r.h - 54, packs[k].colors[0], tint, (0x5c shl 24) or (c and 0xffffff), titleT * 0.42 + (if (k == 0) 0.75 else 2.1))
+        }, 0x9e060a18.toInt())
+    }
+    private fun drawTitle(ctx: Ctx2D) {
+        val logo = clamp(min(h * 0.105, w * 0.07), 24.0, 74.0)
+        drawLogo(ctx, w / 2, h * 0.075 + logo * 0.72 + safe.t * 0.5, logo, accent)
+        setFont(ctx, clamp(h * 0.034, 11.0, 17.0), "700"); ctx.fillStyle = "#d6dbe6"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
+        ctx.fillText("どちらで走るかを選んでください", w / 2, h * 0.27 - 10)
+        titleCards().forEachIndexed { k, r ->
+            val p = packs[k]; val fy = r.y + r.h - 54; val col = Ctx2D.color(p.accent)
+            ctx.fillStyle = "rgba(9,14,28,0.94)"; ctx.fillRect(r.x, fy, r.w, 54.0); ctx.fillStyle = col; ctx.fillRect(r.x, fy, r.w, 2.5)
+            val pulse = 0.5 + 0.5 * sin(titleT * 2.6); ctx.strokeStyle = if (p === pack) mixColor(p.accent, "#ffffff", 0.35 * pulse) else Ctx2D.rgba(col shr 16 and 255, col shr 8 and 255, col and 255, 0.7); ctx.lineWidth = if (p === pack) 3.0 else 1.5
+            ctx.strokeRect(r.x, r.y, r.w, r.h)
+            val ns = clamp(r.w * 0.058, 17.0, 25.0); setFont(ctx, ns, "900", true); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(p.title, r.x + 14, fy + 20)
+            setFont(ctx, clamp(r.w * 0.03, 10.0, 13.0), "600"); ctx.fillStyle = C_DIM; ctx.fillText(ellipsize(ctx, p.places, r.w - 28), r.x + 14, fy + 41)
+            ctx.textAlign = "right"; ctx.fillStyle = mixColor(p.accent, "#ffffff", 0.45); ctx.fillText(p.note, r.x + r.w - 14, fy + 21)
+            if (p === pack) { setFont(ctx, 10.5, "800"); val tw = ctx.measureText("前回の選択"); ctx.fillStyle = col; ctx.fillRect(r.x, r.y, tw + 16, 20.0); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("前回の選択", r.x + 8, r.y + 10.5) }
         }
-        ctx.drawImage(showcase!!, W / 2 - scW / 2, y, scW, scH)
-        y += scH + gap
-        // TAP TO START (ゆっくり明滅)
-        val pulse = 0.5 - 0.5 * cos(titleT * TAU / 1.6)
-        setFont(ctx, btnS, "900", true); val bw = ctx.measureText("TAP TO START") * 1.1 + btnS * 3.6; val bh = btnS * 2
-        val s = 1 + 0.03 * pulse
-        ctx.save(); ctx.translate(W / 2, y + bh / 2); ctx.scale(s, s)
-        ctx.fillStyle = C_NAVY; ctx.beginPath(); ctx.roundRect(-bw / 2 + btnS * 0.2, -bh / 2 + btnS * 0.2, bw, bh, 9.0); ctx.fill()
-        ctx.fillStyle = mixColor(accent, "#ffffff", 0.25 * pulse); ctx.beginPath(); ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 9.0); ctx.fill()
-        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("T A P  T O  S T A R T", 0.0, 1.0)
-        ctx.restore()
-        y += bh + gap + footS
-        setFont(ctx, footS, "500"); ctx.fillStyle = C_DIM; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
-        ctx.fillText("操作はアクセル・ブレーキ・シフトだけ — ステアリングは自動", W / 2, y)
+        setFont(ctx, clamp(h * 0.028, 10.0, 13.0), "500"); ctx.fillStyle = C_DIM; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
+        ctx.fillText("操作はアクセル・ブレーキ・シフトだけ — ステアリングは自動", w / 2, h * 0.945 - safe.b * 0.6); ctx.textAlign = "left"
     }
 
     // ---------------------------------------------------------------- メニュー画面の組み立て (Web 版 ui.js)
@@ -496,9 +558,9 @@ class Game(context: Context) {
         val best = "ベストラップ ${fmtTime(bd?.time)}" + (if (bw != null) "   ウェット ${fmtTime(bw.time)}" else "") + (if (q != null) "   予選 P${q.pos}" else "")
         val cards = listOf("free", "train", "ta", "quali", "race").map { m -> Card(MODES[m]!!.en, MODES[m]!!.name, MODES[m]!!.desc) { menuStack.add("menu"); show("config", mapOf("mode" to m)) } }
         return Screen("", logoHeader = true, headerExtra = best, items = listOf(
-            TrackRow("サーキット", defs.map { d -> TrackBtn(d.name, "${f3(d.length / 1000)} km", d.id == T.id) { loadTrack(d.id); startDemo() } }),
+            TrackRow(pack.title, defs.map { d -> TrackBtn(d.name, "${f3(d.length / 1000)} km", d.id == T.id) { loadTrack(d.id); startDemo() } }),
             Cards(cards, h, w),
-        ), footer = listOf(Btn("設定") { menuStack.add("menu"); show("settings") }, Btn("操作説明") { menuStack.add("menu"); show("howto") }, Btn("記録") { menuStack.add("menu"); show("records") }, Btn("クレジット") { menuStack.add("menu"); show("credits") }))
+        ), footer = listOf(Btn("‹ 版の選択") { toTitle() }, Btn("設定") { menuStack.add("menu"); show("settings") }, Btn("操作説明") { menuStack.add("menu"); show("howto") }, Btn("記録") { menuStack.add("menu"); show("records") }, Btn("クレジット") { menuStack.add("menu"); show("credits") }))
     }
     private fun configScreen(mode: String): Screen {
         val l = store.last(); val s = store.settings(); val q = store.quali()
@@ -524,7 +586,7 @@ class Game(context: Context) {
             Note("ステアリングは端末が自動で行います。操作するのはアクセル・ブレーキ・シフトだけです。"),
             Heading("ペダルパッド (左下)"), seg("pedalAccelRight", s.pedalAccelRight, listOf(SegOpt(true, "右 アクセル / 左 ブレーキ (標準)", "中央から離すほど強くなる"), SegOpt(false, "左 アクセル / 右 ブレーキ")), "set"),
             Heading("指を離したとき"), seg("pedalRelease", s.pedalRelease, listOf(SegOpt("zero", "ゼロに戻す (標準)"), SegOpt("hold", "直前の入力を保持")), "set"),
-            Heading("カメラ"), seg("camera", s.camera, listOf(SegOpt("up", "進行方向が上"), SegOpt("right", "進行方向が右", "先が広く見える"), SegOpt("north", "北が上 (固定)")), "set"),
+            Heading("視点", "走行中は左上の「視点」ボタンでも切り替えられます"), seg("view", s.view, listOf(SegOpt("tilt", "ななめ上 (標準)", "先の見通しがよい"), SegOpt("chase", "追いかけ", "後ろから"), SegOpt("board", "車載", "運転席の目線"), SegOpt("up", "真上", "進行方向が上"), SegOpt("right", "真上", "進行方向が右"), SegOpt("north", "真上", "北が上 (固定)")), "set"),
             seg("zoom", s.zoom, listOf(SegOpt("near", "近い"), SegOpt("normal", "標準"), SegOpt("far", "遠い")), "set"),
             Heading("表示"), seg("lineAssist", s.lineAssist, listOf(SegOpt(true, "走行ライン表示 ON", "フリー走行・トレーニングのみ。赤=ブレーキ 黄=旋回"), SegOpt(false, "OFF")), "set"),
             seg("ghost", s.ghost, listOf(SegOpt(true, "ゴースト ON"), SegOpt(false, "OFF")), "set"),
@@ -546,8 +608,9 @@ class Game(context: Context) {
         HowItem("TRAIN", "#e8761e", "トレーニングモード", "練習したい区間を選ぶと、その少し手前からお手本と同じ速度でスタート。半透明のお手本ゴーストが理想のラインと速度で先行し、左の目標パネルに、いまの位置でのお手本の速度と最適ギヤが大きく出ます。トレーナーがブレーキ開始点やアクセルのタイミングをその場で声かけし、区間を走り終えるとお手本との差(★1〜5)と改善点を講評。「自動リピート」で何度でも続けて挑戦できます。", "#111"),
         HowItem("PIT", "#d98a1a", "ピットイン", "左上の PIT を押して次のタイヤを選び、最終コーナーでピット側へ。ピットレーン内は自動走行でタイヤ交換と修理を行います。", "#111"),
         HowItem("FLAG", "#2f6fd0", "旗と天候の知らせ", "決勝で青旗が出たら、周回の早い車が後ろに来ています。天候が「変わりやすい」のときは、変わる約30秒前に予告が出るので、タイヤ交換の判断に使えます。"),
+        HowItem("視点", "rgba(255,255,255,0.1)", "視点の切り替え", "左上の「視点」を押すたびに、ななめ上 → 追いかけ → 車載 → 真上 の順に切り替わります。進行方向を右にした真上や、北を上に固定した真上は「設定」で選べます。"),
         HowItem("LINE", "rgba(255,255,255,0.1)", "走行ライン", "路面のラインは理想の走行ライン。赤はブレーキング、黄は旋回区間の目安です (フリー走行・トレーニングのみ)。"),
-        HowItem("KEY", "rgba(255,255,255,0.1)", "キーボード・ゲームパッド", "↑ アクセル / ↓ ブレーキ / → シフトアップ / ← シフトダウン / P ポーズ。ゲームパッドは RT アクセル / LT ブレーキ / RB・A アップ / LB・X ダウン。"),
+        HowItem("KEY", "rgba(255,255,255,0.1)", "キーボード・ゲームパッド", "↑ アクセル / ↓ ブレーキ / → シフトアップ / ← シフトダウン / P ポーズ / C 視点。ゲームパッドは RT アクセル / LT ブレーキ / RB・A アップ / LB・X ダウン / Y 視点。"),
     ))
     private fun recordsScreen(): Screen {
         val laps = store.lapRecords().take(12)
@@ -579,7 +642,7 @@ class Game(context: Context) {
             items.add(Heading("タイヤ交換")); items.add(seg("tyre", l.tyre, tyreOpts(false), "opt"))
             items.add(Heading("天候")); items.add(seg("weather", l.weather, WEATHERS.entries.filter { it.key != "change" }.map { SegOpt(it.key, it.value.name) }, "opt"))
         }
-        items.add(Heading("カメラ")); items.add(seg("camera", s.camera, listOf(SegOpt("up", "進行方向が上"), SegOpt("right", "進行方向が右"), SegOpt("north", "北が上")), "set"))
+        items.add(Heading("視点")); items.add(seg("view", s.view, listOf(SegOpt("tilt", "ななめ上"), SegOpt("chase", "追いかけ"), SegOpt("board", "車載"), SegOpt("up", "真上↑"), SegOpt("right", "真上→"), SegOpt("north", "真上 北")), "set", 80.0))
         return Screen("ポーズ", "PAUSED", items = items, width = "normal")
     }
     private fun resultsScreen(): Screen {

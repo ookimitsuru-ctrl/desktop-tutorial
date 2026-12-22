@@ -2,23 +2,28 @@ package jp.okracing.game
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.os.Build
 import android.view.*
+import android.widget.FrameLayout
 import kotlin.math.*
 
 /**
- * 全画面の描画面。専用スレッドで「ゲームを 1 フレーム進めて描く」を繰り返す。
- * 描画解像度は dp × dpr (画質設定と負荷に応じて下げる) に固定し、表示時に画面いっぱいへ拡大する。
+ * 全画面の描画面。2 枚の面を重ねる: 下が 3D (OpenGL ES)、上が文字・計器・メニュー (Canvas。何も描かない所は透ける)。
+ * 専用スレッドで「ゲームを 1 フレーム進めて、3D と計器を描く」を繰り返す。
+ * 解像度は面ごとに dp × 倍率 (画質設定と負荷に応じて下げる) に固定し、表示時に画面いっぱいへ拡大する。
  */
 @SuppressLint("ViewConstructor")
-class GameView(context: Context, private val game: Game) : SurfaceView(context), SurfaceHolder.Callback {
+class GameView(context: Context, private val game: Game) : FrameLayout(context) {
     @Volatile private var running = false
     private val density = resources.displayMetrics.density.toDouble()
     @Volatile private var viewW = 0; @Volatile private var viewH = 0
-    @Volatile private var surfW = 0; @Volatile private var surfH = 0
     @Volatile private var surfaceOk = false
     @Volatile private var safe = Safe()
     private val ctx = Ctx2D(android.graphics.Canvas())
+    private val worldView = SurfaceView(context); private val hudView = SurfaceView(context); private val holder: SurfaceHolder = hudView.holder
+    val gl = GlSurface(worldView.holder)
 
     // 振動 (端末の「タッチ操作の振動」の設定に従う。権限は要らない)。番号は Game.HAPTIC_*
     private val hapticRun = intArrayOf(
@@ -29,7 +34,21 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
     ).map { c -> Runnable { performHapticFeedback(c) } }
 
     init {
-        holder.addCallback(this)
+        // 計器の面は透けるようにして、3D の面のすぐ上に置く
+        holder.setFormat(PixelFormat.TRANSLUCENT); hudView.setZOrderMediaOverlay(true)
+        for (v in listOf(worldView, hudView)) { v.isClickable = false; v.isFocusable = false; addView(v, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)) }
+        holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { surfaceOk = true; applyFrameRate(); start() }
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { }
+            override fun surfaceDestroyed(h: SurfaceHolder) { surfaceOk = false; stop() }
+        })
+        worldView.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { gl.surfaceOk = true; applyFrameRate(); start() }
+            override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { }
+            // 描いている最中に面が消えないよう、ゲームのスレッドを止めて (面も手放して) から戻る
+            override fun surfaceDestroyed(h: SurfaceHolder) { gl.surfaceOk = false; stop() }
+        })
+        game.R.attach(gl)
         isFocusable = true; isFocusableInTouchMode = true
         game.onResolution = { post { applyResolution() } }
         game.onFrameRate = { post { applyFrameRate() } }
@@ -50,14 +69,14 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         targetPeriod = if (fps > 0) 1.0 / fps else 0.0
         if (Build.VERSION.SDK_INT >= 30 && surfaceOk) try {
             // 画面側にも 60Hz を希望する (対応端末では画面の書き換え自体が 60Hz になり、電池と発熱も減る)
-            holder.surface.setFrameRate(if (fps > 0) fps.toFloat() else 0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            for (h in listOf(holder, worldView.holder)) if (h.surface.isValid) h.surface.setFrameRate(if (fps > 0) fps.toFloat() else 0f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         } catch (e: Throwable) { }
         refreshHz = displayHz()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); viewW = w; viewH = h; applyResolution() }
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        fixedW = 0; layoutDirty = true
+        fixedW = 0; worldW = 0; layoutDirty = true
         if (Build.VERSION.SDK_INT >= 28) {
             val c = insets.displayCutout
             if (c != null) safe = Safe(c.safeInsetLeft / density, c.safeInsetRight / density, c.safeInsetTop / density, c.safeInsetBottom / density)
@@ -66,7 +85,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         return super.onApplyWindowInsets(insets)
     }
     /** 描画バッファの大きさ (dp × 倍率) を決める。ゲーム側の倍率は描画ループが実際のバッファから合わせる */
-    private var fixedW = 0; private var fixedH = 0
+    private var fixedW = 0; private var fixedH = 0; private var worldW = 0; private var worldH = 0
     @Volatile private var layoutDirty = true
     private fun applyResolution() {
         if (viewW <= 0 || viewH <= 0) return
@@ -74,11 +93,9 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         val wdp = viewW / density; val hdp = viewH / density
         val sw = (wdp * dpr).roundToInt(); val sh = (hdp * dpr).roundToInt()
         if (sw != fixedW || sh != fixedH) { fixedW = sw; fixedH = sh; holder.setFixedSize(sw, sh) }
+        val k = min(density, game.worldLimit()); val ww = (wdp * k).roundToInt(); val wh = (hdp * k).roundToInt()
+        if (ww != worldW || wh != worldH) { worldW = ww; worldH = wh; worldView.holder.setFixedSize(ww, wh) }
     }
-
-    override fun surfaceCreated(h: SurfaceHolder) { surfaceOk = true; applyFrameRate(); start() }
-    override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, hh: Int) { surfW = w; surfH = hh }
-    override fun surfaceDestroyed(h: SurfaceHolder) { surfaceOk = false; stop() }
 
     // ---- 描画ループ ----
     // 画面の書き換えの合図 (Choreographer の vsync) に合わせて 1 フレームずつ描く専用スレッド。
@@ -97,17 +114,23 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         }
     }
 
-    fun start() {
-        if (running || !surfaceOk) return
+    /** 画面が前面にあるか (MainActivity の onResume / onPause) */
+    private var wanted = false
+    fun resume() { wanted = true; start() }
+    fun pause() { wanted = false; stop() }
+    /** アプリの終わり: GPU の中身も片付ける */
+    fun release() { stop(); gl.release() }
+    private fun start() {
+        if (running || !surfaceOk || !gl.surfaceOk || !wanted) return
         running = true; lastVs = 0L
         val ht = android.os.HandlerThread("game", android.os.Process.THREAD_PRIORITY_DISPLAY); ht.start(); looper = ht
         android.os.Handler(ht.looper).post { choreo = Choreographer.getInstance(); choreo!!.postFrameCallback(frameCb) }
     }
-    fun stop() {
+    private fun stop() {
         running = false
         val ht = looper ?: return
-        android.os.Handler(ht.looper).post { choreo?.removeFrameCallback(frameCb) }
-        ht.quitSafely(); try { ht.join(500) } catch (e: InterruptedException) { }
+        android.os.Handler(ht.looper).post { choreo?.removeFrameCallback(frameCb); gl.close() }
+        ht.quitSafely(); try { ht.join(3000) } catch (e: InterruptedException) { }
         looper = null; choreo = null
     }
 
@@ -125,7 +148,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
         val canvas = try { if (Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas() else holder.lockCanvas() } catch (e: Exception) { null } ?: return
         val t0 = System.nanoTime(); var work = 0.0
         try {
-            ctx.canvas = canvas
+            ctx.canvas = canvas; canvas.drawColor(0, PorterDuff.Mode.CLEAR)
             synchronized(game) {
                 // ゲームの描画倍率は、実際に受け取ったバッファの大きさから決める。
                 // (解像度を切り替えた直後は、新しい大きさのバッファが届くまで古い大きさのものが来る。
@@ -139,7 +162,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
                 if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
             }
             work = (System.nanoTime() - t0) / 1e6
-        } finally { holder.unlockCanvasAndPost(canvas) }
+        } finally { gl.end(); holder.unlockCanvasAndPost(canvas) }
         onFrameStat?.invoke(dt * 1000, work, bufW, bufH, refreshHz)
     }
 
@@ -167,6 +190,7 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
                 KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_SPACE -> { inp.kDn = down; return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_A -> { if (down && repeat == 0) inp.shiftKey(1); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_X -> { if (down && repeat == 0) inp.shiftKey(-1); return true }
+                KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_BUTTON_Y -> { if (down && repeat == 0) game.input.onButton?.invoke("cam"); return true }
                 KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START -> { if (down && repeat == 0) game.input.onButton?.invoke("pause"); return true }
             }
         }

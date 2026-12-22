@@ -9,7 +9,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 
-/** Formula simulator (ネイティブ版): ゲーム全体を Kotlin で動かし、全画面の SurfaceView に描く */
+/** Formula simulator (ネイティブ版): ゲーム全体を Kotlin で動かし、全画面の GameView に描く */
 class MainActivity : Activity() {
     private lateinit var game: Game
     private lateinit var view: GameView
@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         }
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
-    override fun onPause() { super.onPause(); synchronized(game) { game.onPauseApp(); game.autotest?.flush(true) }; view.stop() }
+    override fun onPause() { super.onPause(); synchronized(game) { game.onPauseApp(); game.autotest?.flush(true) }; view.pause() }
 
     /** 自動テスト版: 記録をダウンロードフォルダ (Download/FormulaSimAutoTest/) のテキストファイルに書き続ける */
     private fun startAutoTest() {
@@ -61,12 +61,13 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { android.util.Log.w("autotest", e) }
             }
         }
-        val at = AutoTest(game, sink, game.defs.map { it.id })
+        val at = AutoTest(game, sink, game.packs.flatMap { it.trackIds })
+        at.glInfo = { "${view.gl.info} ${view.gl.w}x${view.gl.h}" }
         game.autotest = at
         view.onFrameStat = { iv, wk, bw, bh, hz -> at.onFrame(iv, wk, bw, bh, hz) }
     }
-    override fun onResume() { super.onResume(); hideSystemUi(); synchronized(game) { game.onResumeApp() }; view.start() }
-    override fun onDestroy() { game.audio.release(); super.onDestroy() }
+    override fun onResume() { super.onResume(); hideSystemUi(); synchronized(game) { game.onResumeApp() }; view.resume() }
+    override fun onDestroy() { view.release(); game.audio.release(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { val handled = synchronized(game) { game.back() }; if (!handled) finish() }

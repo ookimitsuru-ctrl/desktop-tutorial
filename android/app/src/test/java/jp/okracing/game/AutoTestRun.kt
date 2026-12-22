@@ -1,16 +1,12 @@
 package jp.okracing.game
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.io.FileOutputStream
 
 /**
  * 自動テストを PC 上で長時間回す (-PautotestMinutes=<ゲーム内の分数> を付けたときだけ実行)。
@@ -24,14 +20,11 @@ class AutoTestRun {
     @Test fun longRun() {
         val minutes = (System.getProperty("autotestMinutes") ?: "0").toDouble()
         Assume.assumeTrue(minutes > 0)
-        val dir = File(System.getProperty("shotDir") ?: "build/shots").also { it.mkdirs() }
-        val W = 844.0; val H = 390.0; val DPR = 2.0
-        val bmp = Bitmap.createBitmap((W * DPR).toInt(), (H * DPR).toInt(), Bitmap.Config.ARGB_8888)
-        val ctx = Ctx2D(Canvas(bmp))
-        val g = Game(RuntimeEnvironment.getApplication()); g.resize(W, H, DPR, Safe())
+        // 3D は 1/4 の広さ・アンチエイリアスなしで描く (例外とメモリを見るのが目的なので)
+        val k = Desk(worldDpr = 0.5, samples = 0); val g = k.game; val dir = k.dir
         g.audio.initOffline(); g.audio.fixedDt = 1.0 / 60
         val logFile = File(dir, "autotest.txt")
-        val at = AutoTest(g, { logFile.writeText(it) }, g.defs.map { it.id })
+        val at = AutoTest(g, { logFile.writeText(it) }, g.packs.flatMap { it.trackIds })
         g.autotest = at
         val frames = (minutes * 60 * 60).toLong()
         var simMs = 0.0; var drawMs = 0.0; var nSim = 0; var nDraw = 0; var shot = 0
@@ -39,13 +32,13 @@ class AutoTestRun {
             val draw = i % 15 == 0L
             g.drawEnabled = draw
             val t0 = System.nanoTime()
-            try { g.frame(ctx, 1.0 / 60) } catch (e: Throwable) { g.recover(e); ctx.resetState() }
+            try { k.frame() } catch (e: Throwable) { g.recover(e); k.ctx.resetState() }
             // 音の合成も 1 フレーム分 (735 サンプル) 進める
             repeat(12) { g.audio.renderBlock() }
             val ms = (System.nanoTime() - t0) / 1e6
             if (draw) { drawMs += ms; nDraw++ } else { simMs += ms; nSim++ }
-            at.onFrame(1000.0 / 60, ms, bmp.width, bmp.height, 60.0)
-            if (draw && i % (60 * 60 * 2) == 0L) { FileOutputStream(File(dir, String.format("at-%03d.png", shot++))).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            at.onFrame(1000.0 / 60, ms, k.hud.width, k.hud.height, 60.0)
+            if (draw && i % (60 * 60 * 2) == 0L) k.save(String.format("at-%03d", shot++))
             if (i % (60 * 60 * 5) == 0L) println("t=${i / 3600}min state=${g.state} sim=${"%.2f".format(simMs / maxOf(1, nSim))}ms draw=${"%.1f".format(drawMs / maxOf(1, nDraw))}ms mem=${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576}MB")
         }
         at.totals(); at.flush(true)

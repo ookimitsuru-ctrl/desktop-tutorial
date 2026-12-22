@@ -1,12 +1,9 @@
 package jp.okracing.game
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -22,12 +19,9 @@ class ProfTest {
     @Test fun profile() {
         val minutes = (System.getProperty("profMinutes") ?: "0").toDouble()
         Assume.assumeTrue(minutes > 0)
-        val W = 844.0; val H = 390.0; val DPR = 2.0
-        val bmp = Bitmap.createBitmap((W * DPR).toInt(), (H * DPR).toInt(), Bitmap.Config.ARGB_8888)
-        val ctx = Ctx2D(Canvas(bmp))
-        val g = Game(RuntimeEnvironment.getApplication()); g.resize(W, H, DPR, Safe())
+        val k = Desk(worldDpr = 0.5, samples = 0); val g = k.game; val ctx = k.ctx
         g.audio.initOffline(); g.audio.fixedDt = 1.0 / 60
-        val at = AutoTest(g, { }, g.defs.map { it.id }, durScale = 0.12)
+        val at = AutoTest(g, { }, g.packs.flatMap { it.trackIds }, durScale = 0.12)
         g.autotest = at
         // Android の API には無いので、PC の JVM の機能をリフレクションで使う
         val mx = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
@@ -47,13 +41,13 @@ class ProfTest {
         }
         class Acc { var n = 0; var ms = 0.0; var bytes = 0.0; val list = ArrayList<Double>(); val ph = DoubleArray(7) }
         val mark = LongArray(7); var lastMark = 0L
-        g.prof = { k -> val b = allocated(); mark[k] = b - lastMark; lastMark = b }
+        g.prof = { ph -> val b = allocated(); mark[ph] = b - lastMark; lastMark = b }
         val acc = LinkedHashMap<String, Acc>()
         val frames = (minutes * 3600).toLong()
         for (i in 0 until frames) {
             java.util.Arrays.fill(mark, 0L)
             val b0 = allocated(); lastMark = b0; val t0 = System.nanoTime()
-            g.frame(ctx, 1.0 / 60)
+            k.frame()
             repeat(12) { g.audio.renderBlock() }
             val ms = (System.nanoTime() - t0) / 1e6; val by = (allocated() - b0).toDouble()
             if (g.state != "drive" || i < 600) continue

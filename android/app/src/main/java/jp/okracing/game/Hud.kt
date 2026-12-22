@@ -72,6 +72,7 @@ class Hud {
         drawCluster(ctx, L, c, u)
 
         drawButton(ctx, L.pause, "II", false, u)
+        drawButton(ctx, L.cam, "視点", false, u, 12.0)
         var lx = L.pause.x + L.pause.w + 8
         if (input.showPit) {
             val on = pl.pitRequest || pl.pit != null
