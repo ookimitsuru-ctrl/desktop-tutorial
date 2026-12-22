@@ -23,15 +23,16 @@ class Settings(
     var showBoard: Boolean = true,
     var trainAuto: Boolean = true,
     var trainGuide: Boolean = true,
+    var haptic: Boolean = true,            // シフトや接触のときに端末を軽く震わせる
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf("pedalAccelRight" to pedalAccelRight, "pedalRelease" to pedalRelease, "autoShift" to autoShift, "assist" to assist, "camera" to camera, "zoom" to zoom,
-        "lineAssist" to lineAssist, "ghost" to ghost, "damage" to damage, "difficulty" to difficulty, "volume" to volume, "quality" to quality, "fps" to fps, "showBoard" to showBoard, "trainAuto" to trainAuto, "trainGuide" to trainGuide)
+        "lineAssist" to lineAssist, "ghost" to ghost, "damage" to damage, "difficulty" to difficulty, "volume" to volume, "quality" to quality, "fps" to fps, "showBoard" to showBoard, "trainAuto" to trainAuto, "trainGuide" to trainGuide, "haptic" to haptic)
     fun set(k: String, v: Any?) {
         when (k) {
             "pedalAccelRight" -> pedalAccelRight = v as Boolean; "pedalRelease" -> pedalRelease = v as String; "autoShift" -> autoShift = v as Boolean
             "assist" -> assist = v as Boolean; "camera" -> camera = v as String; "zoom" -> zoom = v as String; "lineAssist" -> lineAssist = v as Boolean
             "ghost" -> ghost = v as Boolean; "damage" -> damage = v as Boolean; "difficulty" -> difficulty = v as String; "volume" -> volume = (v as Number).toDouble()
-            "quality" -> quality = v as String; "fps" -> fps = v as String; "showBoard" -> showBoard = v as Boolean; "trainAuto" -> trainAuto = v as Boolean; "trainGuide" -> trainGuide = v as Boolean
+            "quality" -> quality = v as String; "fps" -> fps = v as String; "showBoard" -> showBoard = v as Boolean; "trainAuto" -> trainAuto = v as Boolean; "trainGuide" -> trainGuide = v as Boolean; "haptic" -> haptic = v as Boolean
         }
     }
     fun get(k: String): Any? = toMap()[k]
@@ -75,6 +76,8 @@ class Store(ctx: Context, private val storageKey: String, private val firstTrack
     @Suppress("UNCHECKED_CAST")
     private fun recs(): MutableMap<String, Any?> {
         val k = K("records")
+        // 一度取り出したものは同じ実体を返す。毎回複製すると、追加の途中で読み直したときに書き込み先が古い複製になり、記録が保存されない
+        (db[k] as? LinkedHashMap<String, Any?>)?.let { return it }
         val r: MutableMap<String, Any?> = (db[k] as? Map<String, Any?>)?.toMutableMap() ?: linkedMapOf<String, Any?>("laps" to listOf<Any?>(), "best" to mapOf<String, Any?>(), "sectors" to mapOf<String, Any?>(), "races" to listOf<Any?>())
         db[k] = r; return r
     }

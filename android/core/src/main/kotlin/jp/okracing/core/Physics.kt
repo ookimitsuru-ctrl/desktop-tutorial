@@ -141,9 +141,11 @@ private fun autoShiftLogic(car: Car) {
     }
 }
 
-class Env(val track: Track, var wet: Double = 0.0, var ambient: Double = 24.0, var noDamage: Boolean = false, var noWear: Boolean = false, var noFuel: Boolean = false)
+class Env(val track: Track, var wet: Double = 0.0, var ambient: Double = 24.0, var noDamage: Boolean = false, var noWear: Boolean = false, var noFuel: Boolean = false) {
+    /** 位置計算の作業用。全体で 1 つを使い回すと、先読みのスレッドと走行のスレッドで別のコースの位置が混ざるので、走行ごとに持つ */
+    internal val loc = Loc()
+}
 
-private val locTmp = Loc()
 private fun sgn(v: Double) = if (v > 0) 1.0 else if (v < 0) -1.0 else 0.0
 
 /** 1ステップ進める */
@@ -322,6 +324,7 @@ fun stepCar(car: Car, dt: Double, env: Env) {
     car.yaw += car.r * dt
 
     // --- コース座標 / バリア衝突 ---
+    val locTmp = env.loc
     T.locate(car.x, car.y, car.fi, locTmp, 7)
     car.fi = locTmp.fi; car.i = locTmp.i; car.s = locTmp.s; car.d = locTmp.d
     car.relH = atan2(sin(car.yaw - T.hdg[car.i]), cos(car.yaw - T.hdg[car.i]))

@@ -22,6 +22,9 @@ private fun tempColor(ty: Tyre, t: Double): String {
 private fun f1(v: Double) = fixed(v, 1)
 private fun f2(v: Double) = fixed(v, 2)
 
+/** 再開のカウントダウン 1 つ分の長さ [s] */
+const val RESUME_STEP = 0.7
+
 class Flash(val time: Double, val col: String, val t0: Double)
 
 class Hud {
@@ -31,6 +34,13 @@ class Hud {
     var t = 0.0; private var cornerName = ""; private var cornerT = 0.0; private var lastSection: String? = null
     private var posRight = 0.0; private var narrow = false; private var timingBottom = 0.0
     private var mapBottom = 0.0; private var mapX = 0.0; private var mapW = 0.0
+    // 版のアクセント色 (標準版はオレンジ、オリジナル版は水色)
+    private fun acc(a: String): String { val c = Ctx2D.color(C_OR); return "rgba(${c shr 16 and 255},${c shr 8 and 255},${c and 255},$a)" }
+    private val accBtn = acc("0.92"); private val accLine = acc("0.8"); private val accRow = acc("0.38"); private val ghostDot = "rgba($C_GHOST,0.95)"
+    // 順位が変わったときの ▲▼ と、青旗の表示
+    private var lastPos = 0; private var posT = 0.0; private var posUp = false; private var blueT = 0.0
+    /** ポーズからの再開までの残り秒数 (0 = 数えていない)。Game が毎フレーム入れる */
+    var resumeIn = 0.0
     // ペダルのグラデーションは毎フレーム作らずに使い回す (探すときも文字列のキーを作らない)
     private class GradEnt(val side: Int, val mid: Double, val w: Double, val col: String, val g: Grad)
     private val gradCache = ArrayList<GradEnt>()
@@ -46,7 +56,9 @@ class Hud {
     private val mLast = Memo(); private val mBest = Memo(); private val mRace = Memo()
 
     fun message(s: String, color: String = "#fff", dur: Double = 2.4, big: Boolean = false) { msgs.add(Msg(s, color, 0.0, dur, big)); if (msgs.size > 3) msgs.removeAt(0) }
-    fun reset() { msgs.clear(); secFlash = arrayOfNulls(3); lapFlash = null; cornerName = ""; lastSection = null }
+    /** 描かないフレームでも時間だけ進める (描画を間引くテスト用) */
+    fun skip(dt: Double) { t += dt; for (k in msgs.size - 1 downTo 0) { val m = msgs[k]; m.t += dt; if (m.t > m.dur) msgs.removeAt(k) }; if (cornerT > 0) cornerT -= dt }
+    fun reset() { msgs.clear(); secFlash = arrayOfNulls(3); lapFlash = null; cornerName = ""; lastSection = null; lastPos = 0; posT = 0.0; blueT = 0.0; resumeIn = 0.0 }
 
     fun draw(ctx: Ctx2D, L: Layout, S: Session, input: Input, cfg: Settings, R: Renderer, dt: Double) {
         t += dt
@@ -85,7 +97,7 @@ class Hud {
         if (input.showReset) { drawButton(ctx, L.reset, "復帰", false, u, 12.0); lx = L.reset.x + L.reset.w + 8 }
         if (input.showRetry) {
             val tr = S.trainer
-            rr(ctx, L.retry.x, L.retry.y, L.retry.w, L.retry.h, 8.0); ctx.fillStyle = "rgba(244,122,31,0.92)"; ctx.fill()
+            rr(ctx, L.retry.x, L.retry.y, L.retry.w, L.retry.h, 8.0); ctx.fillStyle = accBtn; ctx.fill()
             ctx.strokeStyle = "rgba(255,255,255,0.6)"; ctx.lineWidth = 1.5; ctx.stroke()
             ctx.textBaseline = "middle"; text(ctx, "↻ やり直し", L.retry.x + L.retry.w / 2, L.retry.y + L.retry.h / 2 + 1, 12.5 * u, "#fff", "center", "800"); ctx.textBaseline = "alphabetic"
             lx = L.retry.x + L.retry.w + 8
@@ -109,11 +121,21 @@ class Hud {
             val lapStr = if (S.mode == "train") "${S.trainer!!.sec.short}  ${S.trainer!!.runs}回目" else if (S.mode == "race") "LAP ${min(max(pl.lap, 1), S.laps)}/${S.laps}" else if (S.mode == "quali") "LAP ${max(0, min(pl.lap, S.laps))}/${S.laps}" else "LAP ${max(0, pl.lap)}"
             setFont(ctx, 13 * u, "700"); val w3 = ctx.measureText(lapStr)
             val pw = w1 + w2 + w3 + 34
-            panel(ctx, bx, by, pw, bh, 8.0); posRight = bx + pw
+            panel(ctx, bx, by, pw, bh, 8.0, 0.62); posRight = bx + pw
+            // 順位が動いたら 2.5 秒だけ数字の色を変え、▲▼ を添える (スタート直後の並びの揺れは出さない)
+            if (S.mode == "race") {
+                if (lastPos != 0 && pl.pos != lastPos && S.state == "green" && S.raceTime > 3) { posUp = pl.pos < lastPos; posT = 2.5 }
+                lastPos = pl.pos; if (posT > 0) posT -= dt
+            }
+            val pcol = if (S.mode != "race") "#fff" else if (posT > 0) (if (posUp) "#4be07a" else "#ff6a5a") else C_HI
             ctx.textBaseline = "middle"
-            text(ctx, s1, bx + 10, by + bh / 2 + 1, (if (S.mode == "race") 22.0 else 14.0) * u, if (S.mode == "race") "#ffb347" else "#fff", "left", "800", true)
+            text(ctx, s1, bx + 10, by + bh / 2 + 1, (if (S.mode == "race") 22.0 else 14.0) * u, pcol, "left", "800", true)
             setFont(ctx, (if (S.mode == "race") 22.0 else 14.0) * u, "800", true); val ww = ctx.measureText(s1)
             text(ctx, s2, bx + 12 + ww, by + bh / 2 + 4, 12 * u, "rgba(255,255,255,0.7)")
+            if (posT > 0 && S.mode == "race") {
+                val ax = bx + 13 + ww + w2 / 2; val ay = by + bh * 0.22; val d = (if (posUp) -1 else 1) * 3.6 * u
+                ctx.beginPath(); ctx.moveTo(ax - 4.5 * u, ay - d); ctx.lineTo(ax + 4.5 * u, ay - d); ctx.lineTo(ax, ay + d); ctx.closePath(); ctx.fillStyle = pcol; ctx.fill()
+            }
             text(ctx, lapStr, bx + pw - 10, by + bh / 2 + 1, 13 * u, "#fff", "right")
             ctx.textBaseline = "alphabetic"
         }
@@ -128,7 +150,7 @@ class Hud {
         if (sec != null && sec.name != lastSection) { lastSection = sec.name; cornerName = sec.name; cornerT = 2.6 }
         if (sec == null) lastSection = null
         if (cornerT > 0 && S.state == "green") {
-            cornerT -= dt; val a = sat(cornerT / 0.5) * sat((2.6 - cornerT) / 0.25)
+            cornerT -= dt; val a = if (msgs.isEmpty()) sat(cornerT / 0.5) * sat((2.6 - cornerT) / 0.25) else 0.0   // 大きなメッセージと同じ場所なので、重なるときは出さない
             ctx.globalAlpha = a * 0.95
             val cy = h * 0.115 + 62 * u + 44 * u
             setFont(ctx, 17 * u, "800", true); val tw = ctx.measureText(cornerName)
@@ -171,7 +193,7 @@ class Hud {
             val f = sat(S.stateT / S.cdDur)
             text(ctx, "READY", w / 2, h * 0.43, 54 * u, "#fff", "center", "800", true)
             rr(ctx, w / 2 - 90 * u, h * 0.43 + 16 * u, 180 * u, 6.0, 3.0); ctx.fillStyle = "rgba(255,255,255,0.2)"; ctx.fill()
-            rr(ctx, w / 2 - 90 * u, h * 0.43 + 16 * u, max(6.0, 180 * u * f), 6.0, 3.0); ctx.fillStyle = "#ffb347"; ctx.fill()
+            rr(ctx, w / 2 - 90 * u, h * 0.43 + 16 * u, max(6.0, 180 * u * f), 6.0, 3.0); ctx.fillStyle = C_HI; ctx.fill()
             text(ctx, "お手本と同じ速度から始まります", w / 2, h * 0.43 + 44 * u, 13 * u, "rgba(255,255,255,0.85)", "center", "600")
         } else if (S.state == "countdown") {
             val n = max(1, 3 - floor(S.stateT).toInt())
@@ -184,21 +206,25 @@ class Hud {
         // 警告表示
         var warn: String? = null; var wcol = "#ff5040"
         val pit = pl.pit
+        if (pl.blue && S.mode == "race" && !pl.finished) blueT = 1.2 else if (blueT > 0) blueT -= dt   // (すぐ点いたり消えたりしないよう少し残す)
         if (pit != null) { warn = if (pit.state == "service") "ピット作業中  ${f1(max(0.0, pit.timer))}s" else if (pit.state == "in") "ピットイン (自動走行)" else "ピットアウト (自動走行)"; wcol = "#ffb347" }
         else if (abs(c.relH) > 2.0 && c.speed > 3 && S.state == "green") warn = "逆走しています"
-        else if (c.retired) warn = "マシン破損 — リタイア"
+        else if (c.retired && !pl.finished) warn = "マシン破損 — リタイア"
         else if (c.fuel <= 0) warn = "燃料切れ"
-        else if (pl.pitRequest) { warn = "ピットイン予約中 — ${if (S.T.pit.side > 0) "右" else "左"}側のピットレーンへ" + (if (c.speed > 75) " (270km/h以下に減速)" else ""); wcol = "#ffb347" }
+        else if (pl.pitRequest) { warn = "ピット予約中 — ${if (S.T.pit.side > 0) "右" else "左"}のピットレーンへ" + (if (c.speed > 75) " (270km/h以下で)" else ""); wcol = "#ffb347" }
+        else if (blueT > 0) { warn = "青旗 — 周回の早い車が後ろにいます"; wcol = "#6fb4ff" }
         else if (!pl.lapValid && S.mode != "race" && S.mode != "train" && pl.lap >= 1) { warn = "このラップは無効 (コースアウト)"; wcol = "#ffd23a" }
         else if (S.mode == "race" && S.leaderFinished && !pl.finished) { warn = "ファイナルラップ"; wcol = "#fff" }
         if (warn != null) {
-            val y = h * 0.2
+            val y = max(h * 0.2, L.pause.y + 58 * u + 19 * u)   // タイム表示の枠に重ならない高さ
             setFont(ctx, 14 * u, "800"); val tw = ctx.measureText(warn)
-            rr(ctx, w / 2 - tw / 2 - 14, y - 16 * u, tw + 28, 24 * u, 6.0); ctx.fillStyle = "rgba(8,12,22,0.72)"; ctx.fill()
-            text(ctx, warn, w / 2, y + 1 * u, 14 * u, wcol, "center", "800")
+            // タイヤを選ぶボタンと見出しが出ているときは、その右へずらす
+            val cx = if (input.showPit && input.showTyres) max(w / 2, L.tyreBtns[3].x + L.tyreBtns[3].w + 8 + 80 * u + 18 + tw / 2) else w / 2
+            rr(ctx, cx - tw / 2 - 14, y - 16 * u, tw + 28, 24 * u, 6.0); ctx.fillStyle = "rgba(8,12,22,0.72)"; ctx.fill()
+            text(ctx, warn, cx, y + 1 * u, 14 * u, wcol, "center", "800")
         }
         // メッセージ
-        var my = h * 0.38
+        var my = if (S.lightsOut && S.state == "green" && S.stateT < 1.6) h * 0.33 + 70 * u else h * 0.38   // スタートの信号に重ねない
         var i = msgs.size - 1
         while (i >= 0) {
             val m = msgs[i]; m.t += dt
@@ -211,6 +237,15 @@ class Hud {
             text(ctx, m.text, w / 2, my, sz, m.color, "center", "800", true)
             ctx.globalAlpha = 1.0; my += sz * 1.6
             i--
+        }
+        // ポーズからの再開: 指をペダルに置く時間をとる
+        if (resumeIn > 0) {
+            val f = resumeIn / RESUME_STEP; val n = ceil(f).toInt(); val k = 1 - (f - floor(f))
+            ctx.fillStyle = "rgba(8,12,22,0.35)"; ctx.fillRect(0.0, 0.0, w, h)
+            ctx.globalAlpha = 1 - 0.5 * k
+            text(ctx, istr(n), w / 2, h * 0.55, (96 - 22 * k) * u, "#fff", "center", "800", true)
+            ctx.globalAlpha = 1.0
+            text(ctx, "まもなく再開 — ペダルに指を置いてください", w / 2, h * 0.55 + 30 * u, 13 * u, "rgba(255,255,255,0.9)", "center", "600")
         }
     }
 
@@ -326,7 +361,7 @@ class Hud {
             rr(ctx, bx, yy, ww, 4.0, 2.0); ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fill()
             ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.fillRect(cx - 0.5, yy - 2, 1.0, 8.0)
             val sx = cx + clamp(c.steerIn, -1.0, 1.0) * ww / 2
-            ctx.fillStyle = "#ffb347"; ctx.fillRect(min(cx, sx), yy, abs(sx - cx), 4.0)
+            ctx.fillStyle = C_HI; ctx.fillRect(min(cx, sx), yy, abs(sx - cx), 4.0)
             rr(ctx, sx - 2.5, yy - 3, 5.0, 10.0, 2.0); ctx.fillStyle = "#fff"; ctx.fill()
         }
         mapBottom = y0 + ph + 2
@@ -338,8 +373,8 @@ class Hud {
             val tg = tr.target
             val px = L.m + L.safe.l; val py = L.trRow[0].y + L.trRow[0].h + 8; val pw = clamp(w * 0.255, 176.0, 236.0); val ph = 118 * u
             panel(ctx, px, py, pw, ph, 12.0, 0.7)
-            ctx.strokeStyle = "rgba(244,122,31,0.8)"; ctx.lineWidth = 1.5; rr(ctx, px, py, pw, ph, 12.0); ctx.stroke()
-            text(ctx, "お手本の目標", px + 10, py + 14 * u, 10 * u, "#ffc79a", "left", "800")
+            ctx.strokeStyle = accLine; ctx.lineWidth = 1.5; rr(ctx, px, py, pw, ph, 12.0); ctx.stroke()
+            text(ctx, "お手本の目標", px + 10, py + 14 * u, 10 * u, C_ORL, "left", "800")
             val tk = jsRound(tg.speed * 3.6); val nk = jsRound(c.speed * 3.6); val dk = nk - tk
             text(ctx, tk.toString(), px + 10, py + 52 * u, 42 * u, "#fff", "left", "800", true)
             text(ctx, "km/h", px + 12, py + 66 * u, 10 * u, "rgba(255,255,255,0.7)", "left", "700")
@@ -347,7 +382,7 @@ class Hud {
             val ok = tg.gearState == "ok"
             rr(ctx, gx, gy, gw, gh, 10.0); ctx.fillStyle = if (ok) "rgba(53,208,127,0.9)" else "rgba(244,122,31,0.95)"; ctx.fill()
             text(ctx, tg.gear.toString(), gx + gw / 2, gy + 40 * u, 42 * u, "#fff", "center", "800", true)
-            text(ctx, "最適ギヤ", gx + gw / 2, py + 14 * u, 9 * u, "#ffc79a", "center", "800")
+            text(ctx, "最適ギヤ", gx + gw / 2, py + 14 * u, 9 * u, C_ORL, "center", "800")
             text(ctx, "${if (ok) "OK" else if (tg.gearState == "up") "▲ UP" else "▼ DOWN"}  今${c.gear}速", gx + gw, gy + gh + 13 * u, 11 * u, if (ok) "#7dffb0" else "#ffd23a", "right", "800")
             val ac = if (abs(dk) <= 6) "#7dffb0" else if (abs(dk) <= 20) "#ffd23a" else "#ff7a6a"
             text(ctx, "いま $nk", px + 10, py + 86 * u, 12 * u, "#fff", "left", "700")
@@ -386,7 +421,7 @@ class Hud {
         if (narrow) { val right = w - L.m - L.safe.r; pw = clamp(right - (posRight + 8), 150.0, pw); xL = right - pw; timingBottom = y0 + ph }
         else if (xL + pw > mapXX - 8) pw = max(170.0, mapXX - 8 - xL)
         val cx = xL + pw / 2
-        panel(ctx, cx - pw / 2, y0, pw, ph, 10.0, 0.58)
+        panel(ctx, cx - pw / 2, y0, pw, ph, 10.0, 0.66)
         val tr = S.trainer
         if (S.mode == "train" && tr != null) {
             val x0 = cx - pw / 2
@@ -402,7 +437,7 @@ class Hud {
             text(ctx, if (rep != null && !rep.aborted) "前回 ${if (rep.delta >= 0) "+" else "−"}${f2(abs(rep.delta))}s ${"★".repeat(rep.stars)}" else "前回 --", x0 + 12, y0 + 42 * u, 10.5 * u, "rgba(255,255,255,0.85)", "left", "700")
             val prog = sat(tr.runDist / tr.prep.len)
             rr(ctx, x0 + 12, y0 + 48 * u, pw - 24, 5 * u, 2.5); ctx.fillStyle = "rgba(255,255,255,0.15)"; ctx.fill()
-            rr(ctx, x0 + 12, y0 + 48 * u, max(5.0, (pw - 24) * prog), 5 * u, 2.5); ctx.fillStyle = "#ffb347"; ctx.fill()
+            rr(ctx, x0 + 12, y0 + 48 * u, max(5.0, (pw - 24) * prog), 5 * u, 2.5); ctx.fillStyle = C_HI; ctx.fill()
             return
         }
         val now = if (S.mode == "race") S.raceTime else S.time
@@ -446,23 +481,24 @@ class Hud {
             val x = x0 + mm.mx(e.car.x) * sc; val y = y0 + mm.my(e.car.y) * sc
             ctx.beginPath(); ctx.arc(x, y, 2.6, 0.0, 6.3); ctx.fillStyle = e.team.c1; ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,0.7)"; ctx.lineWidth = 0.8; ctx.stroke()
         }
-        S.ghostPose?.let { val x = x0 + mm.mx(it.x) * sc; val y = y0 + mm.my(it.y) * sc; ctx.beginPath(); ctx.arc(x, y, 3.0, 0.0, 6.3); ctx.fillStyle = "rgba(120,220,255,0.9)"; ctx.fill() }
+        S.ghostPose?.let { val x = x0 + mm.mx(it.x) * sc; val y = y0 + mm.my(it.y) * sc; ctx.beginPath(); ctx.arc(x, y, 3.0, 0.0, 6.3); ctx.fillStyle = ghostDot; ctx.fill() }
         val px = x0 + mm.mx(pl.car.x) * sc; val py = y0 + mm.my(pl.car.y) * sc
-        ctx.beginPath(); ctx.arc(px, py, 4.4, 0.0, 6.3); ctx.fillStyle = "#ff7a1a"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke()
+        ctx.beginPath(); ctx.arc(px, py, 4.4, 0.0, 6.3); ctx.fillStyle = C_OR; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.stroke()
         mapBottom = y0 + mh + 6; mapX = px0; mapW = pw
     }
 
     private fun drawBoard(ctx: Ctx2D, L: Layout, S: Session, pl: Entry, u: Double) {
         val order = S.order; val n = order.size; if (n < 2) return
-        val rows = min(if (L.h < 380) 3 else 5, n)
-        val start = (pl.pos - 1 - rows / 2).coerceIn(0, n - rows)
         val rh = 15 * u; val bw = mapW + 8; val x0 = mapX - 4; val y0 = mapBottom + 2
-        if (y0 + rows * rh > L.shiftUp.y - 6 && L.shiftUp.x > L.w / 2) return
-        if (y0 + rows * rh > L.shiftDown.y - 6 && L.shiftDown.x > L.w / 2) return
+        // シフトのボタンまでに入る行数だけ出す (縦長のコースはミニマップが高いので、5 行は入らないことがある)
+        var limit = L.h; if (L.shiftUp.x > L.w / 2) limit = min(limit, L.shiftUp.y - 6); if (L.shiftDown.x > L.w / 2) limit = min(limit, L.shiftDown.y - 6)
+        val rows = min(min(if (L.h < 380) 3 else 5, n), floor((limit - y0) / rh).toInt()).let { if (it % 2 == 0) it - 1 else it }   // 奇数にして自分を真ん中に
+        if (rows < 1) return
+        val start = (pl.pos - 1 - rows / 2).coerceIn(0, n - rows)
         panel(ctx, x0, y0, bw, rows * rh + 6, 8.0, 0.5)
         for (k in 0 until rows) {
             val e = order[start + k]; val y = y0 + 3 + k * rh
-            if (e === pl) { rr(ctx, x0 + 2, y, bw - 4, rh, 4.0); ctx.fillStyle = "rgba(255,140,30,0.35)"; ctx.fill() }
+            if (e === pl) { rr(ctx, x0 + 2, y, bw - 4, rh, 4.0); ctx.fillStyle = accRow; ctx.fill() }
             text(ctx, e.pos.toString(), x0 + 20 * u, y + rh * 0.75, 11 * u, "#fff", "right", "800")
             ctx.fillStyle = e.team.c1; ctx.fillRect(x0 + 24 * u, y + 3, 3.0, rh - 6)
             text(ctx, e.d.short, x0 + 31 * u, y + rh * 0.75, 11 * u, if (e.retired) "rgba(255,255,255,0.4)" else "#fff", "left", "700")

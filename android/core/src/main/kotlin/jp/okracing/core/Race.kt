@@ -58,13 +58,18 @@ fun estimateQualiTime(d: DriverInfo, team: Team, diff: String, wet: Double, base
 
 fun fmtTime(t0: Double?, showMin: Boolean = true): String {
     if (t0 == null || !t0.isFinite()) return "-:--.---"
-    val neg = t0 < 0; val t = abs(t0)
-    val m = floor(t / 60).toInt(); val s = t - m * 60
-    val s3 = fixed(s, 3); val ss = if (s3.length < 6) "0".repeat(6 - s3.length) + s3 else s3   // "%06.3f"
-    return (if (neg) "-" else "") + (if (showMin || m != 0) "$m:$ss" else s3)
+    // 先に 1/1000 秒へ丸めてから分と秒に分ける (秒だけ丸めると 59.9996 が "0:60.000" になる)
+    val neg = t0 < 0; val ms = Math.round(abs(t0) * 1000)
+    val m = ms / 60000; val s3 = fixed((ms % 60000) / 1000.0, 3)
+    val ss = if (s3.length < 6) "0".repeat(6 - s3.length) + s3 else s3   // "%06.3f"
+    return (if (neg) "-" else "") + (if (showMin || m != 0L) "$m:$ss" else s3)
 }
 
 const val GHOST_DT = 0.1
+/** ピットレーンの制限速度 [m/s] */
+const val PIT_LIMIT = 100 / 3.6
+/** 天候が変わる何秒前に予告を出すか */
+const val FORECAST_S = 30.0
 class Ghost(val dt: Double, val lap: Double, val x: ArrayList<Double>, val y: ArrayList<Double>, val h: ArrayList<Double>, val trace: List<Double>?) {
     fun toJson(): Map<String, Any?> = mapOf("dt" to dt, "lap" to lap, "x" to x.map { Math.round(it * 100) / 100.0 }, "y" to y.map { Math.round(it * 100) / 100.0 }, "h" to h.map { Math.round(it * 1000) / 1000.0 }, "trace" to trace)
     companion object {
@@ -104,7 +109,8 @@ class SessionOpts(
     var reference: Reference? = null, var trainSection: Int = 0, var solo: Boolean = false,
 )
 
-class ResultRow(val di: Int, val pos0: Int, val name: String, val team: String, val no: Int, val laps: Int, val time: Double?, val best: Double?, val stops: Int, val dnf: Boolean, val player: Boolean, val penalty: Double) { var pos = pos0 }
+class ResultRow(val di: Int, val pos0: Int, val name: String, val team: String, val no: Int, val laps: Int, val time: Double?, val best: Double?, val stops: Int, val dnf: Boolean, val player: Boolean, val penalty: Double,
+                val est: Boolean = false /* 自分のゴール後もまだ走っている車の、推定の順位とタイム */) { var pos = pos0 }
 
 class PlayerInput { var throttle = 0.0; var brake = 0.0; var steer = 0.0 }
 
@@ -117,7 +123,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
     var finishedCount = 0; var leaderFinished = false
     val env = Env(T, noDamage = !opts.damage)
     var wet = 0.0; var rain = 0.0; var rainTarget = 0.0
-    private class WPlan(val t: Double, val rain: Double) { var done = false }
+    private class WPlan(val t: Double, val rain: Double) { var done = false; var told = false }
     private var weatherPlan: ArrayList<WPlan>? = null
     val entries = ArrayList<Entry>()
     lateinit var player: Entry
@@ -232,7 +238,10 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         val racing = state == "green" || state == "finished"
         if (state == "green") raceTime += dt
 
-        weatherPlan?.let { if (state == "green") for (w in it) if (!w.done && raceTime >= w.t) { w.done = true; rainTarget = w.rain; emit("weather") { rain = w.rain } } }
+        weatherPlan?.let { if (state == "green") for (w in it) {
+            if (!w.told && raceTime >= w.t - FORECAST_S) { w.told = true; emit("forecast") { rain = w.rain } }   // タイヤ交換を考える時間を作るための予告
+            if (!w.done && raceTime >= w.t) { w.done = true; rainTarget = w.rain; emit("weather") { rain = w.rain } }
+        } }
         if (mode != "train") {
             rain += clamp(rainTarget - rain, -dt * 0.03, dt * 0.03)
             wet = sat(wet + (rain * 0.016 - (1 - rain) * (if (rain > 0.05) 0.001 else 0.0032)) * dt)
@@ -353,13 +362,14 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         if (mode == "race") {
             for (e in entries) {
                 e.blue = false
-                if (e.ai == null || e.out) continue
+                if (e.out || (e.ai == null && !e.isPlayer)) continue
+                val reach = if (e.ai == null) 70.0 else 28.0   // 自車は表示だけ (早めに知らせる)。AI は 28m で道を譲る
                 for (o in entries) {
                     if (o === e || o.out || o.pit != null) continue
                     val lapDiff = o.dist - e.dist
-                    if (lapDiff > T.length * 0.6) { val gap = T.sDiff(e.car.s, o.car.s); if (gap > 0 && gap < 28) { e.blue = true; break } }
+                    if (lapDiff > T.length * 0.6) { val gap = T.sDiff(e.car.s, o.car.s); if (gap > 0 && gap < reach) { e.blue = true; break } }
                 }
-                if (!e.blue && e.pit == null && e.car.dmgF + e.car.dmgR + e.car.dmgS > 0.3) {
+                if (!e.blue && e.ai != null && e.pit == null && e.car.dmgF + e.car.dmgR + e.car.dmgS > 0.3) {
                     for (o in entries) {
                         if (o === e || o.out || o.pit != null) continue
                         val gap = T.sDiff(e.car.s, o.car.s)
@@ -486,7 +496,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
     }
     private fun updatePit(e: Entry, dt: Double) {
         val P = T.pit; val p = e.pit!!; val c = e.car; val L = T.length
-        val limit = 100 / 3.6
+        val limit = PIT_LIMIT
         p.total += dt
         val toBox = T.sDiff(p.box, p.s % L)
         var vt: Double
@@ -621,13 +631,32 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
     }
 
     // ---------- 終了処理 ----------
+    /** まだ走っている車が次にコントロールラインを通る時刻の見込み [s] (ペナルティ込み) */
+    private fun projectedFinish(e: Entry): Double {
+        val L = T.length; val s = mod(e.dist, L); val pit = e.pit
+        val prof = e.ai?.profile
+        var full = 0.0; var rem = 0.0
+        if (prof != null) {
+            // 残りの区間を AI の「地点ごとの速さ」で走る時間。実際のベストラップとの比で補正する
+            val ds = L / T.N
+            for (i in 0 until T.N) {
+                val v = max(8.0, prof[i].toDouble()); full += ds / v
+                if ((i + 1) * ds > s) rem += min(ds, (i + 1) * ds - s) / (if (pit != null) min(v, PIT_LIMIT) else v)
+            }
+            rem *= e.bestLap?.let { clamp(it / full, 0.9, 1.25) } ?: 1.03
+        } else rem = (L - s) / max(20.0, e.dist / max(1.0, raceTime))
+        val stop = if (pit != null && pit.state == "service") max(0.0, pit.timer) else 0.0
+        return raceTime + rem + stop + e.penalty
+    }
     fun finishSession() {
         resultsReady = true; state = "finished"
         val pl = player
         if (mode == "race") {
             val rows = order.map { e ->
-                ResultRow(e.di, 0, e.d.name, e.team.name, e.d.no, if (e.finished) e.lapsDone else max(0, floor(e.dist / T.length).toInt()),
-                    if (e.finished) e.finishTime else null, e.bestLap, e.pitStops, e.retired, e.isPlayer, e.penalty)
+                // 自分が先にゴールしたとき、まだ走っている車は次にラインを通る時刻を今のペースから推定して順位表を完成させる
+                val est = pl.finished && !e.finished && !e.retired && !e.out && e.dist > 0
+                ResultRow(e.di, 0, e.d.name, e.team.name, e.d.no, if (e.finished) e.lapsDone else max(0, floor(e.dist / T.length).toInt() + (if (est) 1 else 0)),
+                    if (e.finished) e.finishTime else if (est) projectedFinish(e) else null, e.bestLap, e.pitStops, e.retired && !e.finished, e.isPlayer, e.penalty, est)
             }
             val fin = rows.filter { it.time != null && !it.dnf }.sortedWith { a, b -> if (b.laps != a.laps) b.laps - a.laps else a.time!!.compareTo(b.time!!) }
             val run = rows.filter { it.time == null && !it.dnf }; val dnf = rows.filter { it.dnf }.sortedByDescending { it.laps }

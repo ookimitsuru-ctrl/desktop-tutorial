@@ -26,8 +26,10 @@ class ScreenTest {
         var t = 0.0
         while (t < sec) {
             if (drv != null) { val S = g.session!!; if (S.state == "green") { drv.update(1.0 / 60, S.wet, S.cars, DriveInfo()); g.input.padThr = S.player.car.throttle; g.input.padBrk = S.player.car.brake } }
+            g.drawEnabled = sec - t < 0.4   // 撮影の直前だけ描く (描き続ける検査は AutoTestRun で行う)
             g.frame(ctx, 1.0 / 60); t += 1.0 / 60
         }
+        g.drawEnabled = true
     }
     private fun tap(g: Game, x: Double, y: Double) { g.touchDown(0, x, y); g.touchUp(0, x, y); g.frame(ctx, 1.0 / 60) }
 

@@ -70,8 +70,9 @@ export function estimateQualiTime(d, team, diff, wet, base = 102.3) {
 
 export function fmtTime(t, showMin = true) {
   if (t == null || !isFinite(t)) return '-:--.---';
-  const neg = t < 0; t = Math.abs(t);
-  const m = Math.floor(t / 60), s = t - m * 60;
+  // 先に 1/1000 秒へ丸めてから分と秒に分ける (秒だけ丸めると 59.9996 が "0:60.000" になる)
+  const neg = t < 0; const ms = Math.round(Math.abs(t) * 1000);
+  const m = Math.floor(ms / 60000), s = (ms % 60000) / 1000;
   const ss = s.toFixed(3).padStart(6, '0');
   return (neg ? '-' : '') + (showMin || m ? `${m}:${ss}` : s.toFixed(3));
 }

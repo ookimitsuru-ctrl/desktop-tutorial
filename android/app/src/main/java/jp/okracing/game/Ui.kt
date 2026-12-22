@@ -10,6 +10,15 @@ const val C_NAVY = "#14254f"; const val C_DIM = "#9aa5ba"; const val C_TXT = "#f
 const val UFONT = "Roboto Condensed"
 /** UI のアクセント色 (標準版はオレンジ、オリジナル版は水色)。Web 版の CSS 変数 --or に当たる */
 var C_OR = "#f47a1f"
+/** 小見出しの色と、目立たせる数値の色 (版ごと) */
+var C_ORL = "#ffc79a"; var C_HI = "#ffb347"
+/** ゴーストの色 "r,g,b"。オリジナル版は自車が水色なので、見分けのつく紫にする */
+var C_GHOST = "120,220,255"
+fun applyVariantColors(original: Boolean) {
+    C_OR = if (original) "#2fb3e3" else "#f47a1f"; C_ORL = if (original) "#a9e1f7" else "#ffc79a"; C_HI = if (original) "#6fd2f5" else "#ffb347"
+    C_GHOST = if (original) "214,150,255" else "120,220,255"
+}
+const val C_WARN = "#d8402f"
 fun accentA(a: Double): Int { val c = Ctx2D.color(C_OR); return android.graphics.Color.argb((a * 255).roundToInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)) }
 
 class Hit(val x: Double, val y: Double, val w: Double, val h: Double, val act: () -> Unit, val drag: ((Double) -> Unit)? = null)
@@ -69,7 +78,7 @@ abstract class Item { abstract fun height(ctx: Ctx2D, w: Double): Double; abstra
 class Heading(val text: String, val small: String? = null) : Item() {
     override fun height(ctx: Ctx2D, w: Double) = 34.0
     override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
-        setFont(ctx, 12.0, "800"); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#ffc79a"
+        setFont(ctx, 12.0, "800"); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = C_ORL
         ctx.fillText(text, x, y + 28); val tw = ctx.measureText(text)
         if (small != null) { setFont(ctx, 11.0, "600"); ctx.fillStyle = C_DIM; ctx.fillText(small, x + tw + 8, y + 28) }
     }
@@ -118,14 +127,14 @@ class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val on
 }
 fun ellipsize(ctx: Ctx2D, s: String, w: Double): String { if (ctx.measureText(s) <= w) return s; var t = s; while (t.isNotEmpty() && ctx.measureText("$t…") > w) t = t.dropLast(1); return "$t…" }
 
-class Btn(val label: String, val go: Boolean = false, val act: () -> Unit)
+class Btn(val label: String, val go: Boolean = false, val warn: Boolean = false, val act: () -> Unit)
 /** ボタンの並び (.btns): 最小幅 150 で等分 */
 class Btns(val list: List<Btn>, val minW: Double = 150.0) : Item() {
     private fun cols(w: Double) = max(1, min(list.size, floor((w + 8) / (minW + 8)).toInt()))
     override fun height(ctx: Ctx2D, w: Double): Double { val r = ceil(list.size / cols(w).toDouble()).toInt(); return r * 44.0 - 8 + 20 }
     override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
         val c = cols(w); val bw = (w - 8 * (c - 1)) / c
-        list.forEachIndexed { k, b -> val bx = x + (k % c) * (bw + 8); val by = y + 10 + (k / c) * 44.0; ui.textButton(ctx, bx, by, bw, 36.0, b.label, b.go, 14.0, b.act) }
+        list.forEachIndexed { k, b -> val bx = x + (k % c) * (bw + 8); val by = y + 10 + (k / c) * 44.0; ui.textButton(ctx, bx, by, bw, 36.0, b.label, b.go, 14.0, b.warn, b.act) }
     }
 }
 class Card(val en: String, val name: String, val desc: String, val act: () -> Unit)
@@ -142,7 +151,7 @@ class Cards(val list: List<Card>, val screenH: Double, val screenW: Double) : It
             ctx.beginPath(); ctx.roundRect(cx, cy, cw, h, 9.0); ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 1.0; ctx.stroke()
             ctx.fillStyle = C_OR; ctx.fillRect(cx, cy + 2, 4.0, h - 4)
             ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
-            setFont(ctx, 10.0, "800"); ctx.fillStyle = "#ffc79a"; ctx.fillText(cd.en.toCharArray().joinToString(" "), cx + 14, cy + 22)
+            setFont(ctx, 10.0, "800"); ctx.fillStyle = C_ORL; ctx.fillText(cd.en.toCharArray().joinToString(" "), cx + 14, cy + 22)
             val nsz = clamp(screenH * 0.048, 17.0, 24.0); setFont(ctx, nsz, "900", true); ctx.fillStyle = "#fff"
             val nl = wrapText(ctx, cd.name, cw - 24); nl.forEachIndexed { q, l -> ctx.fillText(l, cx + 14, cy + 26 + nsz * (1 + q * 1.1)) }
             if (screenH > 380) { setFont(ctx, 12.0, "500"); ctx.fillStyle = C_DIM; wrapText(ctx, cd.desc, cw - 24).forEachIndexed { q, l -> val ly = cy + 34 + nsz * (nl.size * 1.1) + 16 + q * 17.4; if (ly < cy + h - 4) ctx.fillText(l, cx + 14, ly) } }
@@ -153,18 +162,31 @@ class TrackBtn(val name: String, val small: String, val sel: Boolean, val act: (
 class TrackRow(val label: String, val list: List<TrackBtn>) : Item() {
     override fun height(ctx: Ctx2D, w: Double) = 48.0
     override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
-        setFont(ctx, 11.0, "800"); ctx.fillStyle = "#ffc79a"; ctx.textAlign = "left"; ctx.textBaseline = "middle"
+        setFont(ctx, 11.0, "800"); ctx.fillStyle = C_ORL; ctx.textAlign = "left"; ctx.textBaseline = "middle"
         ctx.fillText(label, x, y + 28); val lw = ctx.measureText(label) + 12
         val bw = (w - lw - 8 * (list.size - 1)) / list.size
+        setFont(ctx, 10.5, "600"); val smallW = list.maxOf { ctx.measureText(it.small) }
+        setFont(ctx, 14.0, "700", true); val nameW = list.maxOf { ctx.measureText(it.name) }
+        // 名前と距離が横に並ばないときは、名前を省略せずに 2 段で見せる (入りきるまで字を少し小さくする)
+        val stacked = nameW > bw - smallW - 26
+        val ns = if (stacked) clamp(14.0 * (bw - 16) / nameW, 10.5, 13.5) else 14.0
         list.forEachIndexed { k, b ->
             val bx = x + lw + k * (bw + 8)
             ui.button(ctx, bx, y + 10, bw, 36.0, b.sel, b.act)
-            setFont(ctx, 10.5, "600"); val sw = ctx.measureText(b.small)
-            setFont(ctx, 14.0, "700", true); val nm = ellipsize(ctx, b.name, bw - sw - 26); val nw = ctx.measureText(nm)
-            val tx = bx + (bw - nw - sw - 8) / 2
-            ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(nm, tx, y + 28)
-            setFont(ctx, 10.5, "600"); ctx.fillStyle = C_DIM; ctx.fillText(b.small, tx + nw + 8, y + 29)
+            ctx.textBaseline = "middle"
+            if (stacked) {
+                ctx.textAlign = "center"
+                setFont(ctx, ns, "700", true); ctx.fillStyle = "#fff"; ctx.fillText(ellipsize(ctx, b.name, bw - 10), bx + bw / 2, y + 22)
+                setFont(ctx, 10.0, "600"); ctx.fillStyle = C_DIM; ctx.fillText(b.small, bx + bw / 2, y + 37)
+            } else {
+                setFont(ctx, 10.5, "600"); val sw = ctx.measureText(b.small)
+                setFont(ctx, 14.0, "700", true); val nw = ctx.measureText(b.name)
+                val tx = bx + (bw - nw - sw - 8) / 2
+                ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(b.name, tx, y + 28)
+                setFont(ctx, 10.5, "600"); ctx.fillStyle = C_DIM; ctx.fillText(b.small, tx + nw + 8, y + 29)
+            }
         }
+        ctx.textAlign = "left"
         ctx.textBaseline = "alphabetic"
     }
 }
@@ -198,6 +220,23 @@ class Table(val head: List<Cell>, val rows: List<List<Cell>>, val me: Set<Int> =
                 c.small?.let { setFont(ctx, 10.5 * sc, "500"); ctx.fillStyle = C_DIM; ctx.fillText(it, xx + 6 + ctx.measureText(tx) + 16, ry + 17) }
                 xx += cw[k]
             }
+        }
+    }
+}
+/** 結果画面の要約: 小さな見出しと大きな数字の並び */
+class Stats(val list: List<Cell>) : Item() {
+    override fun height(ctx: Ctx2D, w: Double) = 62.0
+    override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
+        val gap = 6.0; val bw = (w - gap * (list.size - 1)) / list.size
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
+        list.forEachIndexed { k, c ->
+            val bx = x + k * (bw + gap)
+            ctx.beginPath(); ctx.roundRect(bx, y + 6, bw, 48.0, 9.0); ctx.fillStyle = "rgba(255,255,255,0.05)"; ctx.fill()
+            setFont(ctx, 10.0, "700"); ctx.fillStyle = C_DIM; ctx.fillText(ellipsize(ctx, c.small ?: "", bw - 16), bx + 10, y + 21)
+            var s = 17.0; setFont(ctx, s, "800", true)
+            while (s > 11 && ctx.measureText(c.text) > bw - 18) { s -= 1; setFont(ctx, s, "800", true) }
+            ctx.fillStyle = when (c.cls) { "ok" -> "#7dffb0"; "bad" -> "#ff8a7a"; "best" -> "#d7a6ff"; else -> "#fff" }
+            ctx.fillText(ellipsize(ctx, c.text, bw - 16), bx + 10, y + 44)
         }
     }
 }
@@ -245,7 +284,7 @@ class Custom(val h: Double, val fn: (Ctx2D, UiRoot, Double, Double, Double) -> U
     override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) = fn(ctx, ui, x, y, w)
 }
 
-class HeadBtn(val label: String, val go: Boolean = false, val act: () -> Unit)
+class HeadBtn(val label: String, val go: Boolean = false, val warn: Boolean = false, val act: () -> Unit)
 class Screen(val title: String, val em: String = "", val back: (() -> Unit)? = null, val backLabel: String = "‹ 戻る", val right: List<HeadBtn> = emptyList(),
              val items: List<Item> = emptyList(), val width: String = "wide", val footer: List<Btn> = emptyList(), val headerExtra: String? = null, val logoHeader: Boolean = false)
 
@@ -265,12 +304,12 @@ class UiRoot {
         ctx.fillStyle = if (sel) accentA(0.3) else if (pr) "rgba(255,255,255,0.16)" else "rgba(255,255,255,0.07)"; ctx.fill()
         ctx.strokeStyle = if (sel) accent else "rgba(255,255,255,0.14)"; ctx.lineWidth = if (sel) 2.0 else 1.0; ctx.stroke()
     }
-    fun textButton(ctx: Ctx2D, x: Double, y: Double, w: Double, h: Double, label: String, go: Boolean, size: Double = 14.0, act: () -> Unit) {
+    fun textButton(ctx: Ctx2D, x: Double, y: Double, w: Double, h: Double, label: String, go: Boolean, size: Double = 14.0, warn: Boolean = false, act: () -> Unit) {
         val hit = Hit(x, y, w, h, act); hits.add(hit)
         val pr = pressed?.let { it.x == x && it.y == y } == true
         ctx.beginPath(); ctx.roundRect(x, y, w, h, 9.0)
-        ctx.fillStyle = if (go) accent else if (pr) "rgba(255,255,255,0.16)" else "rgba(255,255,255,0.07)"; ctx.fill()
-        if (!go) { ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 1.0; ctx.stroke() }
+        ctx.fillStyle = if (warn) C_WARN else if (go) accent else if (pr) "rgba(255,255,255,0.16)" else "rgba(255,255,255,0.07)"; ctx.fill()
+        if (!go && !warn) { ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 1.0; ctx.stroke() }
         setFont(ctx, size, "700"); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(ellipsize(ctx, label, w - 12), x + w / 2, y + h / 2 + 1); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"
     }
     fun headBtnWidth(ctx: Ctx2D, b: HeadBtn): Double { setFont(ctx, 14.0, "700"); return ctx.measureText(b.label) + 28 }
@@ -299,15 +338,15 @@ class UiRoot {
         ctx.fillStyle = hg; ctx.fillRect(px, py, pw, hh); ctx.fillStyle = "rgba(255,255,255,0.14)"; ctx.fillRect(px, py + hh, pw, 1.0)
         var lx = px + 14; var rx = px + pw - 14
         val by = py + (hh - 34) / 2
-        sc.back?.let { b -> val bw = 70.0; textButton(ctx, lx, by, bw, 34.0, sc.backLabel, false, 14.0, b); lx += bw + 10 }
-        for (b in sc.right.reversed()) { val bw = headBtnWidth(ctx, b); textButton(ctx, rx - bw, by, bw, 34.0, b.label, b.go, 14.0, b.act); rx -= bw + 8 }
+        sc.back?.let { b -> val bw = 70.0; textButton(ctx, lx, by, bw, 34.0, sc.backLabel, false, 14.0, false, b); lx += bw + 10 }
+        for (b in sc.right.reversed()) { val bw = headBtnWidth(ctx, b); textButton(ctx, rx - bw, by, bw, 34.0, b.label, b.go, 14.0, b.warn, b.act); rx -= bw + 8 }
         if (sc.logoHeader) { drawLogo(ctx, lx + 92, py + hh / 2 + 10, 26.0, accent); lx += 200 }
         else {
             val ts = clamp(H * 0.046, 17.0, 24.0)
             setFont(ctx, ts, "900", true); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"
             val t = ellipsize(ctx, sc.title, rx - lx - 20); ctx.fillText(t, lx, py + hh / 2 + 1)
             val tw = ctx.measureText(t)
-            if (sc.em.isNotEmpty() && lx + tw + 30 < rx) { setFont(ctx, ts * 0.5, "700"); ctx.fillStyle = "#ffc79a"; ctx.fillText(ellipsize(ctx, sc.em.toCharArray().joinToString(" "), rx - lx - tw - 30), lx + tw + ts * 0.8, py + hh / 2 + 2) }
+            if (sc.em.isNotEmpty() && lx + tw + 30 < rx) { setFont(ctx, ts * 0.5, "700"); ctx.fillStyle = C_ORL; ctx.fillText(ellipsize(ctx, sc.em.toCharArray().joinToString(" "), rx - lx - tw - 30), lx + tw + ts * 0.8, py + hh / 2 + 2) }
             ctx.textBaseline = "alphabetic"
         }
         sc.headerExtra?.let { setFont(ctx, clamp(H * 0.028, 11.0, 14.0), "600"); ctx.fillStyle = C_DIM; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(ellipsize(ctx, it, rx - lx - 10), rx, py + hh / 2); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic" }
@@ -326,7 +365,7 @@ class UiRoot {
         if (maxScroll > 0) { val sh = bodyH * bodyH / contentH; val sy = top + (bodyH - sh) * scroll / maxScroll; ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.beginPath(); ctx.roundRect(px + pw - 5, sy, 3.0, sh, 1.5); ctx.fill() }
         if (sc.footer.isNotEmpty()) {
             val fw = (pw - 28 - 8 * (sc.footer.size - 1)) / sc.footer.size
-            sc.footer.forEachIndexed { k, b -> textButton(ctx, px + 14 + k * (fw + 8), py + ph - 14 - 34, fw, 34.0, b.label, b.go, 13.0, b.act) }
+            sc.footer.forEachIndexed { k, b -> textButton(ctx, px + 14 + k * (fw + 8), py + ph - 14 - 34, fw, 34.0, b.label, b.go, 13.0, b.warn, b.act) }
         }
         ctx.restore()
         if (vel != 0.0) { scroll = clamp(scroll - vel, 0.0, maxScroll); vel *= 0.92; if (abs(vel) < 0.2) vel = 0.0 }

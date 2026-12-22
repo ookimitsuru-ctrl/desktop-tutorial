@@ -109,11 +109,28 @@ object CarSprite {
         }
         if (ghost) {
             g.globalCompositeOperation = "source-in"; g.setTransform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-            g.fillStyle = "rgba(120,220,255,0.55)"; g.fillRect(0.0, 0.0, cv.width.toDouble(), cv.height.toDouble())
+            g.fillStyle = "rgba($C_GHOST,0.58)"; g.fillRect(0.0, 0.0, cv.width.toDouble(), cv.height.toDouble())
         }
         val s = Spr(cv.bmp, SW, SH)
         cache[key] = s
         return s
+    }
+
+    private val ghostTyre by lazy { "rgba($C_GHOST,0.42)" }
+    /** 車の影 (車体とタイヤの形の黒い影。全チーム共通で 1 枚だけ作る) */
+    private val shadowSpr by lazy {
+        val cv = OffCanvas((SW * SPR_SCALE).roundToInt(), (SH * SPR_SCALE).roundToInt()); val g = cv.ctx
+        g.drawImage(sprite(TEAMS[0]).bmp, 0.0, 0.0, cv.width.toDouble(), cv.height.toDouble())
+        g.translate(cv.width / 2.0, cv.height / 2.0); g.scale(SPR_SCALE, SPR_SCALE); g.fillStyle = "#000"
+        for (w in WHEELS) { g.beginPath(); g.roundRect(w[0] - w[2] / 2, w[1] - w[3] / 2, w[2], w[3], 0.09); g.fill() }
+        g.globalCompositeOperation = "source-in"; g.setTransform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        g.fillStyle = "rgba(0,0,0,0.34)"; g.fillRect(0.0, 0.0, cv.width.toDouble(), cv.height.toDouble())
+        Spr(cv.bmp, SW, SH)
+    }
+    /** 影の向きは立体交差や木の影と同じ (ワールド座標の +x +y 側)。車体より先に描く */
+    fun drawShadow(ctx: Ctx2D, x: Double, y: Double, yaw: Double) {
+        val sp = shadowSpr
+        ctx.save(); ctx.translate(x + 0.2, y + 0.3); ctx.rotate(yaw); ctx.drawImage(sp.bmp, -sp.w / 2, -sp.h / 2, sp.w, sp.h); ctx.restore()
     }
 
     /** タイヤ位置 [x, y, 長さ, 幅, 操舵するか] */
@@ -126,7 +143,7 @@ object CarSprite {
         for (k in 0 until 4) {
             val w = WHEELS[k]
             ctx.save(); ctx.translate(w[0], w[1]); if (w[4] != 0.0) ctx.rotate(delta)
-            ctx.fillStyle = if (ghost) "rgba(120,220,255,0.4)" else "#101113"
+            ctx.fillStyle = if (ghost) ghostTyre else "#101113"
             val hl = w[2] / 2; val hw = w[3] / 2
             ctx.beginPath(); ctx.roundRect(-hl, -hw, w[2], w[3], 0.09); ctx.fill()
             if (!ghost) {

@@ -20,11 +20,20 @@ class GameView(context: Context, private val game: Game) : SurfaceView(context),
     @Volatile private var safe = Safe()
     private val ctx = Ctx2D(android.graphics.Canvas())
 
+    // 振動 (端末の「タッチ操作の振動」の設定に従う。権限は要らない)。番号は Game.HAPTIC_*
+    private val hapticRun = intArrayOf(
+        HapticFeedbackConstants.VIRTUAL_KEY,                                                              // シフト
+        if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS,   // 受け付けないシフト
+        HapticFeedbackConstants.LONG_PRESS,                                                               // 接触・クラッシュ
+        HapticFeedbackConstants.CLOCK_TICK,                                                               // タイヤのロック
+    ).map { c -> Runnable { performHapticFeedback(c) } }
+
     init {
         holder.addCallback(this)
         isFocusable = true; isFocusableInTouchMode = true
         game.onResolution = { post { applyResolution() } }
         game.onFrameRate = { post { applyFrameRate() } }
+        game.onHaptic = { k -> post(hapticRun[k]) }
     }
 
     // ---- フレームレート ----

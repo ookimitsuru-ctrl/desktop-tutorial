@@ -147,7 +147,7 @@ private class Voice(val kind: String, val freq: Double, val dur: Double, val vol
 
 class GameAudio {
     @Volatile var ready = false
-    private var track: AudioTrack? = null
+    @Volatile private var track: AudioTrack? = null
     private var thread: Thread? = null
     @Volatile private var running = false
     private val noise = FloatArray(SR * 2) { (Math.random() * 2 - 1).toFloat() }
@@ -176,13 +176,16 @@ class GameAudio {
         if (offline) return
         if (track != null) { if (!running) start(); return }
         build()
+        track = newTrack()
+        ready = true
+        start()
+    }
+    private fun newTrack(): AudioTrack {
         val minBuf = AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
-        track = AudioTrack.Builder()
+        return AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(SR).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setBufferSizeInBytes(max(minBuf, BLOCK * 4 * 16)).setTransferMode(AudioTrack.MODE_STREAM).build()
-        ready = true
-        start()
     }
     private fun start() {
         val tr = track ?: return
@@ -215,7 +218,19 @@ class GameAudio {
         }
         return buf
     }
-    private fun loop(tr: AudioTrack) { while (running) { val b = renderBlock(); tr.write(b, 0, b.size) } }
+    private fun loop(tr0: AudioTrack) {
+        var tr = tr0
+        while (running) {
+            val b = renderBlock()
+            if (tr.write(b, 0, b.size) >= 0) continue
+            // 出力先が使えなくなった (イヤホンの抜き差しなど)。待たずに回り続けると CPU を使い切るので、少し待って作り直す
+            try { Thread.sleep(200) } catch (e: InterruptedException) { }
+            if (!running) break
+            val n = try { newTrack() } catch (e: Throwable) { continue }
+            try { n.play() } catch (e: Throwable) { n.release(); continue }   // まだ使えない: 次の周でもう一度
+            track = n; try { tr.release() } catch (e: Throwable) { }; tr = n
+        }
+    }
 
     private fun setEngine(e: Engine, rpm: Double, load: Double, gain: Double, pan: Double = 0.0) {
         val f = clamp(rpm, 1500.0, 14500.0) / 60 * 5

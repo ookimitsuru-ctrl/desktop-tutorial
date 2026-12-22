@@ -251,6 +251,7 @@ class Renderer(var T: Track, var line: RacingLine) {
         for (gx in 0 until treeNX) for (gy in 0 until treeNY) treeGrid[(gx + treeX0) * 100003L + (gy + treeY0)]?.let { treeArr[gx * treeNY + gy] = it.toTypedArray() }
     }
 
+    private lateinit var glowDisc: Bitmap; private lateinit var glowRed: Bitmap; private lateinit var glowFlame: Bitmap
     private fun buildSprites() {
         val cols = arrayOf(arrayOf("#1f5a2a", "#2f7a36", "#4a9a48"), arrayOf("#24522a", "#356f33", "#5c9a4a"), arrayOf("#1d4a30", "#2c6a40", "#49905a"))
         for (k in 0 until 3) {
@@ -267,6 +268,7 @@ class Renderer(var T: Track, var line: RacingLine) {
             g.fillStyle = gr; g.fillRect(0.0, 0.0, 32.0, 32.0); return c.bmp
         }
         partSpr.addAll(listOf(soft(235, 235, 235, 0.55), soft(196, 170, 120, 0.6), soft(80, 150, 70, 0.75), soft(215, 230, 245, 0.42), soft(255, 220, 110, 1.0)))
+        glowDisc = soft(255, 145, 50, 1.0); glowRed = soft(255, 40, 30, 1.0); glowFlame = soft(255, 190, 90, 1.0)
         val pc = OffCanvas(128, 128); val pg = pc.ctx
         pg.fillStyle = "#3f8a3c"; pg.fillRect(0.0, 0.0, 128.0, 128.0)
         val r = mulberry(9)
@@ -340,7 +342,7 @@ class Renderer(var T: Track, var line: RacingLine) {
             val dx = c.x - cam.x; val dy = c.y - cam.y
             if (dx * dx + dy * dy > R2) { lastWheel.remove(c); continue }
             val cs = cos(c.yaw); val sn = sin(c.yaw)
-            val lw = lastWheel.getOrPut(c) { DoubleArray(9) }
+            val lw = lastWheel.getOrPut(c) { DoubleArray(12) }   // 0-7 前回のタイヤ位置 8 有効 9 ブレーキの熱 10 前回のギヤ 11 排気の炎の残り時間
             val v = c.speed
             val spinR = c.kR > 0.22 && v > 2; val slideR = abs(c.saR) > 0.2 && v > 9; val lockF = c.lockedF; val slideF = abs(c.saF) > 0.3 && v > 9
             val lockR = c.kR < -0.3 && v > 6
@@ -363,6 +365,11 @@ class Renderer(var T: Track, var line: RacingLine) {
                 if (rear && wet > 0.15 && v > 14 && rnd() < wet * sat(v / 50) * 0.9)
                     addPart(3, wx - cs * 0.6, wy - sn * 0.6, -cs * v * 0.12 + (rnd() - 0.5) * 3, -sn * v * 0.12 + (rnd() - 0.5) * 3, 0.6 + wet * 0.5, 1.4 + v * 0.02, 4 + v * 0.06)
             }
+            // ブレーキディスクの熱 (高速から強く踏むほど赤く光り、離すとゆっくり冷める) と、シフトダウンのときの排気の炎
+            val heat = if (c.brake > 0.25 && v > 12 && e.pit == null) c.brake * sat(v / 75) * 2.4 * dt else 0.0
+            lw[9] = min(1.0, lw[9] + heat) * exp(-dt * 1.3)
+            if (lw[8] != 0.0 && c.gear >= 1 && c.gear < lw[10] && v > 14 && e.pit == null) lw[11] = 0.11 + rnd() * 0.06
+            lw[10] = c.gear.toDouble(); lw[11] = max(0.0, lw[11] - dt)
             lw[8] = 1.0
             if (c.vx > 66 && e.pit == null && rnd() < 0.10 + 0.25 * sat((c.fuel - 40) / 100)) {
                 val bx = c.x - cs * 1.4; val by = c.y - sn * 1.4
@@ -509,17 +516,17 @@ class Renderer(var T: Track, var line: RacingLine) {
         drawScenery(ctx, vx, vy, vr, cfg)
         val cr = T.cross
         fun onBridge(s: Double) = cr != null && abs(T.sDiff(s, cr.sHi)) < 44
-        val pl = session.player
+        val pl = session.player; val wetLight = wet > 0.2 || rain > 0.1
         fun drawCars(upper: Boolean) {
             for (e in session.entries) {
                 if (e.out || e === pl) continue
                 val c = e.car; if (onBridge(c.s) != upper) continue
                 val dx = c.x - vx; val dy = c.y - vy; if (dx * dx + dy * dy > (vr + 5) * (vr + 5)) continue
-                drawOneCar(ctx, e)
+                drawOneCar(ctx, e, wetLight)
             }
             val gp = session.ghostPose
             if (gp != null && cfg.ghost && onBridge(pl.car.s) == upper) CarSprite.drawCar(ctx, gp.x, gp.y, gp.h, 0.0, 0.0, 0.0, pl.team, ghost = true)
-            if (!pl.out && onBridge(pl.car.s) == upper) drawOneCar(ctx, pl)
+            if (!pl.out && onBridge(pl.car.s) == upper) drawOneCar(ctx, pl, wetLight)
         }
         drawCars(false)
         drawParts(ctx, false)
@@ -542,7 +549,28 @@ class Renderer(var T: Track, var line: RacingLine) {
         }
     }
 
-    private fun drawOneCar(ctx: Ctx2D, e: Entry) { val c = e.car; CarSprite.drawCar(ctx, c.x, c.y, c.yaw, c.delta, c.dmgF, c.dmgR, e.team, number = e.d.no, tyreColor = c.tyre.color) }
+    private fun drawOneCar(ctx: Ctx2D, e: Entry, wetLight: Boolean) {
+        val c = e.car
+        CarSprite.drawShadow(ctx, c.x, c.y, c.yaw)
+        CarSprite.drawCar(ctx, c.x, c.y, c.yaw, c.delta, c.dmgF, c.dmgR, e.team, number = e.d.no, tyreColor = c.tyre.color)
+        val lw = lastWheel[c]
+        val hot = if (lw != null) lw[9] else 0.0; val flame = lw != null && lw[11] > 0
+        // 雨のときは後ろの赤いライトを点滅させる (車ごとに少しずらす)
+        val light = wetLight && !e.retired && sin((time * 4 + e.di * 0.37) * TAU) > -0.2
+        if (hot < 0.12 && !flame && !light) return
+        ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.yaw)
+        if (hot >= 0.12) {
+            ctx.globalAlpha = sat((hot - 0.1) * 2.2)
+            for (k in 0 until 4) { val wh = CarSprite.WHEELS[k]; val r = if (k < 2) 0.44 else 0.34; val y = wh[1] - sign(wh[1]) * 0.16; ctx.drawImage(glowDisc, wh[0] - r, y - r, r * 2, r * 2) }
+        }
+        if (flame) {
+            val len = 0.9 + rnd() * 0.7
+            ctx.globalAlpha = 0.95; ctx.drawImage(glowFlame, -2.05 - len, -0.26, len + 0.3, 0.52)
+        }
+        if (light) { ctx.globalAlpha = 0.95; ctx.drawImage(glowRed, -2.75, -0.6, 1.2, 1.2); ctx.fillStyle = "#ff5a48"; ctx.fillRect(-2.2, -0.09, 0.1, 0.18) }
+        ctx.globalAlpha = 1.0
+        ctx.restore()
+    }
 
     private fun drawPitGround(ctx: Ctx2D, wet: Double) {
         val M = mark
