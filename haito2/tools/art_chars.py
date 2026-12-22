@@ -65,6 +65,15 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
     s.set(int(cx), int(ty + 5.5 * k), R['gold'][3])
     if cape and facing == 'up':
         s.poly([(cx - 4.5 * k, ty), (cx + 4.5 * k, ty), (cx + 5.5 * k, H - 2 * k), (cx - 5.5 * k, H - 2 * k)], cape, lo=0.2, hi=0.7)
+    # 長衣の裾（前開き・縁取り）
+    if cfg.get('coat'):
+        ct, tr = cfg['coat'], cfg.get('trim', R['gold'])
+        s.poly([(cx - 4 * k, ty + 6 * k), (cx + 4 * k, ty + 6 * k), (cx + 5 * k, H - 2.5 * k), (cx - 5 * k, H - 2.5 * k)], ct, lo=0.65, hi=0.3)
+        s.rect(cx - 5 * k, H - 3.5 * k, 10 * k, max(1, k), tr[3])
+        if facing == 'down':
+            s.rect(cx - 1 * k, ty + 7 * k, 2 * k, H - 2.5 * k - ty - 7 * k, legs[1])
+            s.rect(cx - 1 * k, ty + 1 * k, max(1, k), 4 * k, tr[3])
+        s.rect(cx - 4 * k, ty + 5.5 * k, 8 * k, max(1, k), belt[2])
     # 腕
     aw = 2.4 * k
     if pose == 'attack':
@@ -93,6 +102,20 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
             s.vrect(cx + tw / 2 - 0.8 * k, ty + 1 * k - sw * 0.5, aw, 5.5 * k, body)
             s.ellipse(cx - tw / 2 - 0.4 * k, ty + 6.8 * k + sw * 0.5, 1.3 * k, 1.3 * k, skin)
             s.ellipse(cx + tw / 2 + 0.4 * k, ty + 6.8 * k - sw * 0.5, 1.3 * k, 1.3 * k, skin)
+    if cfg.get('pauldron'):
+        pd = cfg['pauldron']
+        if facing != 'side':
+            s.ellipse(cx - tw / 2 - 0.2 * k, ty + 1.6 * k, 2.3 * k, 1.8 * k, pd)
+            if not cfg.get('one_pauldron'):
+                s.ellipse(cx + tw / 2 + 0.2 * k, ty + 1.6 * k, 2.3 * k, 1.8 * k, pd)
+        else:
+            s.ellipse(cx, ty + 1.8 * k, 2.6 * k, 2 * k, pd)
+    if cfg.get('lantern') and facing != 'up':
+        lx, lyy = cx + (3 * k if facing == 'down' else 2 * k), ty + 7 * k
+        s.rect(lx, lyy - k, 2 * k, max(1, k), R['bark'][1])
+        s.rect(lx, lyy, 2 * k, 2 * k, hx('ffd860'))
+        s.set(int(lx), int(lyy), hx('fff8d0'))
+        s.rect(lx, lyy + 2 * k, 2 * k, max(1, k), R['bark'][1])
     # 頭
     hy = 5.5 * k + bob
     hr = cfg.get('head_r', 4.6) * k
@@ -159,6 +182,40 @@ def humanoid(W, H, cfg, facing='down', frame=0, pose='walk'):
                 s.ellipse(hcx, hy - 0.8 * k, hr + 0.8 * k, hr * 0.95, hd)
                 if facing != 'up':
                     s.ellipse(hcx + (k if facing == 'side' else 0), hy + 0.6 * k, hr * 0.7, hr * 0.6, skin)
+        if cfg.get('spiky'):
+            for dx, dy in ((-0.95, 1.0), (-0.45, 1.45), (0.15, 1.6), (0.75, 1.25)):
+                s.poly([(hcx + (dx - 0.35) * hr, hy - 0.45 * hr), (hcx + dx * hr * 1.1, hy - dy * hr), (hcx + (dx + 0.35) * hr, hy - 0.45 * hr)], hair, lo=0.8, hi=0.45)
+        if cfg.get('face'):
+            # 前髪を上げて顔をはっきり見せる
+            if facing == 'down':
+                s.ellipse(hcx, hy + 1.6 * k, hr * 0.74, hr * 0.55, skin, amb=0.6)
+                s.set(int(hcx - 1 * k), int(hy), hair[2])
+                s.set(int(hcx + 1 * k), int(hy), hair[3])
+            elif facing == 'side':
+                s.ellipse(hcx + 1.9 * k, hy + 1.6 * k, hr * 0.55, hr * 0.55, skin, amb=0.6)
+        if cfg.get('ponytail'):
+            tie = cfg.get('scarf', R['red'])[3]
+            if facing == 'up':
+                s.vrect(hcx - 1.5 * k, hy - 1 * k, 3 * k, 11 * k, hair)
+                s.rect(hcx - 1.5 * k, hy - 1 * k, 3 * k, max(1, k), tie)
+            elif facing == 'side':
+                s.poly([(hcx - 3 * k, hy - 3 * k), (hcx - 7 * k, hy + 1 * k), (hcx - 6 * k, hy + 9 * k), (hcx - 4 * k, hy + 3 * k)], hair, lo=0.8, hi=0.4)
+                s.rect(hcx - 5 * k, hy - 2 * k, 2 * k, max(1, k), tie)
+            else:
+                s.vrect(hcx + hr - 0.5 * k, hy - 2 * k, 2 * k, 9 * k, hair)
+                s.rect(hcx + hr - 0.5 * k, hy - 2 * k, 2 * k, max(1, k), tie)
+        if cfg.get('scarf'):
+            sc = cfg['scarf']
+            s.rect(cx - 3.5 * k, ty - 0.2 * k, 7 * k, max(1, k), sc[3])
+            s.rect(cx - 3.5 * k, ty + 0.8 * k, 7 * k, max(1, k), sc[2])
+            if facing == 'down':
+                s.vrect(cx - 3.5 * k, ty + 1.5 * k, 2 * k, 4 * k, sc)
+            elif facing == 'up':
+                s.vrect(cx + (1.8 if cfg.get('ponytail') else 0.5) * k, ty + 1 * k, 2.2 * k, 8 * k, sc)
+                if cfg.get('ponytail'):
+                    s.vrect(hcx - 1.5 * k, hy, 3 * k, 10 * k, hair)
+            else:
+                s.poly([(cx - 2 * k, ty), (cx - 8 * k, ty + 2 * k), (cx - 7 * k, ty + 5 * k), (cx - 2 * k, ty + 2 * k)], sc)
         if facing == 'down':
             eye(s, int(hcx - 2 * k), int(hy + 1 * k), cfg.get('eyeglow'), big=k > 1.6)
             eye(s, int(hcx + 1.3 * k), int(hy + 1 * k), cfg.get('eyeglow'), big=k > 1.6)
@@ -212,6 +269,18 @@ HERO_ALTS = {
     'C': dict(skin=R['skin'], hair=ramp('5a3a0a', '8a6414', 'c4961e', 'f0c850', 'fff0a0'), hair_style='short',
               body=R['steel'], legs=R['navy'], cape=ramp('0c1a4a', '16308a', '2250c0', '4a82e8', '9cc0ff'),
               belt=R['gold'], boots=R['steel'], torso_w=9),
+    # D 灯守の継承者：黒髪・金縁の濃紺の長衣・灯火色の襟巻き・腰の灯籠
+    'D': dict(skin=R['skin'], hair=ramp('0c0c18', '1c1e30', '30344c', '4c5270', '7a82a4'), hair_style='short', face=True,
+              body=ramp('0c1430', '182450', '263a78', '3c56a0', '6a88cc'), coat=ramp('0c1430', '182450', '263a78', '3c56a0', '6a88cc'),
+              legs=R['ash'], belt=R['bark'], boots=R['bark'], scarf=R['lava'], lantern=True),
+    # E 焔髪の戦士：逆立つ赤髪・革鎧・片側だけの鋼の肩当て・白い襟巻き
+    'E': dict(skin=R['skin'], hair=ramp('4a0c0a', '8a1c10', 'c83a18', 'f06a2a', 'ffb060'), hair_style='short', spiky=True, face=True,
+              body=R['bark'], legs=R['ash'], belt=R['gold'], boots=R['bark'], scarf=R['snow'],
+              pauldron=R['steel'], one_pauldron=True, torso_w=9),
+    # F 月影の剣士：長い銀髪の一つ結び・黒紫の長衣・銀の縁取り・紅の襟巻き
+    'F': dict(skin=R['skin'], hair=ramp('4a5478', '7c88ac', 'acb8d6', 'd6def0', 'ffffff'), hair_style='short', ponytail=True, face=True,
+              body=ramp('140c22', '241838', '3a2856', '56407a', '8468ac'), coat=ramp('140c22', '241838', '3a2856', '56407a', '8468ac'),
+              trim=R['snow'], legs=R['black'], belt=R['steel'], boots=R['black'], scarf=ramp('3a0814', '6e1022', 'a81c34', 'd83c50', 'f88090')),
 }
 
 NPCS = {
