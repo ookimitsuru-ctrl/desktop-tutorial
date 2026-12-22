@@ -526,9 +526,10 @@ class Game(context: Context) {
             ctx.fillStyle = "rgba(9,14,28,0.94)"; ctx.fillRect(r.x, fy, r.w, 54.0); ctx.fillStyle = col; ctx.fillRect(r.x, fy, r.w, 2.5)
             val pulse = 0.5 + 0.5 * sin(titleT * 2.6); ctx.strokeStyle = if (p === pack) mixColor(p.accent, "#ffffff", 0.35 * pulse) else Ctx2D.rgba(col shr 16 and 255, col shr 8 and 255, col and 255, 0.7); ctx.lineWidth = if (p === pack) 3.0 else 1.5
             ctx.strokeRect(r.x, r.y, r.w, r.h)
-            val ns = clamp(r.w * 0.058, 17.0, 25.0); setFont(ctx, ns, "900", true); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(p.title, r.x + 14, fy + 20)
+            val ns = clamp(r.w * 0.058, 17.0, 25.0); setFont(ctx, ns, "900", true); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(p.title, r.x + 14, fy + 20); val tw0 = ctx.measureText(p.title)
             setFont(ctx, clamp(r.w * 0.03, 10.0, 13.0), "600"); ctx.fillStyle = C_DIM; ctx.fillText(ellipsize(ctx, p.places, r.w - 28), r.x + 14, fy + 41)
-            ctx.textAlign = "right"; ctx.fillStyle = mixColor(p.accent, "#ffffff", 0.45); ctx.fillText(p.note, r.x + r.w - 14, fy + 21)
+            // 説明は題名の右に入るときだけ出す (分割画面などの細いカードでは重なるため)
+            if (tw0 + ctx.measureText(p.note) + 44 < r.w) { ctx.textAlign = "right"; ctx.fillStyle = mixColor(p.accent, "#ffffff", 0.45); ctx.fillText(p.note, r.x + r.w - 14, fy + 21) }
             if (p === pack) { setFont(ctx, 10.5, "800"); val tw = ctx.measureText("前回の選択"); ctx.fillStyle = col; ctx.fillRect(r.x, r.y, tw + 16, 20.0); ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText("前回の選択", r.x + 8, r.y + 10.5) }
         }
         setFont(ctx, clamp(h * 0.028, 10.0, 13.0), "500"); ctx.fillStyle = C_DIM; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"

@@ -56,5 +56,7 @@ class ScreenTest {
             val k = Desk(s.first, s.second); val g = k.game; k.run(0.5); k.shot("36-title-$n"); g.choose("main"); k.run(0.2); k.shot("37-menu-$n")
             g.startSession("train"); val d = k.auto(); k.run(6.0, d); k.shot("38-train-$n"); g.back(); k.shot("39-pause-$n")
         }
+        // 分割画面などで縦長になったとき (文字が重ならないか)
+        val k = Desk(432.0, 768.0); k.run(0.5); k.shot("36-title-tall")
     }
 }
