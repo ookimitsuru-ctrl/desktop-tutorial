@@ -122,7 +122,7 @@ class GameView(context: Context, private val game: Game) : FrameLayout(context) 
     fun release() { stop(); gl.release() }
     private fun start() {
         if (running || !surfaceOk || !gl.surfaceOk || !wanted) return
-        running = true; lastVs = 0L
+        running = true; lastVs = 0L; inbox.clear()
         val ht = android.os.HandlerThread("game", android.os.Process.THREAD_PRIORITY_DISPLAY); ht.start(); looper = ht
         android.os.Handler(ht.looper).post { choreo = Choreographer.getInstance(); choreo!!.postFrameCallback(frameCb) }
     }
@@ -159,49 +159,52 @@ class GameView(context: Context, private val game: Game) : FrameLayout(context) 
                     bufW = canvas.width; bufH = canvas.height
                     game.resize(wdp, hdp, bufW / wdp, safe)
                 }
-                if (game.w > 0) try { game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
+                if (game.w > 0) try { drainInput(); game.frame(ctx, max(1e-4, dt)) } catch (e: Throwable) { game.recover(e); ctx.resetState() }
             }
             work = (System.nanoTime() - t0) / 1e6
         } finally { gl.end(); holder.unlockCanvasAndPost(canvas) }
         onFrameStat?.invoke(dt * 1000, work, bufW, bufH, refreshHz)
     }
 
+    // ---- 操作 ----
+    // 画面のスレッドがゲームの 1 コマを待って止まらないように、操作は列に入れておき、次のコマの最初にまとめて渡す
+    private val inbox = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
+    /** 戻るキー。オープニングでは false (アプリを閉じる) */
+    fun back(): Boolean { if (game.state == "title") return false; inbox.add { game.back() }; return true }
+    private fun drainInput() { while (true) (inbox.poll() ?: return)() }
+
     // ---- タッチ (dp 座標に直してゲームへ) ----
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val k = 1 / density
-        synchronized(game) {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; game.touchDown(e.getPointerId(i), e.getX(i) * k, e.getY(i) * k) }
-                MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) game.touchMove(e.getPointerId(i), e.getX(i) * k, e.getY(i) * k)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; game.touchUp(e.getPointerId(i), e.getX(i) * k, e.getY(i) * k) }
-                MotionEvent.ACTION_CANCEL -> game.touchCancel()
-            }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; val id = e.getPointerId(i); val x = e.getX(i) * k; val y = e.getY(i) * k; inbox.add { game.touchDown(id, x, y) } }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) { val id = e.getPointerId(i); val x = e.getX(i) * k; val y = e.getY(i) * k; inbox.add { game.touchMove(id, x, y) } }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; val id = e.getPointerId(i); val x = e.getX(i) * k; val y = e.getY(i) * k; inbox.add { game.touchUp(id, x, y) } }
+            MotionEvent.ACTION_CANCEL -> inbox.add { game.touchCancel() }
         }
         return true
     }
 
     // ---- キーボード / ゲームパッド ----
     fun key(code: Int, down: Boolean, repeat: Int): Boolean {
-        val inp = game.input
-        synchronized(game) {
-            when (code) {
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> { inp.kUp = down; return true }
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_SPACE -> { inp.kDn = down; return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_A -> { if (down && repeat == 0) inp.shiftKey(1); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_X -> { if (down && repeat == 0) inp.shiftKey(-1); return true }
-                KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_BUTTON_Y -> { if (down && repeat == 0) game.input.onButton?.invoke("cam"); return true }
-                KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START -> { if (down && repeat == 0) game.input.onButton?.invoke("pause"); return true }
-            }
+        val inp = game.input; val first = down && repeat == 0
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> inbox.add { inp.kUp = down }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_SPACE -> inbox.add { inp.kDn = down }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_A -> if (first) inbox.add { inp.shiftKey(1) }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_X -> if (first) inbox.add { inp.shiftKey(-1) }
+            KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_BUTTON_Y -> if (first) inbox.add { inp.onButton?.invoke("cam") }
+            KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START -> if (first) inbox.add { inp.onButton?.invoke("pause") }
+            else -> return false
         }
-        return false
+        return true
     }
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
         if (e.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK && e.action == MotionEvent.ACTION_MOVE) {
-            synchronized(game) {
-                game.input.padThr = max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)).toDouble()
-                game.input.padBrk = max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)).toDouble()
-            }
+            val th = max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)).toDouble()
+            val br = max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)).toDouble()
+            inbox.add { game.input.padThr = th; game.input.padBrk = br }
             return true
         }
         return super.onGenericMotionEvent(e)

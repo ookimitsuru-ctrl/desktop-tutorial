@@ -382,7 +382,9 @@ class UiRoot {
     fun move(x: Double, y: Double) {
         dragHit?.let { it.drag?.invoke(x); return }
         if (abs(y - downY) > 8 || abs(x - downX) > 8) { moved = true; pressed = null }
-        if (moved && scrollArea.has(downX, downY)) { val dy = y - lastY; scroll = clamp(scroll - dy, 0.0, maxScroll); val now = System.nanoTime(); val dtt = max(1e-3, (now - lastT) / 1e9); vel = dy / dtt / 60; lastT = now }
+        if (moved && scrollArea.has(downX, downY)) { val dy = y - lastY; scroll = clamp(scroll - dy, 0.0, maxScroll); val now = System.nanoTime()
+            // 指の動きは 1 コマ分まとめて届くので、続けて来たものは足し合わせて 1 コマの速さとする
+            if (now - lastT < 4_000_000L) vel += dy else { vel = dy / ((now - lastT) / 1e9) / 60; lastT = now } }
         lastY = y
     }
     fun up(x: Double, y: Double) {

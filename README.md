@@ -1,11 +1,12 @@
 # Formula simulator
 
-鈴鹿サーキット・富士スピードウェイ・インディ (オーバル) を舞台にした、Android 向け見下ろし型 F1 レーシングシミュレーター。
+鈴鹿サーキット・富士スピードウェイ・インディ (オーバル) と、架空の 3 コースを舞台にした、Android 向け F1 レーシングシミュレーター。
+Android 版は 3.0.0 から車とコース・背景がすべて 3D ポリゴンになり、**標準版とオリジナル版が 1 つのアプリに入りました** (オープニングで選びます)。Web 版はこれまでどおりの見下ろし型 (2D) です。
 1990年前後の F1 をイメージした架空チーム「OK RACING」のマシン **OK-90** を操縦します。(ゲームのタイトルは Formula simulator、「OK RACING」は作中の架空チーム名です)
 
 - **ハンドル操作なし。** プレイヤーが操作するのはアクセル・ブレーキ・シフトだけで、ステアリングは端末が自動で行う
 - 速く走れるか・抜けるかは、アクセルワークとブレーキングのタイミング次第
-- コースは3つ。メニューの「サーキット」で切り替え
+- コースは標準版が次の3つ、オリジナル版が架空の3つ (下記)。メニューの上段で切り替え
   - **鈴鹿サーキット**: 実測ベース(全長 5,807m・18コーナー・高低差約52m・立体交差)
   - **富士スピードウェイ**: コース図から作成(全長 4,563m・16コーナー・メインストレート約1.5km・最大勾配 上り約8%/下り約9%)
   - **インディ スーパースピードウェイ**: コース図の形と諸元から推定(全長 4,023m・ストレート 1,006m・ターン4つ・反時計回りのオーバル。ピットは内側=左。ターンは約9度のバンク付きで、薄いウイングのスーパースピードウェイ仕様になるため、ターン手前でアクセルを戻す必要があります)
@@ -16,7 +17,7 @@
 
 | 方法 | 手順 |
 |---|---|
-| **Android (APK)** | `release/FormulaSimulator-2.1.0-debug.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。2.0.0 からは Kotlin のネイティブアプリ (下記) |
+| **Android (APK)** | `release/FormulaSimulator-3.0.0.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。標準版 2.1.0 が入っていれば上書きでき、設定と記録も引き継ぎます。Android 7.0 以上・OpenGL ES 3.0 対応の端末向け |
 | **ブラウザ** | `npm run dev` → `http://localhost:8080/` を開く。HTTPS で公開すればホーム画面に追加(PWA)も可能 |
 | **単体HTML** | `npm run build` で作られる `dist/index.html` 1ファイルだけで動作 |
 
@@ -30,11 +31,12 @@
 | ステアリング | 自動 (操作なし) | — |
 | ピット | 左上 PIT → タイヤを選ぶと、最終コーナーで自動的にピットレーンへ | I、1〜4 |
 | コース復帰 / ポーズ | 左上のボタン | R / P |
+| 視点の切り替え (Android 版) | 左上の「視点」。ななめ上 → 追いかけ → 車載 → 真上 | C (ゲームパッドは Y) |
 
 - マシンは理想の走行ラインを自動でたどり、前の車に追いつくと空いている側へ自動で並びかけます。立ち上がりのアクセル、スリップストリーム、ブレーキングの遅らせ方が決まれば抜けます。
 - 速度が高すぎればコーナーを曲がり切れず、アクセルを開けすぎれば後輪が空転してスピンします (ABS / TCS なし)。
 - コース外で動けなくなったり逆を向いたりした場合は、自動でコースへ復帰します。
-- 設定で、ペダルの左右入れ替え、指を離した時の挙動、カメラ (進行方向が上/右、北固定) を変更できます。
+- 設定で、ペダルの左右入れ替え、指を離した時の挙動、視点 (Android 版: ななめ上・追いかけ・車載・真上3種 / Web 版: 進行方向が上・右、北固定) を変更できます。
 
 ## トレーニングモード
 
@@ -59,9 +61,7 @@
 
 ## オリジナル版 (架空サーキット)
 
-実在のサーキットを使わない別バージョンです。標準版と同じゲームを、本作で設計した架空の3コースで遊べます。自車 (OK RACING) は水色のカラーリングで、アイコンとUIのアクセント色も水色です。標準版とは別アプリ (`jp.okracing.original`) なので、両方を並べて入れられます。
-
-- APK: `release/FormulaSimulatorOriginal-2.1.0-debug.apk` (Kotlin のネイティブアプリ)
+実在のサーキットを使わない別バージョンです。標準版と同じゲームを、本作で設計した架空の3コースで遊べます。自車 (OK RACING) は水色のカラーリングで、アイコンとUIのアクセント色も水色です。Android 版では 3.0.0 から標準版と同じアプリに入っていて、オープニングで選びます (記録は版ごと、設定は共通)。2.1.0 までの別アプリ `Formula simulator Original` の記録は引き継げません (別アプリの保存データは読めないため)。
 
 | コース | 全長 | 性格 | 元にした既存コースの性格 |
 |---|---|---|---|
@@ -71,10 +71,10 @@
 
 コースの形は実在のサーキットの図面・測量データ・地図データを使わず、`tools/build-original.mjs` で直線と緩和曲線つきの円弧を並べて設計しています (旋回角と位置の閉合は自動で合わせる)。
 
-- ビルド: Web 版は `npm run build:original` (→ `dist-original/`)、APK は `cd android && gradle -Pvariant=original assembleDebug`
+- ビルド: Web 版は `npm run build:original` (→ `dist-original/`)。APK は標準版と共通 (`cd android && gradle assembleRelease`)
 - テスト: `npm run test:original`
 - コースを作り直す: `node tools/build-original.mjs` → `node tools/build-line.mjs 400 <コースid> original` (レーシングライン)
-- 版ごとの違いは `src/variant.js` (標準版) と `src/variants/original/` (オリジナル版の設定・コース定義・データ・アイコン) にまとめてあり、ビルド時に差し替わります。オリジナル版のビルドは、実在のサーキット名が含まれていると失敗します。
+- 版ごとの違いは `src/variant.js` (標準版) と `src/variants/original/` (オリジナル版の設定・コース定義・データ・アイコン) にまとめてあり、Web 版ではビルド時に差し替わります。Web 版のオリジナル版のビルドは、実在のサーキット名が含まれていると失敗します。
 
 ## 実機テスト (adb で接続した端末)
 
@@ -96,7 +96,7 @@ npm install        # esbuild のみ
 npm run dev        # 開発サーバー (ビルド不要、ES Modules のまま動く)
 npm test           # 画面なしの自動テスト (コース寸法・車両性能・20台レース)
 npm run build      # dist/ に単体版を出力
-cd android && gradle assembleDebug   # APK (Kotlin のネイティブ版。要 Android SDK)
+cd android && gradle assembleRelease   # APK (Kotlin のネイティブ版。要 Android SDK)
 ```
 
 | パス | 内容 |
@@ -116,28 +116,41 @@ cd android && gradle assembleDebug   # APK (Kotlin のネイティブ版。要 A
 
 ## Android ネイティブ版 (Kotlin)
 
-2.0.0 から Android アプリはゲーム全体を Kotlin で動かすネイティブアプリです (WebView は使いません)。Web 版 (`src/`) の処理をそのまま移植しており、物理・AI・レース進行・トレーニングの結果は Web 版と一致します (同じ条件の AI ラップタイムが全 6 コースで小数第 2 位まで同じ)。
+2.0.0 から Android アプリはゲーム全体を Kotlin で動かすネイティブアプリです (WebView は使いません)。物理やレースの処理は Web 版 (`src/`) をそのまま移植しており、物理・AI・レース進行・トレーニングの結果は Web 版と一致します (同じ条件の AI ラップタイムが全 6 コースで小数第 2 位まで同じ)。
 
 | パス | 内容 |
 |---|---|
 | `android/core/` | ゲームの中身 (コース生成・物理・AI・レース進行・トレーニング)。Android に依存しない純粋な Kotlin で、PC の JVM でも動く |
-| `android/app/src/main/java/.../Ctx2D.kt` | Web 版の Canvas 2D と同じ書き方で Android の Canvas に描く層 |
-| `android/app/src/main/java/.../Renderer.kt` `Hud.kt` `CarSprite.kt` | 描画 (Web 版 render.js / hud.js / carsprite.js の移植) |
+| `android/gfx/` | 3D の描画。Android に依存しない Kotlin で、OpenGL ES 3.0 の命令は `Gl` インターフェース越しに呼ぶ |
+| 　`CarModel.kt` | マシン OK-90 のポリゴンモデル (車体・ウイング・タイヤ・影) |
+| 　`WorldMesh.kt` `Theme.kt` | コースの定義から、路面・縁石・砂利・ガードレール・スタンドと観客・ピット・樹木・地形・遠景のポリゴンを組み立てる。テーマはコースごとの景色 (富士山、海と街、ラベンダー畑、風車など) |
+| 　`Scene.kt` `GlWorld.kt` `Shaders.kt` | カメラ (視点)・煙や火花・タイヤ痕の進行と、描画・シェーダー |
+| `android/pcgl/` | PC 上の画面なし OpenGL で同じ 3D を描く道具 (テストと見た目の確認用。アプリには入らない) |
+| `android/app/src/main/java/.../GameView.kt` `GlSurface.kt` `Renderer.kt` | 画面。下に 3D の面、上に計器・メニューの面を重ねる。コースの 3D モデルは裏のスレッドで作る |
+| `android/app/src/main/java/.../Ctx2D.kt` `Hud.kt` | 計器・文字 (Web 版 hud.js の移植。Canvas 2D と同じ書き方で描く層の上に作る) |
 | `android/app/src/main/java/.../Game.kt` `Ui.kt` | 画面遷移とメニュー (Web 版 main.js / ui.js / style.css を Canvas 上の UI で再現) |
 | `android/app/src/main/java/.../GameAudio.kt` | サウンド (Web Audio の発振器・フィルタ・歪み・コンプレッサを自前で実装し AudioTrack に流す) |
-| `android/app/src/main/java/.../Input.kt` `Store.kt` `GameView.kt` `MainActivity.kt` | 入力 (タッチ・キーボード・ゲームパッド)・保存・描画ループ |
-| `android/app/src/{main,original}/assets/` | コース定義と版設定の JSON (`node tools/export-kotlin-data.mjs` で Web 版の定義から書き出す。コースを変えたら実行し直す) |
+| `android/app/src/main/java/.../Input.kt` `Store.kt` `MainActivity.kt` | 入力 (タッチ・キーボード・ゲームパッド)・保存 |
+| `android/app/src/main/assets/{main,original}/` | コース定義と版設定の JSON (`node tools/export-kotlin-data.mjs` で Web 版の定義から書き出す。コースを変えたら実行し直す) |
 
 ```
 cd android
-gradle assembleDebug                              # 標準版 APK
-gradle -Pvariant=original assembleDebug           # オリジナル版 APK
+gradle assembleRelease                            # APK (標準版とオリジナル版の両方が入る)
 gradle :core:sim -Pargs=test                      # 中身のテスト (全 6 コースで 決勝・ピット・トレーニング)
 gradle :core:sim -Pargs=lap                       # AI 単独ラップ (Web 版と同じ値になることを確認)
-gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric)
+gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric + 画面なし OpenGL)
+gradle :pcgl:shots -Pargs="<出力先> suzuka tilt,chase,board dry 600,1500"   # 3D だけを好きな場所・視点で PNG に
 ```
 
 APK の署名には `android/debug.keystore` を使います。2.1.0 以降はどの環境でビルドしても同じ署名になり、上書きインストールできます (このファイルを消したり作り直したりすると、アンインストールが必要になります)。2.0.5 以前の APK は別の鍵で署名されています。
+
+### 3.0.0 で変わったもの
+
+- **1 つのアプリに統合**: オープニングで標準版かオリジナル版を選ぶ。メニューの「版の選択」か戻るキーで選び直せる。最後に選んだ版とコースは次の起動でも覚えている
+- **すべて 3D ポリゴン**: 車・路面・縁石・スタンドと観客・ピット・樹木・地形・遠景・空。鈴鹿は高低差と立体交差、オーバルはバンクも立体になる
+- **視点 6 種類**: ななめ上 (標準)・追いかけ・車載・真上 (進行方向が上 / 右、北が上)
+- 画質「自動」では、重いときに 3D の解像度 → 遠くの細かいもの → 計器の解像度 の順で下げて 60fps を保つ
+- APK をデバッグ版からリリース版の形式に変えた (署名の鍵は同じ)。端末側の最適化が効く
 
 ### 2.1.0 で Android 版に加わったもの (標準版・オリジナル版とも)
 
@@ -151,7 +164,7 @@ Web 版には入っていません (タイム表示の丸めの修正だけは�
 
 ### 自動テスト版 (端末で長時間テスト)
 
-`release/FormulaSimulator-2.1.0-autotest.apk` (オリジナル版は `FormulaSimulatorOriginal-2.1.0-autotest.apk`) は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 全コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleDebug`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
+`release/FormulaSimulator-3.0.0-autotest.apk` は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 両方の版の全 6 コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleRelease`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
 
 `-ProbolectricDir` には Robolectric が使う `android-all-instrumented-14-robolectric-10818077-i7.jar` と `android-all-instrumented-15-robolectric-12650502-i7.jar` を置いたディレクトリを指定します (ネット経由の自動取得が使えない環境向け)。
 

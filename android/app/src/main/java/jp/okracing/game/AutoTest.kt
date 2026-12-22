@@ -34,6 +34,7 @@ class AutoTest(private val g: Game, private val sink: (String) -> Unit, private 
     init {
         g.autoSetup { it.laps = 5; it.gridMode = "mid"; it.trainSec = 1 }
         line("# Formula simulator 自動テスト  開始 ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+        g.R.onMeshBuilt { id, sec, nv -> line(String.format(Locale.US, "# 3Dモデル: %s %.1f秒 頂点%d万", id, sec, nv / 10000)) }
         line("# 10秒ごとの記録: 時刻, 経過分, コース, モード, 状態, 周, fps, カクつき(>25ms), 大きな停止(>50ms), 最大間隔ms, 処理時間(画面待ちを除く) 平均/95%ms, Javaメモリ MB, ネイティブメモリ MB, 計器の画面, 倍率, 3Dの画面と描いた三角形(千), 画質, 画面Hz, 目標fps")
     }
 

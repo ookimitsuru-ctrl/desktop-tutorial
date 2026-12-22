@@ -31,6 +31,8 @@ class MeshCache(val sync: Boolean = false) {
     private class Job(val T: Track, val L: RacingLine, val colors: List<IntArray>)
     private val jobs = java.util.ArrayDeque<Job>(); private var busy: String? = null; private var worker: Thread? = null
     @Volatile var lastError: Throwable? = null
+    /** 1 コースできるたびに呼ぶ (コース, 秒, 頂点の数)。記録用 */
+    @Volatile var onBuilt: ((String, Double, Int) -> Unit)? = null
     val working: Boolean get() = synchronized(this) { busy != null }
     fun get(T: Track): WorldMesh? = synchronized(this) { done[T.id]?.takeIf { it.T === T } }
     /** 作り始める。first なら順番待ちの先頭に入れる */
@@ -45,7 +47,8 @@ class MeshCache(val sync: Boolean = false) {
     private fun work() {
         while (true) {
             val j = synchronized(this) { val q = jobs.pollFirst(); busy = q?.T?.id; if (q == null) worker = null; q } ?: return
-            try { val m = WorldMesh(j.T, j.L, j.colors); synchronized(this) { done[j.T.id] = m } } catch (e: Throwable) { lastError = e }
+            val t0 = System.nanoTime()
+            try { val m = WorldMesh(j.T, j.L, j.colors); synchronized(this) { done[j.T.id] = m }; onBuilt?.invoke(j.T.id, (System.nanoTime() - t0) / 1e9, m.mesh.nV) } catch (e: Throwable) { lastError = e }
         }
     }
 }
@@ -74,6 +77,7 @@ class Renderer(var T: Track, var line: RacingLine) {
     fun prepare(t: Track, l: RacingLine, colors: List<IntArray>) { if (out != null && !meshes.sync) meshes.request(t, l, colors, false) }
     /** コースの 3D モデルができていて、走り始められるか */
     val ready: Boolean get() = out == null || out!!.problem != null || scene.world != null || meshes.lastError != null
+    fun onMeshBuilt(f: (String, Double, Int) -> Unit) { meshes.onBuilt = f }
     val building: Boolean get() = meshes.working
     /** 3D を描けない・作れないときの説明 */
     val problem: String? get() = out?.problem ?: if (out != null && scene.world == null) meshes.lastError?.let { "3D のコースを作れませんでした (${it.javaClass.simpleName})" } else null

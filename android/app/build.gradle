@@ -1,10 +1,10 @@
 plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 
 // ネイティブ (Kotlin) 版。ゲームの中身は :core、3D の描画は :gfx、画面・計器・音・入力はこのモジュール。
-//   gradle assembleDebug
+//   gradle assembleRelease
 // 標準版とオリジナル版のコースは assets/main と assets/original に入れ、アプリのオープニングで選ぶ
 // (データは Web 版の定義から `node tools/export-kotlin-data.mjs` で書き出す)
-// 自動テスト版:  gradle -Pautotest=true assembleDebug
+// 自動テスト版:  gradle -Pautotest=true assembleRelease
 //   普通の版と並べて入れられる別アプリ。起動すると自動運転で両方の版の全コースを回し続け、フレームレートなどを記録する
 def AUTOTEST = project.findProperty('autotest') == 'true'
 layout.buildDirectory = file('build' + (AUTOTEST ? '-autotest' : ''))
@@ -23,9 +23,11 @@ android {
         if (AUTOTEST) { applicationId = applicationId + '.autotest'; versionName = versionName + '-autotest' }
     }
     buildFeatures { buildConfig true }
+    lint { checkReleaseBuilds false }
     // 署名の鍵は android/debug.keystore に固定する (ビルドする環境ごとに鍵が変わると、上書きインストールできなくなるため)
     signingConfigs { debug { storeFile rootProject.file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
     buildTypes {
+        // 配布はこちら (デバッグ版は端末の最適化が効かず遅い)。署名の鍵は同じなので、これまでの版に上書きできる
         release { minifyEnabled false; signingConfig signingConfigs.debug }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

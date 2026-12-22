@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         }
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
-    override fun onPause() { super.onPause(); synchronized(game) { game.onPauseApp(); game.autotest?.flush(true) }; view.pause() }
+    override fun onPause() { super.onPause(); view.pause(); synchronized(game) { game.onPauseApp(); game.autotest?.flush(true) } }
 
     /** 自動テスト版: 記録をダウンロードフォルダ (Download/FormulaSimAutoTest/) のテキストファイルに書き続ける */
     private fun startAutoTest() {
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     override fun onDestroy() { view.release(); game.audio.release(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() { val handled = synchronized(game) { game.back() }; if (!handled) finish() }
+    override fun onBackPressed() { if (!view.back()) finish() }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = view.key(keyCode, true, event.repeatCount) || super.onKeyDown(keyCode, event)
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = view.key(keyCode, false, 0) || super.onKeyUp(keyCode, event)
 }

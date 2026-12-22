@@ -409,7 +409,8 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
             dq(s - 0.18, s, d - 1.25, d + 1.25, 0xf4f4ee); dq(s - 1.3, s, d - 1.25, d - 1.08, 0xf4f4ee); dq(s - 1.3, s, d + 1.08, d + 1.25, 0xf4f4ee)
         }
         // ピットレーンの線と作業枠
-        along(P.sEntry + 20, P.sExit - 20, 5.0) { a, b, _ -> val f = { s: Double -> P.dAt(T.wrapS(s)) - ps * 3.2 }; dq(a, b, f(a) - 0.1, f(a) + 0.1, 0xf4f4ee, f(b) - 0.1, f(b) + 0.1) }
+        // (本コースと重なる所には引かない。出入り口で走行ラインを横切ってしまうため)
+        along(P.sEntry + 20, P.sExit - 20, 5.0) { a, b, _ -> val f = { s: Double -> P.dAt(T.wrapS(s)) - ps * 3.2 }; if (abs(f(a)) > pwS(a) + 0.25 && abs(f(b)) > pwS(b) + 0.25) dq(a, b, f(a) - 0.1, f(a) + 0.1, 0xf4f4ee, f(b) - 0.1, f(b) + 0.1) }
         along(P.sEntryEnd, P.sExitStart, 5.0) { a, b, _ -> val f = { s: Double -> P.dAt(T.wrapS(s)) + ps * 3.2 }; dq(a, b, f(a) - 0.1, f(a) + 0.1, 0xf5cf3c, f(b) - 0.1, f(b) + 0.1) }
         for (t in TEAMS.indices) {
             val s = P.boxS[t]; val d = P.dAt(s) + P.boxOffset; val w = 0xf4f4ee; val c = colors[t][0] and 0xffffff
