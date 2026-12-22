@@ -141,13 +141,16 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
         val w = gx.size; gh = FloatArray(w * gy.size); ge = FloatArray(w * gy.size)
         val sea = theme.sea; val sdx = if (sea != null) cos(sea) else 0.0; val sdy = if (sea != null) sin(sea) else 0.0
         var smax = -1e9; if (sea != null) for (i in 0 until N) smax = max(smax, T.x[i] * sdx + T.y[i] * sdy); if (sea != null) shore = smax + 110
+        // 格子の点ごとにコース全体 (8 点おき) を見るので一番重い。使う値だけを手元の配列に並べておく
+        val n8 = (N + 7) / 8; val px = DoubleArray(n8) { T.x[it * 8].toDouble() }; val py = DoubleArray(n8) { T.y[it * 8].toDouble() }; val pz = DoubleArray(n8) { T.z[it * 8].toDouble() }
+        val hw = DoubleArray(n8) { ((outL[it * 8] + outR[it * 8]) / 2).toDouble() }
         for (j in gy.indices) for (i in gx.indices) {
             val x = gx[i]; val y = gy[j]
             var sw = 0.0; var sz = 0.0; var em = 1e9; var q = 0
-            while (q < N) {
-                val e = max(0.0, len(T.x[q] - x, T.y[q] - y) - (outL[q] + outR[q]) / 2)
+            while (q < n8) {
+                val dx = px[q] - x; val dy = py[q] - y; var e = sqrt(dx * dx + dy * dy) - hw[q]; if (e < 0.0) e = 0.0
                 if (e < em) em = e
-                val u = e * e + 500; val k = 1 / (u * sqrt(u)); sw += k; sz += k * T.z[q]; q += 8
+                val u = e * e + 500; val k = 1 / (u * sqrt(u)); sw += k; sz += k * pz[q]; q++
             }
             var h = sz / sw - 0.4
             val f = smoothStep((em - 50) / 380)
