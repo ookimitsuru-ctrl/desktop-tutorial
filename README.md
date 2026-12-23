@@ -141,7 +141,7 @@ gradle :core:sim -Pargs=lap                       # AI 単独ラップ (Web 版�
 gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric + 画面なし OpenGL)
 gradle :pcgl:shots -Pargs="<出力先> suzuka tilt,chase,board dry 600,1500"   # 3D だけを好きな場所・視点で PNG に
 gradle :pcgl:shots -Pargs="<出力先> car"          # 全チームの車を PNG に (ロゴの確認用)
-gradle :app:testDebugUnitTest --tests '*Pv0Test*' --tests '*Pv1Test*' --tests '*Pv2Test*' -PpvDir=<dir> -PtestHeap=1400m -ProbolectricDir=<dir>   # 6 つの視点を紹介する PV の場面を書き出す (約 9 分)。python3 ../tools/pv-join.py <dir> <出力先> で 1 本につなぐ
+gradle :app:testDebugUnitTest --tests '*Pv0Test*' --tests '*Pv1Test*' --tests '*Pv2Test*' -PpvDir=<dir> -PtestHeap=1400m -ProbolectricDir=<dir>   # 6 つの視点を紹介する PV の場面を書き出す (約 9 分)。python3 ../tools/pv-join.py <dir> <出力先> で 1 本につなぐ。-PpvLen=45 を付けると、アフターファイヤーが鳴る所を集めた 45 秒版になる
 ```
 
 APK の署名には `android/debug.keystore` を使います。2.1.0 以降はどの環境でビルドしても同じ署名になり、上書きインストールできます (このファイルを消したり作り直したりすると、アンインストールが必要になります)。2.0.5 以前の APK は別の鍵で署名されています。

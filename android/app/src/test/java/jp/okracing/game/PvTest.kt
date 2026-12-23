@@ -15,7 +15,7 @@ import kotlin.math.*
 
 /** PV の 1 場面。t0 はレースのスタート (青信号) からの秒数、len は長さ (秒) */
 class PvScene(val no: Int, val track: String, val view: String, val zoom: String, val t0: Double, val len: Double, val name: String = "", val text: String = "", val kind: String = "view")
-val PV = listOf(
+val PV71 = listOf(
     PvScene(0, "suzuka", "chase", "mid", -2.6, 4.6, kind = "title"),
     PvScene(1, "indy", "tilt", "mid", 35.5, 9.0, "ななめ上", "先の見通しがよい、標準の視点"),
     PvScene(2, "mistral", "chase", "mid", 67.5, 9.0, "追いかけ", "すぐ後ろから、車の動きを感じる"),
@@ -24,9 +24,21 @@ val PV = listOf(
     PvScene(5, "bayside", "right", "near", 5.6, 8.6, "真上・進行方向が右", "横長の画面で、先のほうまで見える"),
     PvScene(6, "horizon", "north", "near", 14.0, 8.6, "真上・北が上", "向きは固定。地図のように走る"),
     PvScene(7, "suzuka", "tilt", "mid", 14.5, 13.0, kind = "button"))
+/** 45 秒版 (-PpvLen=45)。どの場面も、アクセルを離してアフターファイヤーが鳴る少し前から始める */
+val PV45 = listOf(
+    PvScene(0, "suzuka", "chase", "mid", -2.6, 3.6, kind = "title"),
+    PvScene(1, "indy", "tilt", "mid", 33.6, 5.4, "ななめ上", "先の見通しがよい、標準の視点"),
+    PvScene(2, "mistral", "chase", "mid", 67.4, 5.4, "追いかけ", "すぐ後ろから、車の動きを感じる"),
+    PvScene(3, "fuji", "board", "mid", 14.1, 5.4, "車載", "運転席の目線で、コーナーへ飛び込む"),
+    PvScene(4, "suzuka", "up", "near", 57.6, 5.4, "真上・進行方向が上", "曲がると、まわりの景色が回る"),
+    PvScene(5, "bayside", "right", "near", 26.4, 5.4, "真上・進行方向が右", "横長の画面で、先のほうまで見える"),
+    PvScene(6, "horizon", "north", "near", 12.9, 5.4, "真上・北が上", "向きは固定。地図のように走る"),
+    PvScene(7, "suzuka", "tilt", "mid", 21.4, 9.0, kind = "button"))
+val SHORT = System.getProperty("pvLen") == "45"
+val PV = if (SHORT) PV45 else PV71
 
 /**
- * 各視点を紹介する PV を書き出す (-PpvDir=<出力先> を付けたときだけ実行)。-PpvMode=draft なら 0.5 秒おきの静止画だけ。
+ * 各視点を紹介する PV を書き出す (-PpvDir=<出力先> を付けたときだけ実行)。-PpvMode=draft なら 0.5 秒おきの静止画だけ、-PpvLen=45 なら 45 秒版。
  * 場面ごとに seg<番号>.mp4 (音なし) と seg<番号>.pcm (16bit ステレオ 44.1kHz、アプリと同じ合成) ができるので、ffmpeg でつなぐ。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -58,12 +70,13 @@ abstract class PvBase(val part: Int) {
         // 画像は使い回す (1 コマごとに作ると、Java の外のメモリーなので片付けが追いつかず数 GB になる)
         val world = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val bc = android.graphics.Canvas(b)
         fun compose() { world.setPixels(k.out!!.pixels(), 0, w, 0, 0, w, h); bc.drawBitmap(world, 0f, 0f, null); bc.drawBitmap(k.hud, 0f, 0f, null) }
-        val hudAll = p.kind == "button"
+        val hudAll = p.kind == "button"; val pops = ArrayList<String>(); var popN = g.audio.popCount
         for (f in 0 until n) {
             val t = f / FPS.toDouble(); g.drawEnabled = !draft || f % 30 == 15 || f == 5 || f == 9 || f == n - 5
             // 「視点」ボタンを本当に押して切り替える
             if (hudAll && taps < TAPS.size && t >= TAPS[taps]) { val b = g.layout!!.cam; g.touchDown(0, b.x + b.w / 2, b.y + b.h / 2); g.touchUp(0, b.x + b.w / 2, b.y + b.h / 2); taps++ }
             if (p.kind == "title") g.drawEnabled = false; tick(); if (p.kind == "title") { g.drawEnabled = !draft || f % 30 == 15 || f % 30 == 0; if (g.drawEnabled) grid(g, t, p.len) }; val a = min(1.0, min(t / 0.12, (p.len - t) / (if (p.no == PV.last().no) 1.6 else 0.12))).coerceAtLeast(0.0); audioTo(i / 60.0, true, a)
+            if (g.audio.popCount != popN) { pops.add("%.1f".format(t)); popN = g.audio.popCount }
             if (!g.drawEnabled) continue
             if (!hudAll) k.hud.eraseColor(0)
             c.resetState(); c.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
@@ -71,7 +84,7 @@ abstract class PvBase(val part: Int) {
             wipe(c, t, p.len, p.no > 0, p.no < PV.last().no); compose()
             if (ff != null) { buf.rewind(); b.copyPixelsToBuffer(buf); ff.outputStream.write(buf.array()) } else FileOutputStream(File(out, "d${p.no}-${"%04d".format(f)}.jpg")).use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }
         }
-        world.recycle(); b.recycle(); ff?.outputStream?.close(); val rc = ff?.waitFor() ?: 0; pcm?.close(); println("lap=PV 場面 ${p.no} ${p.track} ${p.view} s=${S.player.car.s.toInt()} P${S.player.pos} ffmpeg=$rc 音 ${made / SR.toDouble()} 秒"); check(rc == 0)
+        world.recycle(); b.recycle(); ff?.outputStream?.close(); val rc = ff?.waitFor() ?: 0; pcm?.close(); println("lap=PV 場面 ${p.no} ${p.track} ${p.view} s=${S.player.car.s.toInt()} P${S.player.pos} ffmpeg=$rc 音 ${made / SR.toDouble()} 秒 破裂 ${pops.size} 回 ${pops.distinct().joinToString(" ")}"); check(rc == 0)
     }
 
     /** 画像の生データの色の並び。端末は RGBA だが、PC の Robolectric では BGRA になるので、赤い 1 点で確かめる */
@@ -112,9 +125,9 @@ abstract class PvBase(val part: Int) {
         val e2 = ease((t - 0.7) / 0.6); c.globalAlpha = e2; text(c, "6つの視点で走る", W / 2, H * 0.30 + 60 + (1 - e2) * 16, 34.0, "#ffffff", "900", "center"); c.globalAlpha = 1.0
         val f = 1 - min(1.0, t / 0.35); if (f > 0) { c.globalAlpha = f; c.fillStyle = "#080c18"; c.fillRect(0.0, 0.0, W, H); c.globalAlpha = 1.0 }
     }
-    private val TAPS = doubleArrayOf(2.0, 4.0, 6.0, 8.0)
+    private val TAPS = if (SHORT) doubleArrayOf(1.1, 2.3, 3.5, 4.7) else doubleArrayOf(2.0, 4.0, 6.0, 8.0)
     private fun button(c: Ctx2D, g: Game, t: Double, len: Double) {
-        val b = g.layout!!.cam; val x = b.x + b.w / 2; val y = b.y + b.h / 2; val end = 9.4
+        val b = g.layout!!.cam; val x = b.x + b.w / 2; val y = b.y + b.h / 2; val end = if (SHORT) 5.8 else 9.4
         for (q in TAPS) { val u = (t - q + 0.12) / 0.6; if (u in 0.0..1.0) { c.globalAlpha = 1 - u; c.strokeStyle = "#ffffff"; c.lineWidth = 4.0; c.beginPath(); c.arc(x, y, 18 + 34 * u, 0.0, PI * 2); c.stroke(); c.globalAlpha = (1 - u) * 0.6; c.fillStyle = "#ffffff"; c.beginPath(); c.arc(x, y, 15.0, 0.0, PI * 2); c.fill(); c.globalAlpha = 1.0 } }
         val e = ease((t - 0.2) / 0.45) * (1 - ease((t - end + 0.3) / 0.3)); val s = "走行中も「視点」ボタンですぐ切り替え"; setFont(c, 21.0, "800"); val w = c.measureText(s) + 48
         c.globalAlpha = e; slab(c, (W - w) / 2, 92.0, w, 42.0, "rgba(8,12,24,0.80)"); text(c, s, W / 2 + 4, 92.0 + 28.5, 21.0, "#ffffff", "800", "center"); c.globalAlpha = 1.0
