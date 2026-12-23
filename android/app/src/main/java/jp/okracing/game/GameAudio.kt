@@ -19,7 +19,7 @@ private const val G_MID = 0.4; private const val G_MIDHI = 0.5; private const va
 private const val R_PITCH = 0.012; private const val R_LEVEL = 0.8; private const val R_NOISE = 0.9
 private const val ENGINE_CLEAN_K = 2.8; private const val MASTER_CLEAN_K = 1.5
 private const val SOFT_DRIVE = 2.4
-private const val POP_LEVEL = 0.85; private const val POP_DUCK = 0.85; private const val POP_RATE = 9.0   // アフターファイヤーの音量と、1 秒あたりの回数
+private const val POP_LEVEL = 0.85; private const val POP_DUCK = 0.9; private const val POP_RATE = 9.0   // アフターファイヤーの音量と、1 秒あたりの回数
 private fun smooth01(v0: Double): Double { val v = clamp(v0, 0.0, 1.0); return v * v * (3 - 2 * v) }
 private fun highBand(rpm: Double) = smooth01((rpm - 11000) / 1500)
 
@@ -160,11 +160,12 @@ private class Voice(val kind: String, val freq: Double, val dur: Double, val vol
 
 /**
  * アフターファイヤーの破裂音 1 発。
- * 鋭い「パ」(8kHz までのノイズ) に、排気管の響き (帯域を絞ったノイズ)・余韻・低い衝撃を重ねて歪ませる。
- * エンジン音は 1〜3kHz がいちばん強く、低い音はスマホのスピーカーから出ないので、すき間のある 3〜9kHz で前に出るように作る。
+ * 鋭い「パ」(3.5kHz までのノイズ) に、排気管の響き (700〜1,100Hz)・余韻・低い衝撃 (140Hz) を重ねて歪ませる。音の中心は 1.1kHz あたり。
+ * エンジン音は 1〜3kHz がいちばん強く、300Hz より下はスマホのスピーカーからほとんど出ない。これより下げるときは、歪みで残る 3kHz 以上の成分
+ * (エンジン音のすき間) が減って埋もれないように気をつける。
  */
 private class Pop(noise: FloatArray) {
-    private val nz = Noise(noise); private val crack = Biquad("lowpass").also { it.setup(8000.0, 0.0) }; private val body = Biquad("bandpass"); private val tail = Biquad("lowpass").also { it.setup(1800.0, 0.0) }
+    private val nz = Noise(noise); private val crack = Biquad("lowpass").also { it.setup(3500.0, 0.0) }; private val body = Biquad("bandpass"); private val tail = Biquad("lowpass").also { it.setup(900.0, 0.0) }
     private var amp = 0.0; private var ph = 0.0; private var t = 0; private var delay = 0
     private val e = DoubleArray(5); private val k = DoubleArray(5)   // 減衰: 鋭い音・響き・余韻・低い衝撃・エンジン音を下げる量
     var on = false; private set
@@ -173,19 +174,19 @@ private class Pop(noise: FloatArray) {
     /** level: 音量 / big: 1 = 「パンッ」、0 = 軽い「パッ」 */
     fun start(level: Double, big: Double, delayS: Double) {
         amp = level; t = 0; delay = (delayS * SR).toInt(); ph = 0.0
-        body.setup((2200 - 700 * big) * (0.85 + 0.3 * Math.random()), 0.8)
-        e.fill(1.0); k[0] = 0.005 + 0.008 * big; k[1] = 0.010 + 0.016 * big; k[2] = 0.018 + 0.03 * big; k[3] = 0.012; k[4] = 0.02 + 0.03 * big
+        body.setup((1100 - 400 * big) * (0.85 + 0.3 * Math.random()), 0.8)
+        e.fill(1.0); k[0] = 0.005 + 0.008 * big; k[1] = 0.010 + 0.016 * big; k[2] = 0.018 + 0.03 * big; k[3] = 0.022; k[4] = 0.025 + 0.035 * big
         for (i in k.indices) k[i] = exp(-1 / (k[i] * SR))
         on = true
     }
     fun sample(): Double {
         if (delay > 0) { delay--; env = 0.0; return 0.0 }
-        val n = nz.next().toDouble(); for (i in e.indices) e[i] *= k[i]; ph += 200.0 / SR
-        val x = crack.run(n) * e[0] * 3 + body.run(n) * e[1] * 7 + tail.run(n) * e[2]
+        val n = nz.next().toDouble(); for (i in e.indices) e[i] *= k[i]; ph += 140.0 / SR
+        val x = crack.run(n) * e[0] * 2.6 + body.run(n) * e[1] * 8 + tail.run(n) * e[2] * 1.8
         val a = if (t < 12) t / 12.0 else 1.0   // 0.3ms で立ち上げる (いきなり始めるとプチッと鳴る)
         env = a * e[4] * min(1.0, amp / POP_LEVEL * 1.3)
         if (++t > 400 && e[4] < 2e-3) { on = false; env = 0.0 }
-        return (tanh(x * 2.5) + sin(2 * PI * ph) * e[3] * 0.3) * a * amp
+        return (tanh(x * 2.5) + sin(2 * PI * ph) * e[3] * 0.4) * a * amp
     }
 }
 
