@@ -92,5 +92,5 @@ game/src/        ゲーム本体（gfx=描画 / audio=音 / input=入力 / enemi
 game/src/tex/    TEXER の描画（gfx3d=エンジン / solid・models=立体 / world・draw・fx）
 game/index.html  エントリ（遊び方オーバーレイを含む）
 android/         WebView ラッパー（横画面固定・没入表示・最大リフレッシュレート要求・振動ブリッジ）
-tools/           ビルド・確認用スクリプト（shot.js はヘッドレス Chromium でのスクリーンショット、pv_*.py/js は PV、ending_*.py/js はエンディング動画の撮影）
+tools/           ビルド・確認用スクリプト（shot.js はヘッドレス Chromium でのスクリーンショット、pv_*.py/js は PV、vs_*.py/js は WIRED と TEXER の比較 PV（`node tools/build-web.js --sync` の撮影用ビルドを使う）、ending_*.py/js はエンディング動画の撮影）
 ```

@@ -13,3 +13,5 @@ android/local.properties
 music/out/
 __pycache__/
 game/dist-texer/
+game/dist-sync/
+game/dist-texer-sync/
