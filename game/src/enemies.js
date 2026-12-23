@@ -1,6 +1,7 @@
 // 敵・敵弾・ターゲット管理・ダメージ処理
 import { G, vib } from './state.js';
-import { M, ROCKS_LOW as ROCKS } from './models.js';
+import { M, ROCKS_LOW as ROCKS, ROCKS as ROCKS_HI } from './models.js';
+import { X } from './variant.js';
 import { rand, clamp, lerp, sat, smooth, TAU, PI, sign, pick } from './util.js';
 import { explosion, burst, ring, popup, shatter, spark } from './fx.js';
 
@@ -471,6 +472,7 @@ export function updateEnemies(dt) {
 
 // ---------- 描画 ----------
 export function drawEnemies(g, t) {
+  if (X) { X.drawEnemies(g, t, ROCKS, ROCKS_HI); return; }
   for (const e of G.enemies) {
     if (!e.alive) continue;
     const h = HANDLERS[e.kind];

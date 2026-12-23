@@ -12,7 +12,7 @@ const D = LEN >= 30
   : { op: 3.2, s1: [1.0, 2.0], s2: [0.9, 1.9], w: [1.6, 2.0], s4: [0.9, 1.8], boss: 2.4, die: 2.0, end: 1.2 };
 fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 (async () => {
-  const exe = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  const exe = require('./chrome');
   const browser = await chromium.launch({ executablePath: fs.existsSync(exe) ? exe : undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));

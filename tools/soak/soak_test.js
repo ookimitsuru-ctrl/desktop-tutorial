@@ -42,7 +42,7 @@ const SCENARIOS = {
 };
 
 async function main() {
-  const exe = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  const exe = require('../chrome');
   const browser = await chromium.launch({
     executablePath: fs.existsSync(exe) ? exe : undefined,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'],

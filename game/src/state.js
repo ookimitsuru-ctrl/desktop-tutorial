@@ -1,4 +1,6 @@
 // ゲーム全体の共有状態。モジュール間の循環参照を避けるため関数も G 経由で呼ぶ。
+import { X } from './variant.js';
+export const TITLE = X ? X.TITLE : 'WIRED';
 export const G = {
   gfx: null, audio: null, input: null,
   state: 'boot', stateT: 0,

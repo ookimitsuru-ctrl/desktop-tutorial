@@ -38,6 +38,7 @@ const ICO_F = [
   [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
 ];
 
+export const ico = () => ({ v: ICO_V, f: ICO_F });
 export function icosa(r = 1) { return build(ICO_V, edgesFromFaces(ICO_F), r); }
 
 export function octa(r = 1) {

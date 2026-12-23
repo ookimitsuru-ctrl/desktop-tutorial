@@ -5,12 +5,13 @@
 import { clamp, sat } from './util.js';
 
 const MAX_Q = 12000; // 1バッチあたりの最大クアッド数 (4*12000 < 65536)
-const FLOATS = 8; // pos2 uv2 inner1 col3
+const FLOATS = 9; // pos3 (z は NDC 深度) uv2 inner1 col3
+const FAR = 4000; // 深度バッファの遠端
 
 const VS_LINE = `
-attribute vec2 aPos; attribute vec2 aUV; attribute float aInner; attribute vec3 aCol;
+attribute vec3 aPos; attribute vec2 aUV; attribute float aInner; attribute vec3 aCol;
 varying vec2 vUV; varying float vInner; varying vec3 vCol;
-void main(){ vUV=aUV; vInner=aInner; vCol=aCol; gl_Position=vec4(aPos,0.0,1.0); }`;
+void main(){ vUV=aUV; vInner=aInner; vCol=aCol; gl_Position=vec4(aPos,1.0); }`;
 const FS_LINE = `
 precision mediump float;
 varying vec2 vUV; varying float vInner; varying vec3 vCol;
@@ -23,7 +24,7 @@ void main(){
   gl_FragColor = vec4(c,1.0);
 }`;
 
-const VS_QUAD = `
+export const VS_QUAD = `
 attribute vec2 aPos; varying vec2 vUv;
 void main(){ vUv=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }`;
 
@@ -112,14 +113,14 @@ void main(){
   gl_FragColor=vec4(col,1.0);
 }`;
 
-function compile(gl, type, src) {
+export function compile(gl, type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s) + '\n' + src);
   return s;
 }
-function program(gl, vs, fs, attribs) {
+export function program(gl, vs, fs, attribs) {
   const p = gl.createProgram();
   gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs));
   gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs));
@@ -184,6 +185,7 @@ export class Gfx {
     this.m = new Float32Array(9);
     this.tanH = 0.6;
     this.near = 0.6;
+    this.dA = (FAR + this.near) / (FAR - this.near); this.dB = -2 * FAR * this.near / (FAR - this.near); // NDC 深度 = dA + dB / z
     this.bendX = 0; this.bendY = 0;
     this.fogNear = 60; this.fogFar = 420;
     this.lineScale = 1;
@@ -299,10 +301,10 @@ export class Gfx {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vbuf.subarray(0, this.n * 4 * FLOATS));
     const st = FLOATS * 4;
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, st, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, st, 8);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, st, 16);
-    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, st, 20);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, st, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, st, 20);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 3, gl.FLOAT, false, st, 24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
     gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
     gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
@@ -310,10 +312,12 @@ export class Gfx {
     this.n = 0;
   }
 
+  overflow() { this.flush(); }
+
   // ---------- ライン出力 (NDC) ----------
   // wa/wb: 端点の半幅(実ピクセル)
-  _quad(ax, ay, bx, by, wa, wb, r0, g0, b0, r1, g1, b1) {
-    if (this.n >= MAX_Q) this.flush();
+  _quad(ax, ay, bx, by, wa, wb, r0, g0, b0, r1, g1, b1, za = 0, zb = 0) {
+    if (this.n >= MAX_Q) { this.overflow(); if (this.n >= MAX_Q) return; }
     const W2 = this.W * 0.5, H2 = this.H * 0.5;
     let dx = (bx - ax) * W2, dy = (by - ay) * H2;
     let len = Math.sqrt(dx * dx + dy * dy);
@@ -331,10 +335,10 @@ export class Gfx {
     const f = this.vbuf;
     let k = o;
     // v0: A側 -n
-    f[k++] = (ax2 - nx * wa) * ix; f[k++] = (ay2 - ny * wa) * iy; f[k++] = -1; f[k++] = -1; f[k++] = inner; f[k++] = r0; f[k++] = g0; f[k++] = b0;
-    f[k++] = (ax2 + nx * wa) * ix; f[k++] = (ay2 + ny * wa) * iy; f[k++] = 1; f[k++] = -1; f[k++] = inner; f[k++] = r0; f[k++] = g0; f[k++] = b0;
-    f[k++] = (bx2 - nx * wb) * ix; f[k++] = (by2 - ny * wb) * iy; f[k++] = -1; f[k++] = 1; f[k++] = inner; f[k++] = r1; f[k++] = g1; f[k++] = b1;
-    f[k++] = (bx2 + nx * wb) * ix; f[k++] = (by2 + ny * wb) * iy; f[k++] = 1; f[k++] = 1; f[k++] = inner; f[k++] = r1; f[k++] = g1; f[k++] = b1;
+    f[k++] = (ax2 - nx * wa) * ix; f[k++] = (ay2 - ny * wa) * iy; f[k++] = za; f[k++] = -1; f[k++] = -1; f[k++] = inner; f[k++] = r0; f[k++] = g0; f[k++] = b0;
+    f[k++] = (ax2 + nx * wa) * ix; f[k++] = (ay2 + ny * wa) * iy; f[k++] = za; f[k++] = 1; f[k++] = -1; f[k++] = inner; f[k++] = r0; f[k++] = g0; f[k++] = b0;
+    f[k++] = (bx2 - nx * wb) * ix; f[k++] = (by2 - ny * wb) * iy; f[k++] = zb; f[k++] = -1; f[k++] = 1; f[k++] = inner; f[k++] = r1; f[k++] = g1; f[k++] = b1;
+    f[k++] = (bx2 + nx * wb) * ix; f[k++] = (by2 + ny * wb) * iy; f[k++] = zb; f[k++] = 1; f[k++] = 1; f[k++] = inner; f[k++] = r1; f[k++] = g1; f[k++] = b1;
     this.n++;
     this.lineCount++;
   }
@@ -424,7 +428,7 @@ export class Gfx {
     if (f0 <= 0.002 && f1 <= 0.002) return;
     const s = this.designScale * this.lineScale;
     const w0 = (w * this._wd(z0)) * s * 0.9 + 0.3, w1 = (w * this._wd(z1)) * s * 0.9 + 0.3;
-    this._quad(ax, ay, bxn, byn, w0, w1, r * f0, g * f0, b * f0, r * f1, g * f1, b * f1);
+    this._quad(ax, ay, bxn, byn, w0, w1, r * f0, g * f0, b * f0, r * f1, g * f1, b * f1, this.dA + this.dB / z0, this.dA + this.dB / z1);
   }
 
   // 世界空間の線分

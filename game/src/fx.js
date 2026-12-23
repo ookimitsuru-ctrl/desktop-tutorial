@@ -2,6 +2,8 @@
 import { G } from './state.js';
 import { rand, TAU, clamp, sat } from './util.js';
 import { drawText } from './font.js';
+import { ROCKS, ROCKS_LOW } from './models.js';
+import { X } from './variant.js';
 
 const MAXP = 1400, MAXD = 900;
 // 粒子 (SoA)
@@ -11,7 +13,7 @@ const D = { n: 0, x: new Float32Array(MAXD), y: new Float32Array(MAXD), z: new F
 const rings = [];
 const pops = [];
 
-export function clearFx() { P.n = 0; D.n = 0; rings.length = 0; pops.length = 0; }
+export function clearFx() { if (X) X.clearFx(); P.n = 0; D.n = 0; rings.length = 0; pops.length = 0; }
 
 export function spark(x, y, z, vx, vy, vz, life, r, g, b, len = 0.05, drag = 1.2) {
   if (P.n >= MAXP) return;
@@ -49,6 +51,7 @@ const _m = new Float32Array(9);
 
 // メッシュを辺ごとに分解して飛び散らせる (ワイヤーフレームならではの破壊表現)
 export function shatter(mesh, x, y, z, yaw, pitch, roll, s, col, speed = 14, ivx = 0, ivy = 0, ivz = 0, life = 1.6, maxPieces = 60, mask = null) {
+  if (X) { X.debris(x, y, z, mesh.r * s, col, speed, ivx, ivy, ivz, life, Math.min(26, Math.ceil(maxPieces * 0.5)), ROCKS.includes(mesh) || ROCKS_LOW.includes(mesh)); return; }
   rotEuler(yaw, pitch, roll, _m);
   const v = mesh.v, e = mesh.e;
   const ne = e.length / 2;
@@ -75,6 +78,7 @@ export function shatter(mesh, x, y, z, yaw, pitch, roll, s, col, speed = 14, ivx
 
 // 爆発。size: 0.5 小 〜 4 巨大
 export function explosion(x, y, z, size, col, vz = 0) {
+  if (X) X.boom(x, y, z, size, col, vz);
   burst(x, y, z, Math.round(10 + 14 * size), 16 + 12 * size, col, 0.5 + size * 0.25, 0, 0, vz);
   burst(x, y, z, Math.round(4 + 4 * size), 8 + 6 * size, [1, 1, 1], 0.35 + size * 0.1, 0, 0, vz);
   ring(x, y, z, 3 + size * 5, 0.45 + size * 0.15, col, 3);
@@ -89,6 +93,7 @@ export function explosion(x, y, z, size, col, vz = 0) {
 }
 
 export function updateFx(dt) {
+  if (X) X.updateFx(dt);
   // 粒子
   for (let i = 0; i < P.n; i++) {
     P.life[i] -= dt;
@@ -123,6 +128,7 @@ function copyP(i, l) { for (const k in P) { if (k !== 'n') P[k][i] = P[k][l]; } 
 function copyD(i, l) { for (const k in D) { if (k !== 'n') D[k][i] = D[k][l]; } }
 
 export function drawFx(g, dt) {
+  if (X) { X.drawFx(g, P, rings); return; }
   // 破片
   for (let i = 0; i < D.n; i++) {
     const a = sat(D.life[i] / D.max[i]);

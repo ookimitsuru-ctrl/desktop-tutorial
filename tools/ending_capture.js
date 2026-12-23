@@ -7,7 +7,7 @@ const OUT = process.argv[2] || '/tmp/ending';
 const FPS = 30;
 fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 (async () => {
-  const exe = '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+  const exe = require('./chrome');
   const browser = await chromium.launch({ executablePath: fs.existsSync(exe) ? exe : undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));

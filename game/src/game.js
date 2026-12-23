@@ -1,5 +1,6 @@
 // メインループ・状態遷移・カメラ・各画面
-import { G, vib } from './state.js';
+import { G, vib, TITLE } from './state.js';
+import { X } from './variant.js';
 import { Gfx } from './gfx.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';
@@ -15,13 +16,19 @@ import { resetPlayer, updatePlayerMove, updateWeapons, drawPlayerWorld, activate
 import * as H from './hud.js';
 import { startCine, updateCine, skipCine, drawCineWorld, drawCineHud, CINE_END, CINE_CARD } from './cine.js';
 
-const SAVE_KEY = 'starwire.save.v1'; // 互換のためキー名は据え置き
+const SAVE_KEY = X ? X.SAVE : 'starwire.save.v1'; // 互換のためキー名は据え置き
 let last = 0, evIdx = 0, fpsAvg = 16.7, fpsN = 0, startScale = 1, lowCount = 0;
 let stageStartScore = 0;
 
 // ---------- 起動 ----------
+function newGfx(canvas) {
+  if (!X) return new Gfx(canvas);
+  const g = new X.Gfx(canvas);   // テクスチャの読み込みは起動画面の裏で進める
+  G.loading = 0; g.load((p) => { G.loading = p; }).then(() => { G.loading = 1; }).catch((e) => { console.error(e); window.__lastError = String(e); });
+  return g;
+}
 export function boot(canvas) {
-  G.gfx = new Gfx(canvas);
+  G.gfx = newGfx(canvas);
   G.audio = new AudioEngine();
   G.input = new Input(canvas, G.gfx);
   G.debug = /[?&]debug/.test(location.search);
@@ -36,7 +43,7 @@ export function boot(canvas) {
   });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.glLost = true; if (G.state === 'play') { setState('pause'); G.audio.suspend(); } });   // ポーズ画面と同じく音も止める
   canvas.addEventListener('webglcontextrestored', () => {
-    G.gfx = new Gfx(canvas); G.input.gfx = G.gfx; resize();
+    G.gfx = newGfx(canvas); G.input.gfx = G.gfx; resize();
     initWorld(G.stage && G.state !== 'title' ? G.stage.theme : 'belt');
     G.glLost = false;
   });
@@ -260,7 +267,7 @@ function update(dt) {
   if (G.hintT > 0) G.hintT -= dt;
 }
 
-const OP_SLAM = 3.2, OP_END = 4.4;
+const OP_SLAM = 3.2, OP_END = 4.4, LOGO_Y = 0.42, LOGO_S = 0.42;
 function opSlam() {
   G.opSlammed = true;
   G.flash = [1, 1, 1, 0.85]; G.glitch = 1; G.trauma = 0.9;
@@ -271,7 +278,7 @@ function opSlam() {
 function updateTitle(dt, ctrl, taps) {
   const pressed = taps.length || G.input.takeAnyPress();
   if (!G.titleReady) {
-    if (pressed) {
+    if (pressed && !(X && G.loading < 1)) {
       G.titleReady = true;
       G.audio.init(); G.audio.resume();
       G.audio.setVolumes(G.settings.music, G.settings.sfx);
@@ -514,6 +521,7 @@ function render(dt) {
     drawPlayerWorld(g, t);
     drawFx(g, dt);
   }
+  if (X && (st === 'play' || st === 'pause' || st === 'clear' || st === 'over')) X.cockpit(g, t);
   g.beginHud();
   G.buttons.length = 0;
   switch (st) {
@@ -548,6 +556,12 @@ function drawPlay(g, t, dt, quiet) {
 
 // ---------- タイトル ----------
 function drawTitleWorld(g, t) {
+  if (X) {
+    if (!G.titleReady) return;
+    X.title(g, t);
+    if (G.menu === 'main') X.logo(g, t, LOGO_Y, LOGO_S * (1 + 0.25 * (1 - easeOut((G.opT - OP_SLAM) / 0.5))), G.opT >= OP_SLAM ? 1 : (G.opT - 0.9) / (OP_SLAM - 1.15));
+    return;
+  }
   // 巨大な回転ワイヤー多面体
   g.mesh(M.icosa1, 0, 6, 150, t * 0.2, t * 0.12, 0, 34, 0.1, 0.45, 0.9, 1.6);
   g.mesh(M.icosa1, 0, 6, 150, -t * 0.3, t * 0.2, 0, 22, 0.9, 0.2, 0.6, 1.5);
@@ -567,6 +581,11 @@ function drawTitle(g, t) {
   if (ready && G.menu === 'options') { drawOptions(g, t); return; }
   // 起動前: 接続待ち
   if (!ready) {
+    if (X && G.loading < 1) {
+      const w = 0.6; drawText(g, 'LOADING TEXTURES', 0, -0.05, 0.05, 0.3, 1, 1, 2, 0.8, 'c');
+      g.line2(-w, -0.16, w, -0.16, 0.2, 0.9, 1, 1.5, 0.25); g.line2(-w, -0.16, -w + 2 * w * (G.loading || 0), -0.16, 0.3, 1, 1, 3, 1);
+      return;
+    }
     const b = 0.5 + 0.5 * Math.sin(t * 4);
     drawText(g, 'TOUCH TO CONNECT' + (Math.sin(t * 6) > 0 ? '_' : ' '), 0, -0.05, 0.075, 0.3, 1, 1, 2.6, 0.35 + 0.65 * b, 'c');
     g.line2(-0.6, -0.16, 0.6, -0.16, 0.2, 0.9, 1, 1.5, 0.4);
@@ -574,10 +593,10 @@ function drawTitle(g, t) {
     return;
   }
   const T = G.opT;
-  const ly = 0.42, s = 0.42;
+  const ly = LOGO_Y, s = LOGO_S;
   // ブートログ
   if (T < OP_SLAM) {
-    const lines = ['> LINK ESTABLISHED', '> WIREFRAME CORE ONLINE', '> SYNCING TO THE BEAT', '> ARMING LOCK SYSTEM'];
+    const lines = ['> LINK ESTABLISHED', X ? '> SURFACE ENGINE ONLINE' : '> WIREFRAME CORE ONLINE', '> SYNCING TO THE BEAT', '> ARMING LOCK SYSTEM'];
     lines.forEach((ln, i) => {
       const n = Math.floor(Math.max(0, (T - i * 0.3) * 40));
       if (n > 0) drawText(g, ln.slice(0, n), -A + 0.15 + G.safeL, 0.82 - i * 0.08, 0.045, 0.3, 1, 0.6, 1.8, 0.85, 'l');
@@ -586,6 +605,7 @@ function drawTitle(g, t) {
   // ロゴを一筆ずつ描く → 着地
   const prog = T >= OP_SLAM ? 1 : Math.max(0, (T - 1.2) / (OP_SLAM - 1.2 - 0.15));
   if (T < OP_SLAM) {
+    if (X) { const n = Math.floor(clamp(prog * 5, 0, 5)); if (n !== G.opStroke) { G.opStroke = n; if (n > 0) G.audio.tick(); } return; }
     const tip = drawTextProgress(g, 'WIRED', 0, ly, s, prog, 0.3, 1, 1, 3.2, 1);
     if (tip) {
       g.dot2(tip[0], tip[1], 1, 1, 1, 18, 1);
@@ -597,13 +617,15 @@ function drawTitle(g, t) {
   const k = easeOut((T - OP_SLAM) / 0.5);
   const sc = 1 + 0.25 * (1 - k); // 着地時に少し大きい → 締まる
   const jit = (Math.sin(t * 31) > 0.985) ? 0.012 : 0;
-  drawText(g, 'WIRED', jit, ly, s * sc, 0.25, 0.95, 1, 4.4, 1, 'c');
-  drawText(g, 'WIRED', 0.008 - jit, ly - 0.008, s * sc, 1, 0.2, 0.6, 2.2, 0.4, 'c');
-  const w = textWidth('WIRED', s) / 2 + 0.12;
+  if (!X) {
+    drawText(g, 'WIRED', jit, ly, s * sc, 0.25, 0.95, 1, 4.4, 1, 'c');
+    drawText(g, 'WIRED', 0.008 - jit, ly - 0.008, s * sc, 1, 0.2, 0.6, 2.2, 0.4, 'c');
+  }
+  const w = textWidth(TITLE, s) / 2 + 0.12;
   const wl = w * easeOut((T - OP_SLAM) / 0.8);
   g.line2(-wl, ly - 0.28, wl, ly - 0.28, 0.2, 0.9, 1, 2, 0.85);
   g.line2(-wl * 0.8, ly + 0.28, wl * 0.8, ly + 0.28, 1, 0.3, 0.7, 1.4, 0.5);
-  const tag = 'WIREFRAME COCKPIT COMBAT';
+  const tag = X ? 'TEXTURED COCKPIT COMBAT' : 'WIREFRAME COCKPIT COMBAT';
   const tn = Math.floor(Math.max(0, (T - OP_SLAM - 0.3) * 40));
   if (tn > 0) drawText(g, tag.slice(0, tn), 0, ly - 0.37, 0.05, 0.7, 0.9, 1, 2, 0.9, 'c');
   if (T < OP_END) return; // メニューはOP後に出す

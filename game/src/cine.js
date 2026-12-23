@@ -4,6 +4,8 @@ import { G, vib } from './state.js';
 import { M } from './models.js';
 import { initWorld } from './world.js';
 import { drawText } from './font.js';
+import { X } from './variant.js';
+import { TITLE } from './state.js';
 import { clamp, damp, lerp, sat, TAU, PI, easeOut } from './util.js';
 
 export const CINE_END = 22.0;   // 自機が迫り切る (THE END)
@@ -143,6 +145,7 @@ export function updateCine(dt) {
 }
 
 export function drawCineWorld(g, t) {
+  if (X) { X.cine(g, t, G.cine, SHIP_S, HERO_S); return; }
   const c = G.cine;
   if (!c) return;
   const T = c.t;
@@ -208,7 +211,7 @@ export function drawCineHud(g, t) {
     drawText(g, 'THE END', 0.006, y - 0.006, s, 1, 0.3, 0.7, 2.2, 0.35 * k, 'c');
     if (T < CINE_CARD) {
       const a = sat((T - CINE_END - 0.8) * 2);
-      drawText(g, 'WIRED', 0, y - 0.22, 0.06, 0.6, 0.85, 1, 2, a * 0.9, 'c');
+      drawText(g, TITLE, 0, y - 0.22, 0.06, 0.6, 0.85, 1, 2, a * 0.9, 'c');
     }
   }
 }

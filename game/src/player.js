@@ -1,4 +1,5 @@
 // プレイヤー: 移動・ロール(弾反射)・照準・ロックオン・ビート同期ミサイル・フロー/オーバードライブ
+import { X } from './variant.js';
 import { G, vib } from './state.js';
 import { M } from './models.js';
 import { clamp, lerp, damp, easeInOut, TAU, rand, PI } from './util.js';
@@ -360,6 +361,7 @@ function updateMissiles(dt) {
 
 // ---------- 描画 (ワールド空間) ----------
 export function drawPlayerWorld(g, t) {
+  if (X) { X.drawWeapons(g, t); return; }
   for (const b of G.lasers) {
     const k = 0.045;
     g.line3(b.x, b.y, b.z, b.x - b.vx * k, b.y - b.vy * k, b.z - b.vz * k, 0.35, 1, 1, 2.6);

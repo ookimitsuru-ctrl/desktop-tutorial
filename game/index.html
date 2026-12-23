@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>WIRED</title>
+<title>%TITLE%</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;touch-action:none;background:#000}
@@ -38,12 +38,12 @@
       </ul>
     </div>
     <div class="col">
-      <h2>WIRED のシステム</h2>
+      <h2>%TITLE% のシステム</h2>
       <ul>
         <li><b>ビート・ロック</b>：ロック音とミサイル発射音がBGMの16分音符に量子化されます。多重ロックの一斉発射が“演奏”に。照準に重なるビートリングに合わせて指を離すと <b>ON BEAT</b>（威力1.5倍）</li>
         <li><b>グレイズ＆リフレクト</b>：弾をギリギリでかわす、ロールで弾き返すと<b>FLOW</b>が溜まります</li>
         <li><b>オーバードライブ</b>：FLOW が MAX になったら画面下の <b>FLOW ボタン</b>。時間が減速し、ロック上限16、火力1.5倍</li>
-        <li><b>弱点破壊</b>：大型敵・ボスはひし形の<b>弱点</b>を狙う。壊すとワイヤーが砕け散ります</li>
+        <li><b>弱点破壊</b>：大型敵・ボスはひし形の<b>弱点</b>を狙う。壊すと%SHATTER%</li>
         <li><b>チェイン</b>：連続撃破でスコア倍率アップ。被弾で途切れます</li>
         <li>緑色に光る<b>隙間</b>のある壁は、隙間をくぐるかロールで突破</li>
       </ul>
@@ -52,6 +52,6 @@
   <button onclick="window.__closeHowTo()">CLOSE</button>
 </div>
 <script src="bgm.js"></script>
-<script src="game.js"></script>
+%TEXJS%<script src="game.js"></script>
 </body>
 </html>

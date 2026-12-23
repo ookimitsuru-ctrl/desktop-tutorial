@@ -3,6 +3,7 @@ import { G } from './state.js';
 import { drawText, textWidth } from './font.js';
 import { TAU, PI, clamp, sat, lerp, fmtScore, easeOut } from './util.js';
 import { bossRatio } from './bosses.js';
+import { X } from './variant.js';
 
 export const C = {
   cyan: [0.2, 0.9, 1], amber: [1, 0.75, 0.2], green: [0.3, 1, 0.5], red: [1, 0.25, 0.2], white: [1, 1, 1], pink: [1, 0.3, 0.7],
@@ -69,8 +70,9 @@ export function drawCockpit(g, t) {
   const c = C.dim;
   const L = (x0, y0, x1, y1, k = 1, w = 2) => g.line2(x0 + sx, y0 + sy, x1 + sx, y1 + sy, c[0], c[1], c[2], w, k);
   const hit = G.invuln > 0 && G.shield > 0 ? 0.5 + 0.5 * Math.sin(t * 40) : 0;
-  // ダッシュボード
   const yTop = -0.80;
+  if (!X) {   // TEXER 版の枠は立体モデル
+  // ダッシュボード
   L(-A, yTop, -A * 0.66, yTop, 0.9); L(-A * 0.66, yTop, -A * 0.54, -0.9, 0.9); L(-A * 0.54, -0.9, A * 0.54, -0.9, 0.9);
   L(A * 0.54, -0.9, A * 0.66, yTop, 0.9); L(A * 0.66, yTop, A, yTop, 0.9);
   L(-A, yTop - 0.04, -A * 0.68, yTop - 0.04, 0.4, 1.2); L(A * 0.68, yTop - 0.04, A, yTop - 0.04, 0.4, 1.2);
@@ -84,14 +86,17 @@ export function drawCockpit(g, t) {
   // ブレース
   L(-A * 0.93, -0.28, -A * 0.78, -0.28, 0.5, 1.4); L(A * 0.93, -0.28, A * 0.78, -0.28, 0.5, 1.4);
   L(-A * 0.96, 0.4, -A * 0.84, 0.4, 0.4, 1.2); L(A * 0.96, 0.4, A * 0.84, 0.4, 0.4, 1.2);
+  }
   // 機首の砲身 (発射時にマズルフラッシュ)
   for (const sgn of [-1, 1]) {
     const m = G.muzzle[sgn > 0 ? 1 : 0];
     const bx = A * 0.27 * sgn, by = -0.9;
     const tx = A * 0.17 * sgn, ty = -0.66;
-    L(bx - 0.035 * sgn, by, tx - 0.012 * sgn, ty, 0.8, 1.6); L(bx + 0.035 * sgn, by, tx + 0.012 * sgn, ty, 0.8, 1.6);
-    L(tx - 0.012 * sgn, ty, tx + 0.012 * sgn, ty, 0.9, 1.6);
-    L(bx - 0.02 * sgn, by + 0.05, bx + 0.02 * sgn, by + 0.05, 0.4, 1.2);
+    if (!X) {
+      L(bx - 0.035 * sgn, by, tx - 0.012 * sgn, ty, 0.8, 1.6); L(bx + 0.035 * sgn, by, tx + 0.012 * sgn, ty, 0.8, 1.6);
+      L(tx - 0.012 * sgn, ty, tx + 0.012 * sgn, ty, 0.9, 1.6);
+      L(bx - 0.02 * sgn, by + 0.05, bx + 0.02 * sgn, by + 0.05, 0.4, 1.2);
+    }
     if (m > 0.02) {
       g.line2(tx + sx, ty + sy, tx + sx + (G.ret.dx - tx) * 0.18, ty + sy + (G.ret.dy - ty) * 0.18, 0.5, 1, 1, 6 * m, m);
       g.dot2(tx + sx, ty + sy, 0.7, 1, 1, 16 * m, m);

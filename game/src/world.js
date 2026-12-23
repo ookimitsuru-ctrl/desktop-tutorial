@@ -2,6 +2,7 @@
 import { G } from './state.js';
 import { rand, rng, TAU, clamp, sat } from './util.js';
 import { ROCKS_LOW } from './models.js';
+import { X } from './variant.js';
 
 export const THEMES = {
   belt: { star: [0.35, 0.55, 1], grid: [0.1, 0.5, 0.9], accent: [0.2, 0.9, 1], bgA: [0.0, 0.004, 0.02], bgB: [0.0, 0.02, 0.05], tint: [1, 1, 1], fog: [60, 420] },
@@ -16,6 +17,7 @@ let stars, deco, theme = 'belt', scroll = 0, gates, towers, rnd = rng(5);
 
 export function initWorld(name) {
   theme = name;
+  if (X) { X.initWorld(name); return; }
   const th = THEMES[name];
   scroll = 0;
   rnd = rng(77);
@@ -54,6 +56,7 @@ function newTower(z) {
 }
 
 export function updateWorld(dt) {
+  if (X) { X.updateWorld(dt); return; }
   const V = G.V;
   const VS = G.VS || V;  // 星だけの見かけの速度 (ワープ面では岩より桁違いに速く流す)
   scroll += V * dt;
@@ -132,6 +135,7 @@ function gateRing(g, z, w, h, col, a) {
 }
 
 export function drawWorld(g, t) {
+  if (X) { X.drawWorld(g, t); return; }
   const th = THEMES[theme];
   const V = G.VS || G.V;
   // 星 (ストリーク)
