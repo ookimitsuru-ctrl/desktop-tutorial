@@ -172,7 +172,9 @@ class Scene(var T: Track, var line: RacingLine) {
         k.lx += (lx - k.lx) * min(1.0, dt * 1.5); k.ly += (ly - k.ly) * min(1.0, dt * 1.5)
         k.rot = if (mode == "right") -k.ang else if (mode == "north") 0.0 else -k.ang - PI / 2
         val ca = cos(k.ang); val sa = sin(k.ang); val u = k.tt
-        k.ux = 0.0; k.uy = 0.0; k.uh = 1.0
+        // 画角と描き始めの距離は、毎回ここで既定値 (ななめ上用) に戻してから視点ごとに決める。
+        // 前の視点の値が残ると、真上の視点 (数十 m 先から描く) のあとで手前の路面と自車が切り取られる
+        k.ux = 0.0; k.uy = 0.0; k.uh = 1.0; k.fov = 46 * PI / 180; k.near = 1.0
         when (mode) {
             "chase" -> {
                 val back = (6.3 + u * 0.9) * (0.55 + 0.45 * zf); val up = (2.05 + u * 0.15) * (0.6 + 0.4 * zf); k.fov = (52 + u * 12) * PI / 180; k.near = 0.35
@@ -197,7 +199,7 @@ class Scene(var T: Track, var line: RacingLine) {
                 k.dx = c.x - k.ex; k.dy = c.y - k.ey; k.dh = k.h + 1 - k.eh; k.rot = -atan2(k.dy, k.dx) - PI / 2
             }
             else -> {
-                val back = lerp(13.5, 24.0, u) * zf; val up = lerp(7.7, 13.6, u) * zf; val ahead = lerp(6.4, 11.8, u) * zf   // 自車が下の計器に隠れない高さに来る; k.fov = 46 * PI / 180; k.near = 2.0
+                val back = lerp(13.5, 24.0, u) * zf; val up = lerp(7.7, 13.6, u) * zf; val ahead = lerp(6.4, 11.8, u) * zf   // 自車が下の計器に隠れない高さに来る
                 k.ex = c.x - ca * back; k.ey = c.y - sa * back; k.eh = k.h + up - k.pitch * back * 0.5; k.dx = ca * (back + ahead); k.dy = sa * (back + ahead); k.dh = k.h + k.pitch * ahead - k.eh
             }
         }
