@@ -50,11 +50,14 @@ class Scene(var T: Track, var line: RacingLine) {
 
     // ---------------------------------------------------------------- 路面の高さ
     /** 車の足元の面を求める */
-    fun ground(c: Car, v: CarVis) {
-        val i = c.i; val f = c.fi - floor(c.fi); val j = (i + 1) % T.N; val inside = c.d > -T.wallL[i] && c.d < T.wallR[i]
-        val b = tan(lerp(T.bank[i].toDouble(), T.bank[j].toDouble(), f)); val d = clamp(c.d, -T.wallL[i].toDouble(), T.wallR[i].toDouble()); val lat = if (inside) -b else 0.0
+    fun ground(c: Car, v: CarVis) = ground(T.refine(c.x, c.y, c.fi), c.d, v)
+    /** コース上の位置 (小数の番号 fi と横位置 dd) の高さと傾き。どこでもなめらかに変わる */
+    fun ground(fi: Double, dd: Double, v: CarVis) {
+        // 一番近い点の番号 (Car.i、四捨五入) は使わない。使うと、点と点の真ん中を過ぎるたびに 1 点先の高さへ跳んで車体が震える
+        val i = floor(fi).toInt() % T.N; val f = fi - floor(fi); val j = (i + 1) % T.N; val wl = T.lerpArr(T.wallL, fi); val wr = T.lerpArr(T.wallR, fi)
+        val b = tan(lerp(T.bank[i].toDouble(), T.bank[j].toDouble(), f)); val d = clamp(dd, -wl, wr); val lat = -b * sat(min(dd + wl, wr - dd) + 0.5)   // 壁の外 (ピットなど) は横に傾かない
         v.h = lerp(T.z[i].toDouble(), T.z[j].toDouble(), f) - b * d; val s = lerp(T.slope[i].toDouble(), T.slope[j].toDouble(), f)
-        v.gx = s * T.tx[i] + lat * T.nx[i]; v.gy = s * T.ty[i] + lat * T.ny[i]
+        val tx = T.lerpArr(T.tx, fi); val ty = T.lerpArr(T.ty, fi); v.gx = s * tx - lat * ty; v.gy = s * ty + lat * tx
     }
     fun visOf(c: Car): CarVis = vis.getOrPut(c) { CarVis() }
 

@@ -39,9 +39,9 @@ class Desk(val W: Double = 844.0, val H: Double = 390.0, val DPR: Double = 2.0, 
     /** 描かずに sec 秒進める */
     fun run(sec: Double, d: Driver? = null) { game.drawEnabled = false; var t = 0.0; while (t < sec) { step(d); t += 1.0 / 60 }; game.drawEnabled = true }
     fun until(max: Double, d: Driver?, cond: () -> Boolean): Boolean { game.drawEnabled = false; var t = 0.0; while (t < max && !cond()) { step(d); t += 1.0 / 60 }; game.drawEnabled = true; return cond() }
-    fun step(d: Driver?) {
+    fun step(d: Driver?, info: DriveInfo = DriveInfo()) {
         val S = game.session
-        if (d != null && S != null && S.state == "green" && game.state == "drive") { d.update(1.0 / 60, S.wet, S.cars, DriveInfo()); game.input.padThr = S.player.car.throttle; game.input.padBrk = S.player.car.brake }
+        if (d != null && S != null && S.state == "green" && game.state == "drive") { d.update(1.0 / 60, S.wet, S.cars, info); game.input.padThr = S.player.car.throttle; game.input.padBrk = S.player.car.brake }
         frame()
     }
     fun auto(skill: Double = 0.9): Driver { val S = game.session!!; val c = S.player.car; c.assistTC = true; c.assistABS = true; c.autoShift = true; return Driver(c, S.T, S.line, skill = skill) }

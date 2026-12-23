@@ -458,12 +458,16 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
                 m.sq(a, b, fd(0.0), -0.2, fd(0.0), 1.4, shade(col, 0.15))
                 for (r in 0 until rows) {
                     val z = 1.4 + r * rh; m.sq(a, b, fd(r.toDouble() / rows), z, fd((r + 1.0) / rows), z, shade(seat, -0.08)); m.sq(a, b, fd((r + 1.0) / rows), z, fd((r + 1.0) / rows), z + rh, seat)
-                    // 観客: 少し後ろへ傾けた四角 1 枚ずつ (真上からも正面からも見える)
-                    var s = a + rnd() * 1.1
-                    while (s < b - 0.3) {
+                    // 観客: 少し後ろへ傾けた四角 1 枚ずつ (真上からも正面からも見える)。
+                    // 座席の段は a から b までまっすぐな板なので、観客も (コースの曲がりではなく) その板の上に並べる。急なカーブでも宙に浮かない
+                    val da = fd(r.toDouble() / rows); val db = fd((r + 1.0) / rows); val c0 = at(a, da(a)); val c1 = at(b, da(b)); val c2 = at(b, db(b)); val c3 = at(a, db(a)); val h0 = hAt(a, da(a)); val h1 = hAt(b, da(b)); val h2 = hAt(b, db(b)); val h3 = hAt(a, db(a))
+                    val len = hypot((c1.x + c2.x - c0.x - c3.x) / 2, (c1.y + c2.y - c0.y - c3.y) / 2)
+                    fun on(w: Double, u: Double): Pos { val t = w / len; val o = Pos(); o.x = lerp(lerp(c0.x, c1.x, t), lerp(c3.x, c2.x, t), u); o.y = lerp(lerp(c0.y, c1.y, t), lerp(c3.y, c2.y, t), u); return o }
+                    var s = rnd() * 0.9
+                    while (s < len - 0.6) {
                         if (rnd() < 0.86) {
-                            val d0 = fd((r + 0.40) / rows)(s); val d1 = fd((r + 0.70) / rows)(s); val d2 = fd((r + 0.92) / rows)(s); val hh = hAt(s, d0) + z; val j = rnd() * 0.12
-                            val p = at(s, d0); val q = at(s + 0.60, d0); val e = at(s + 0.54, d1); val f = at(s + 0.06, d1); val g = at(s + 0.42, d1); val i = at(s + 0.18, d1); val u = at(s + 0.42, d2); val v = at(s + 0.18, d2)
+                            val hh = lerp(lerp(h0, h1, (s + 0.3) / len), lerp(h3, h2, (s + 0.3) / len), 0.4) + z; val j = rnd() * 0.12
+                            val p = on(s, 0.40); val q = on(s + 0.60, 0.40); val e = on(s + 0.54, 0.70); val f = on(s + 0.06, 0.70); val g = on(s + 0.42, 0.70); val i = on(s + 0.18, 0.70); val u = on(s + 0.42, 0.92); val v = on(s + 0.18, 0.92)
                             crowd.quad(p.x, p.y, hh + 0.30, q.x, q.y, hh + 0.30, e.x, e.y, hh + 0.92 + j, f.x, f.y, hh + 0.92 + j, shirts[(rnd() * shirts.size).toInt()])
                             crowd.quad(i.x, i.y, hh + 0.94 + j, g.x, g.y, hh + 0.94 + j, u.x, u.y, hh + 1.24 + j, v.x, v.y, hh + 1.24 + j, if (rnd() < 0.7) 0xdcb08a else 0xc08d64, 0x3a2c22)
                         }

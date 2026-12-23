@@ -42,8 +42,7 @@ class Pit(val T: Track, def: TrackDef) {
     val boxOffset = 5.2 * side
     val boxS = ArrayList<Double>()
     fun dAt(s: Double): Double {
-        val i = jsRound(s / T.ds) % T.N
-        val base = if (side > 0) T.wr[i].toDouble() else T.wl[i].toDouble()
+        val base = T.lerpArr(if (side > 0) T.wr else T.wl, s / T.ds)   // 点の間もつなぐ (段々だと、ここを通る車の向きが震える)
         val lane = base + 1.4 + laneOff
         val onTrack = base - 2.6
         val u = if (inRange(s, sEntry, sEntryEnd)) smoothStep((s - sEntry) / (sEntryEnd - sEntry))
@@ -358,6 +357,20 @@ class Track(val def: TrackDef) {
         while (i < N) { val dx = px - x[i]; val dy = py - y[i]; val d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; bi = i }; i += 2 }
         return locate(px, py, bi.toDouble(), out, 4)
     }
+    /**
+     * locate の答え fi (小数の番号) を、pos の逆になるまで詰める。
+     * locate は一番近い点の接線だけで決めるので、カーブでは点から点へ移るときに最大 0.4 m ほど跳ぶ (周回の計算には十分)。
+     * 描く高さやピットの入口のように、1 コマごとになめらかでないと困る所で使う
+     */
+    fun refine(px: Double, py: Double, fi0: Double): Double {
+        var fi = fi0
+        for (k in 0 until 3) {
+            val f = floor(fi); val i = wrapI(f.toInt()); val j = (i + 1) % N; val t = fi - f; val ax = (x[j] - x[i]).toDouble(); val ay = (y[j] - y[i]).toDouble(); val bx = (tx[j] - tx[i]).toDouble(); val by = (ty[j] - ty[i]).toDouble()
+            val ex = px - x[i] - ax * t; val ey = py - y[i] - ay * t; val ux = tx[i] + bx * t; val uy = ty[i] + by * t
+            fi -= (ex * ux + ey * uy) / min(-0.3 * ds, ex * bx + ey * by - ax * ux - ay * uy)
+        }
+        return mod(fi0 + clamp(fi - fi0, -1.0, 1.0), N.toDouble())
+    }
     /** (s,d) → ワールド座標 */
     fun pos(s: Double, d: Double, out: Pos): Pos {
         val f = wrapS(s) / ds; val i = floor(f).toInt() % N; val i2 = (i + 1) % N; val t = f - floor(f)
@@ -389,16 +402,6 @@ class Track(val def: TrackDef) {
     }
     /** s の符号付き差 (a - b) を [-L/2, L/2] に */
     fun sDiff(a: Double, b: Double): Double { var d = a - b; if (d > length / 2) d -= length else if (d < -length / 2) d += length; return d }
-    private val tmpPos = Pos()
-    fun pitPos(s: Double, out: Pos): Pos {
-        val d = pit.dAt(wrapS(s))
-        pos(s, d, out)
-        val e = 1.5
-        pos(s + e, pit.dAt(wrapS(s + e)), tmpPos)
-        out.h = atan2(tmpPos.y - out.y, tmpPos.x - out.x)
-        out.d = d
-        return out
-    }
 
     // ---------------------------------------------------------------- バンピーな路面 (見た目と音だけに使う)
     private fun buildBumps() {

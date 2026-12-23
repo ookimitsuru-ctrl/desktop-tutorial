@@ -79,7 +79,10 @@ class Ghost(val dt: Double, val lap: Double, val x: ArrayList<Double>, val y: Ar
 }
 class Pose(val x: Double, val y: Double, val h: Double)
 
-class PitState(var state: String, var s: Double, var v: Double, val d0: Double, var lat: Double, var timer: Double, val box: Double, var total: Double, var serviceTotal: Double = 0.0)
+class PitState(var state: String, var s: Double, var v: Double, val d0: Double, var lat: Double, var timer: Double, val box: Double, var total: Double, var serviceTotal: Double = 0.0) {
+    /** 入った場所と、そのときの車の向きと通り道の向きの差 (少しずつなくしていく) */
+    val sIn = s; var turn = 0.0
+}
 
 class LapRec(val t: Double, val valid: Boolean, val tyre: String)
 
@@ -490,10 +493,25 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
 
     // ---------- ピット ----------
     private fun enterPit(e: Entry) {
-        val c = e.car
-        e.pit = PitState("in", c.s, max(8.0, c.speed), c.d, 0.0, 0.0, T.pit.boxS[e.d.team], 0.0)
+        val c = e.car; val f = T.refine(c.x, c.y, c.fi); val s = f * T.ds; T.pos(s, 0.0, pTmp)
+        e.pit = PitState("in", s, max(8.0, c.speed), (c.x - pTmp.x) * T.lerpArr(T.nx, f) + (c.y - pTmp.y) * T.lerpArr(T.ny, f), 0.0, 0.0, T.pit.boxS[e.d.team], 0.0)
+        e.pit!!.let { val h = pitHeading(it, it.s); it.turn = atan2(sin(c.yaw - h), cos(c.yaw - h)) }
         c.inPit = true; e.pitRequest = false
         if (e.isPlayer) emit("pitin")
+    }
+    /** 停止位置へ寄る分の横ずれ */
+    private fun pitLat(p: PitState, s: Double): Double = smoothStep(1 - abs(T.sDiff(p.box, T.wrapS(s))) / 22) * T.pit.boxOffset
+    /** ピットの中の通り道の横位置。入った場所の横位置から 60 m かけてピットの通路へ移り、停止位置では横へ寄る */
+    private fun pitD(p: PitState, s: Double): Double {
+        val w = T.wrapS(s); val P = T.pit; val lane = P.dAt(if (P.contains(w)) w else if (p.state == "in") P.sEntry else P.sExit)   // 出入口の外は端の値のまま
+        val blend = if (p.state == "in") 1 - smoothStep(T.sDiff(w, T.wrapS(p.sIn)) / 60) else 0.0
+        return lane + (p.d0 - lane) * blend + pitLat(p, s)
+    }
+    private val pTmp2 = Pos()
+    /** 通り道の向き。1 コマの移動量から求めると、ゆっくりのときや点の境目で細かく震えるので、少し離れた前後 2 点から求める */
+    private fun pitHeading(p: PitState, s: Double): Double {
+        T.pos(s - 1.5, pitD(p, s - 1.5), pTmp); T.pos(s + 1.5, pitD(p, s + 1.5), pTmp2)
+        return atan2(pTmp2.y - pTmp.y, pTmp2.x - pTmp.x)
     }
     private fun updatePit(e: Entry, dt: Double) {
         val P = T.pit; val p = e.pit!!; val c = e.car; val L = T.length
@@ -522,30 +540,25 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 if (e.isPlayer) emit("pitout")
             }
         } else vt = if (inExitRamp) 46.0 else limit
-        val acc = if (p.v < vt) 7.5 else -14.0
+        val acc = if (p.v < vt) 7.5 else -14.0; val v0 = p.v
         p.v = max(0.0, min(if (vt > p.v) vt else 1e9, p.v + acc * dt))
         if (p.v < vt && acc < 0) p.v = vt
         p.s += p.v * dt
-        T.pitPos(p.s, pTmp)
-        val tIn = sat(T.sDiff(T.wrapS(p.s), P.sEntry) / 60)
-        val blend = if (p.state == "in" && tIn < 1) (1 - tIn) * (1 - tIn) else 0.0
-        val near = sat(1 - abs(T.sDiff(p.box, T.wrapS(p.s))) / 22)
-        val latT = if (p.state == "out" && toBox < -1) max(0.0, near) else near
-        p.lat = latT * latT * (3 - 2 * latT) * P.boxOffset
-        val i = T.idx(p.s)
-        val dd = (p.d0 - pTmp.d) * blend + p.lat
-        val x = pTmp.x + T.nx[i] * dd; val y = pTmp.y + T.ny[i] * dd
-        val hx = x - c.x; val hy = y - c.y
-        if (hx * hx + hy * hy > 0.0004) c.yaw = atan2(hy, hx)
-        c.x = x; c.y = y; c.vx = p.v; c.vy = 0.0; c.r = 0.0; c.speed = p.v
-        c.s = T.wrapS(p.s); c.i = i; c.fi = c.s / T.ds; c.d = pTmp.d + dd
+        p.lat = pitLat(p, p.s); val dd = pitD(p, p.s)
+        c.yaw = pitHeading(p, p.s) + p.turn * (1 - smoothStep(p.total / 0.8))
+        T.pos(p.s, dd, pTmp)
+        c.x = pTmp.x; c.y = pTmp.y; c.vx = p.v; c.vy = 0.0; c.r = 0.0; c.speed = p.v; c.wF = p.v / CAR.rw; c.wR = c.wF
+        c.ax = if (dt > 0) (p.v - v0) / dt else 0.0; c.ay = 0.0
+        c.s = T.wrapS(p.s); c.i = T.idx(p.s); c.fi = c.s / T.ds; c.d = dd
         c.throttle = if (p.v < vt) 0.4 else 0.1; c.brake = 0.0; c.delta = 0.0; c.steerIn = 0.0
         c.gear = if (p.v < 20) 1 else 2; c.rpm = max(3000.0, p.v / CAR.rw * c.ratios[c.gear] * 60 / (2 * PI))
         c.offCount = 0; c.kR = 0.0; c.kF = 0.0; c.slipF = 0.0; c.slipR = 0.0; c.hit = 0.0; c.surf.fill(0)
         updateTiming(e, dt)
         if (p.state == "out" && T.sDiff(T.wrapS(p.s), P.sExit) >= 0 && T.sDiff(T.wrapS(p.s), P.sExit) < 60) {
-            val v = p.v
-            placeCar(c, T, p.s, pTmp.d, v)
+            // このあと同じコマの中で普通の走行の計算も 1 コマ分進むので、その分だけ手前に置く (置かないと 2 コマ分進んで車が跳ぶ)。向きも通り道のまま渡す
+            val v = p.v; val s = p.s - v * dt; val yaw = pitHeading(p, s)
+            placeCar(c, T, s, pitD(p, s), v); c.yaw = yaw
+            val turn = pitHeading(p, s + 1) - pitHeading(p, s - 1); c.r = atan2(sin(turn), cos(turn)) / 2 * v   // 曲がりながら出る所では、曲がる勢いも渡す
             c.inPit = false; e.pit = null; e.prevS = c.s
             if (e.isPlayer) { val tt = p.total; emit("pitexit") { total = tt } }
         }

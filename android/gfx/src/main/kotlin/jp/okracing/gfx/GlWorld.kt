@@ -180,7 +180,7 @@ class GlWorld(private val gl: Gl) {
     }
     private val ghostLoc = Loc()
     private fun ghost(S: Scene, g: Pose, pl: Entry, c: Cam, wet: Double) {
-        val T = S.T; if (T.locate(g.x, g.y, ghostLoc.fi, ghostLoc).dist2 > 900) T.locateGlobal(g.x, g.y, ghostLoc); val k = ghostLoc.i; val v = ghostVis; val lat = -tan(T.bank[k].toDouble()); v.h = T.z[k] + lat * clamp(ghostLoc.d, -T.wallL[k].toDouble(), T.wallR[k].toDouble()) + 0.01; v.gx = T.slope[k] * T.tx[k].toDouble() + lat * T.nx[k]; v.gy = T.slope[k] * T.ty[k].toDouble() + lat * T.ny[k]
+        val T = S.T; if (T.locate(g.x, g.y, ghostLoc.fi, ghostLoc).dist2 > 900) T.locateGlobal(g.x, g.y, ghostLoc); val v = ghostVis; S.ground(T.refine(g.x, g.y, ghostLoc.fi), ghostLoc.d, v); v.h += 0.01
         if (!M4.visible(planes, g.x.toFloat(), v.h.toFloat(), g.y.toFloat(), 4f)) return
         common(car, c, S.time, wet); for (q in 0 until CarModel.PAL) { ghostPal[q * 4] = 0.55f; ghostPal[q * 4 + 1] = 0.88f; ghostPal[q * 4 + 2] = 1f; ghostPal[q * 4 + 3] = 0.35f }
         gl.u4fv(car["u_pal"], CarModel.PAL, ghostPal); frame(g.x, g.y, g.h, v); gl.bindVao(carMesh.vao)

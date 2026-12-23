@@ -28,6 +28,13 @@ fun main(args: Array<String>) {
         val sc = Scene(T, L); sc.world = wm; val pl = S.player; val drv = Driver(pl.car, T, L, skill = 0.95); val dt = 1.0 / 60
         fun step() { if (S.state == "green") { drv.update(dt, S.wet, S.cars, DriveInfo()); S.playerInput.throttle = pl.car.throttle; S.playerInput.brake = pl.car.brake } else { S.playerInput.throttle = 0.0; S.playerInput.brake = 1.0 }; S.tick(dt); S.events.clear(); sc.time += dt }
         fun shot(n: String, cam: String) { sc.updateCamera(pl.car, cam, "mid", dt, true); sc.updateEffects(S, dt); sc.updateCamera(pl.car, cam, "mid", dt); g.render(sc, S, ViewCfg("high", cam == "up", true), W, H); save("${def.id}-$n-$cam"); println("  $n $cam 三角形 ${g.tris} 命令 ${g.calls} GL ${gl.error()}") }
+        if ("stands" in cams) {   // 客席: それぞれのスタンドの一番きついカーブの所を、コースの反対側から見る
+            for (st in def.stands) { val a = st[0].num(); val len = T.wrapS(st[1].num() - a); val sd = st[2].num(); var bs = a + len / 2; var bk = -1.0; var q = 8.0; while (q < len - 8) { val k = abs(T.curv[T.idx(a + q)].toDouble()); if (k > bk) { bk = k; bs = a + q }; q += 1.0 }
+                for ((n, off) in listOf("a" to -14.0, "b" to 14.0)) { val e = T.pos(T.wrapS(bs + off), 0.0, Pos()); val i = T.idx(bs); val t = T.pos(T.wrapS(bs), sd * ((if (sd < 0) T.wallL[i] else T.wallR[i]) + st[3].num() + st[4].num() * 0.4), Pos())
+                    placeCar(pl.car, T, T.wrapS(bs - 60), 0.0, 0.0); sc.updateCamera(pl.car, "chase", "mid", dt, true); sc.updateEffects(S, dt); val c = sc.cam; val z = T.z[i].toDouble(); c.ex = e.x; c.ey = e.y; c.eh = z + 6.5; c.dx = t.x - e.x; c.dy = t.y - e.y; c.dh = -2.0; c.ux = 0.0; c.uy = 0.0; c.uh = 1.0
+                    g.render(sc, S, ViewCfg("high", false, false), W, H); save("${def.id}-stand-${a.toInt()}-s${T.wrapS(bs).toInt()}-$n") } }
+            continue
+        }
         if (at == null) {
             for (k in 0 until 240) { step(); sc.updateEffects(S, dt) }; for (c in cams) shot("grid", c)
             for (f in listOf(1, 2, 3)) { for (k in 0 until 60 * 14) { step(); sc.updateEffects(S, dt) }; for (c in cams) shot("t$f", c) }
