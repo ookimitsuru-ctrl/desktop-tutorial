@@ -25,7 +25,7 @@ import android.webkit.WebViewClient;
 import java.util.ArrayList;
 import java.util.List;
 
-/** WIRED: 横画面固定・没入表示の WebView ラッパー。ゲーム本体は assets/www (WebGL + WebAudio)。 */
+/** WIRED / TEXER 共通: 横画面固定・没入表示の WebView ラッパー。ゲーム本体は assets/www (WebGL + WebAudio)。 */
 public class MainActivity extends Activity {
     private WebView web;
     private Vibrator vibrator;
@@ -70,12 +70,12 @@ public class MainActivity extends Activity {
                 return !request.getUrl().toString().startsWith("file:///android_asset/");
             }
         });
-        // JavaScript のエラー・警告を logcat (タグ WIRED) へ出す
+        // JavaScript のエラー・警告を logcat (タグ = アプリ名) へ出す
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
                 if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR || m.messageLevel() == ConsoleMessage.MessageLevel.WARNING) {
-                    Log.w("WIRED", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                    Log.w(getString(R.string.app_name), m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
                 }
                 return true;
             }

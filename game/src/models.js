@@ -351,3 +351,23 @@ export const M = {
 export const ROCKS = [];
 export const ROCKS_LOW = [];
 for (let i = 0; i < 8; i++) { ROCKS.push(rock(100 + i * 17)); ROCKS_LOW.push(rockLow(100 + i * 17)); }
+
+// ---- 隠線処理用の面 ----
+// 辺の並びから三角形と平らな四角形を見つける。内側にできる余分な面は外の面に隠れるので問題ない
+function addFaces(m) {
+  const { v, e, n } = m, adj = Array.from({ length: n }, () => new Set()), f = [];
+  for (let i = 0; i < e.length; i += 2) { adj[e[i]].add(e[i + 1]); adj[e[i + 1]].add(e[i]); }
+  const P = (i) => [v[i * 3], v[i * 3 + 1], v[i * 3 + 2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  for (let a = 0; a < n; a++) for (const b of adj[a]) if (b > a) for (const c of adj[b]) {
+    if (c > b && adj[a].has(c)) f.push(a, b, c);
+    if (c <= a || c === b || adj[a].has(c)) continue;
+    for (const d of adj[c]) { // 四角形 a-b-c-d (a が最小、b < d)
+      if (d <= b || !adj[a].has(d) || adj[b].has(d)) continue;
+      const A = P(a), x = sub(P(b), A), y = sub(P(c), A), z = sub(P(d), A), N = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...N) || 1;
+      if (Math.abs(N[0] * z[0] + N[1] * z[1] + N[2] * z[2]) / l < 0.12 * Math.hypot(...y)) f.push(a, b, c, a, c, d);
+    }
+  }
+  m.f = new Uint16Array(f);
+}
+for (const k of ['drone', 'fighter', 'mine', 'seeker', 'turret', 'bomber', 'missile', 'needle', 'cross', 'bossCore', 'serpentSeg', 'serpentHead', 'reactor', 'hero', 'battleship', 'cube1']) addFaces(M[k]);
+ROCKS.forEach(addFaces); ROCKS_LOW.forEach(addFaces);

@@ -55,10 +55,10 @@ void main(){
   col+=F*(sun*sp + env(reflect(-V,N),(1.0-gl)*4.5));
   for(int i=0;i<4;i++){ vec3 l=uLp[i].xyz-vW; float d2=dot(l,l); float a=max(1.0-d2*uLp[i].w,0.0); if(a>0.0){ l*=inversesqrt(d2+0.001); col+=uLc[i]*(a*a)*(dif*max(dot(N,l),0.0)+F*pow(max(dot(N,normalize(V+l)),0.0),ex)*(ex+8.0)*0.02); } }
   vec3 e=tc*t.z*uMat.w*(1.0-uCrack)*uTint + uGlow*t.z*uCrack*3.0;
-  vec3 ev=vc*uGlow*em*(2.2+1.6*(1.0-fr));
+  vec3 ev=vc*uGlow*em*(1.3+1.1*(1.0-fr));
   col+=e+ev;
   float bl=max(max(e.r,max(e.g,e.b))*0.7, em);
-  if(uFog.y>0.0){ float f=clamp((vZ-uFog.x)*uFog.y,0.0,1.0); f=1.0-(1.0-f)*(1.0-f); vec3 fc=uFogC+env(-V,2.0)*uFog.z*0.34; col=mix(col,fc,f*uFog.w); bl*=1.0-f*uFog.w; }
+  if(uFog.y>0.0){ float f=clamp((vZ-uFog.x)*uFog.y,0.0,1.0); f=1.0-(1.0-f)*(1.0-f); vec3 r=-V; r.xz=vec2(r.x*uHead.x-r.z*uHead.y, r.x*uHead.y+r.z*uHead.x); vec3 k=textureCube(uEnv,r,1.5).rgb; k*=k; k*=k; vec3 fc=uFogC+0.62*k/(1.18-min(k,vec3(0.9)))*uFog.z; col=mix(col,fc,f*uFog.w); bl*=1.0-f*uFog.w; }
   col=mix(col,vec3(2.2,1.9,1.7),uFl.x*0.75); bl=max(bl,uFl.x*0.6);
   col*=1.0+col*0.12; col=col/(col+0.62);
   gl_FragColor=vec4(sqrt(col*1.18),bl*uFl.y);
@@ -81,11 +81,11 @@ void main(){
 }`;
 // 環境キューブマップの 1 面 (空 + 太陽の照り返し + 地面の色)
 const FS_CUBE = PREC + `
-varying vec2 vUv; uniform sampler2D uSky; uniform vec3 uA,uB,uCx,uSun,uSunC,uUp,uDn; uniform float uYaw,uK;
+varying vec2 vUv; uniform sampler2D uSky; uniform vec3 uA,uB,uCx,uSun,uSunC,uUp,uDn,uHz; uniform float uYaw,uK;
 void main(){
   vec2 s=vUv*2.0-1.0; vec3 d=normalize(uA+uB*s.x+uCx*s.y);
   float lo=atan(d.x,d.z)-uYaw; vec3 c=texture2D(uSky,vec2(fract(lo/6.2831853),acos(clamp(d.y,-1.0,1.0))/3.14159265)).rgb*uK;
-  c+=mix(uDn,uUp,smoothstep(-0.35,0.35,d.y));
+  c+=mix(uDn,uUp,smoothstep(-0.35,0.35,d.y))+uHz*exp(-d.y*d.y*30.0);
   float k=max(dot(d,uSun),0.0); c+=uSunC*(pow(k,90.0)*0.9+pow(k,9.0)*0.10);
   gl_FragColor=vec4(sqrt(clamp(c,0.0,1.0)),1.0);
 }`;
@@ -93,10 +93,10 @@ const VS_SKY = `
 attribute vec3 aPos; attribute vec2 aUV; uniform mat3 uV; uniform vec4 uP; uniform vec2 uHead; varying vec2 vUV; varying vec3 vD;
 void main(){ vec3 d=aPos; vD=d; d.xz=vec2(d.x*uHead.x+d.z*uHead.y,-d.x*uHead.y+d.z*uHead.x); vec3 v=uV*d; gl_Position=vec4(v.x*uP.x,v.y*uP.y,v.z*0.99999,v.z); vUV=aUV; }`;
 const FS_SKY = PREC + `
-varying vec2 vUV; varying vec3 vD; uniform sampler2D uSky; uniform vec3 uSun,uSunC,uUp,uDn; uniform float uYaw,uK;
+varying vec2 vUV; varying vec3 vD; uniform sampler2D uSky; uniform vec3 uSun,uSunC,uUp,uDn,uHz; uniform float uYaw,uK;
 void main(){
   vec3 c=texture2D(uSky,vec2(fract(vUV.x-uYaw/6.2831853),vUV.y)).rgb; float st=smoothstep(0.35,0.9,min(c.r,min(c.g,c.b)));
-  vec3 d=normalize(vD); c=c*uK+mix(uDn,uUp,smoothstep(-0.35,0.35,d.y));
+  vec3 d=normalize(vD); c=c*uK+mix(uDn,uUp,smoothstep(-0.35,0.35,d.y))+uHz*exp(-d.y*d.y*30.0);
   float k=max(dot(d,uSun),0.0); c+=uSunC*(smoothstep(0.99965,0.9998,k)*2.5+pow(k,1400.0)*0.8+pow(k,60.0)*0.10+pow(k,7.0)*0.05);
   gl_FragColor=vec4(c,st*0.5+smoothstep(0.9990,0.9998,k));
 }`;
@@ -110,7 +110,7 @@ void main(){
   vec3 N=normalize(vN),V=normalize(-vP); vec3 c=texture2D(uC,vUV).rgb; c*=c; vec3 m=uOp.y>0.0?texture2D(uN,vUV).rgb:vec3(0.0);
   float l=dot(N,uSun), d=smoothstep(-0.12,1.0,l)*1.15, rim=1.0-max(dot(N,V),0.0);
   vec3 col=c*uSunC*d*1.5 + vec3(0.004,0.006,0.010)*c*4.0;
-  col+=uSunC*pow(max(dot(N,normalize(V+uSun)),0.0),70.0)*m.g*uOp.z*smoothstep(0.0,0.2,l);
+  col+=uSunC*pow(max(dot(N,normalize(V+uSun)),0.0),160.0)*m.g*uOp.z*smoothstep(0.0,0.2,l);
   col+=vec3(1.0,0.62,0.28)*m.r*uOp.y*smoothstep(0.12,-0.1,l);
   col+=uAtm*uOp.x*pow(rim,2.6)*(smoothstep(-0.35,0.5,l)*1.6+0.03);
   col=col/(col+0.62)*1.18;
@@ -130,12 +130,12 @@ const FS_TUNNEL = PREC + `
 varying vec2 vUV; varying float vZ; uniform sampler2D uT; uniform vec4 uK; uniform vec3 uA,uB;
 void main(){
   float z=vUV.y; vec3 a=texture2D(uT,vec2(vUV.x*2.0+z*0.10,z*0.55+uK.x)).rgb, b=texture2D(uT,vec2(vUV.x*3.0-z*0.16+0.37,z*0.9+uK.y)).rgb;
-  float s=a.r*0.9+b.r*0.6, g=a.g*b.b*1.3; float far=smoothstep(60.0,820.0,vZ), nr=smoothstep(8.0,70.0,vZ);
+  float s=a.r*0.82+b.r*0.52, g=a.g*b.b*1.2; float far=smoothstep(60.0,820.0,vZ), nr=smoothstep(8.0,70.0,vZ);
   vec3 c=mix(uA,uB,clamp(b.b*1.4-0.2,0.0,1.0));
   vec3 col=c*(g*0.34+s*s*0.55)*(0.30+0.85*far)+vec3(0.8,0.92,1.0)*pow(s,3.0)*0.5*(0.3+far);
-  col+=mix(c,vec3(0.75,0.88,1.0),0.5)*pow(far,3.0)*0.85;
+  float q=smoothstep(110.0,640.0,vZ); col=mix(col,vec3(0.034,0.10,0.27)+col*0.3,q);   // 奥は模様を消して一様な光に
   col*=nr*uK.z; col=col/(col+0.7)*1.25;
-  gl_FragColor=vec4(sqrt(col),(s*s*0.25+pow(far,4.0)*0.5)*uK.z);
+  gl_FragColor=vec4(sqrt(col),s*s*0.22*uK.z*(1.0-far));
 }`;
 // 爆炎 (連番 2 コマを混ぜる、乗算済みアルファ) / 発光スプライト (加算)
 const VS_SPR = `
@@ -145,8 +145,8 @@ const FS_FIRE = PREC + `
 varying vec4 vUV; varying vec4 vC; varying float vM; uniform sampler2D uT;
 void main(){
   vec4 a=vec4(texture2D(uT,vUV.xy).rgb,texture2D(uT,vUV.xy+vec2(0.0,0.5)).r), b=vec4(texture2D(uT,vUV.zw).rgb,texture2D(uT,vUV.zw+vec2(0.0,0.5)).r);
-  a=mix(a,b,vM); float hot=max(a.r-0.35,0.0);
-  gl_FragColor=vec4(a.rgb*vC.rgb*vC.a, a.a*vC.a);
+  a=mix(a,b,vM); vec3 c=vC.r<0.0?mix(a.bgr,a.rgb,0.12):a.rgb;   // 負の赤 = 青い炎 (赤と青を入れ替え)
+  gl_FragColor=vec4(c*abs(vC.rgb)*vC.a, a.a*vC.a);
 }`;
 const FS_ADD = PREC + `
 varying vec4 vUV; varying vec4 vC; varying float vM; uniform sampler2D uT;
@@ -186,7 +186,8 @@ void main(){
   float l=L(s); s=mix(vec3(l),s,uSat); s*=mix(uSh,uHi,smoothstep(0.0,0.75,l))*uTint; s=mix(s,s*s*(3.0-2.0*s),0.30);
   s*=1.0-uVig*smoothstep(0.25,0.95,length(d*vec2(1.0,1.15))*1.45);
   s+=(hash(uv*uRes+fract(uTime)*61.0)-0.5)*0.022*(1.0-l*0.6);
-  vec3 h=texture2D(uH,uv).rgb; h=1.0-exp(-h*1.35); s=s*(1.0-0.35*max(h.r,max(h.g,h.b))); s=1.0-(1.0-s)*(1.0-h);
+  vec3 h=texture2D(uH,uv).rgb; h=1.0-exp(-h*1.35); vec2 k=uTx*2.2; vec3 e=max(max(texture2D(uH,uv+k).rgb,texture2D(uH,uv-k).rgb),max(texture2D(uH,uv+vec2(k.x,-k.y)).rgb,texture2D(uH,uv+vec2(-k.x,k.y)).rgb)); s*=1.0-0.62*min(1.0,1.6*max(max(h.r,max(h.g,h.b)),max(e.r,max(e.g,e.b))));   // HUD の線のまわりを暗く縁取り、明るい背景でも読めるように
+  s=1.0-(1.0-s)*(1.0-h);
   s=mix(s,uFlash.rgb,clamp(uFlash.a,0.0,1.0)*0.85);
   gl_FragColor=vec4(s,1.0);
 }`;
@@ -228,6 +229,7 @@ export class Gfx3D extends Gfx {
     if (depth && t !== old) { t.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, t.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.rb); }
     return t;
   }
+  _depthBuffers() {}   // 深度は scene と world で共有する (下で付ける)
   _applySize() {
     const o = this.targets.world;
     super._applySize();
@@ -295,7 +297,7 @@ export class Gfx3D extends Gfx {
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     const F = [[[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[-1, 0, 0], [0, 0, 1], [0, -1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, -1]], [[0, 0, 1], [1, 0, 0], [0, -1, 0]], [[0, 0, -1], [-1, 0, 0], [0, -1, 0]]];
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.cubeF); this._fs(p); this._tex(0, sky); gl.viewport(0, 0, 64, 64);
-    gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uYaw, E.yaw); gl.uniform1f(u.uK, E.skyK); gl.uniform3fv(u.uSun, E.sun); gl.uniform3fv(u.uSunC, E.sunC); gl.uniform3fv(u.uUp, E.skyUp); gl.uniform3fv(u.uDn, E.skyDn);
+    gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uYaw, E.yaw); gl.uniform1f(u.uK, E.skyK); gl.uniform3fv(u.uSun, E.sun); gl.uniform3fv(u.uSunC, E.sunC); gl.uniform3fv(u.uUp, E.skyUp); gl.uniform3fv(u.uDn, E.skyDn); gl.uniform3fv(u.uHz, E.hz || [0, 0, 0]);
     for (let i = 0; i < 6; i++) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, this.cube, 0);
       gl.uniform3fv(u.uA, F[i][0]); gl.uniform3fv(u.uB, F[i][1]); gl.uniform3fv(u.uCx, F[i][2]); this._draw();
@@ -308,7 +310,7 @@ export class Gfx3D extends Gfx {
   beginObjects() {}
   endObjects() {}
   overflow() { if (this.phase === 'hud') this.flush(); }
-  beginHud() { this._scene(); this.phase = 'hud'; const gl = this.gl; this._bind(this.targets.hud); gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+  beginHud() { this._scene(); this.phase = 'hud'; this.curTarget = null; const gl = this.gl; this._bind(this.targets.hud); gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
 
   // ソリッドを積む。o: {glow:[r,g,b], flash, tint:[r,g,b], sx,sy,sz(非一様), cast, crack, fog}
   solid(S, x, y, z, yaw = 0, pitch = 0, roll = 0, s = 1, o = null) {
@@ -449,7 +451,7 @@ export class Gfx3D extends Gfx {
     const gl = this.gl, E = this.env3; gl.depthMask(false);
     const head = (u) => { gl.uniformMatrix3fv(u.uV, false, Vm); gl.uniform4fv(u.uP, P); gl.uniform2f(u.uHead, hc, hs); };
     if (this.tun < 0.995) {
-      const u = this.pSky.u; gl.useProgram(this.pSky.p); head(u); this._tex(0, this.tex(E.sky)); gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uYaw, E.yaw); gl.uniform1f(u.uK, E.skyK); gl.uniform3fv(u.uSun, E.sun); gl.uniform3fv(u.uSunC, E.sunC); gl.uniform3fv(u.uUp, E.skyUp); gl.uniform3fv(u.uDn, E.skyDn);
+      const u = this.pSky.u; gl.useProgram(this.pSky.p); head(u); this._tex(0, this.tex(E.sky)); gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uYaw, E.yaw); gl.uniform1f(u.uK, E.skyK); gl.uniform3fv(u.uSun, E.sun); gl.uniform3fv(u.uSunC, E.sunC); gl.uniform3fv(u.uUp, E.skyUp); gl.uniform3fv(u.uDn, E.skyDn); gl.uniform3fv(u.uHz, E.hz || [0, 0, 0]);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyV); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.skyI); gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
       gl.drawElements(gl.TRIANGLES, this.skyN, gl.UNSIGNED_SHORT, 0);
       for (const p of this.planets) {
@@ -473,13 +475,14 @@ export class Gfx3D extends Gfx {
       gl.uniformMatrix3fv(u.uV, false, Vm); gl.uniform4fv(u.uP, P); gl.uniform2f(u.uBend, this.bendX * 0.55, this.bendY * 0.55); gl.uniform3f(u.uCam, this.cam.x * 0.5, this.cam.y * 0.5, 0); gl.uniformMatrix3fv(u.uR, false, I3); gl.uniform3f(u.uO, 0, 0, 0);
       if (u.uRN) gl.uniformMatrix3fv(u.uRN, false, I3);
       this._tex(0, this.tex('warp')); gl.uniform1i(u.uT, 0); gl.uniform4f(u.uK, this.tunP[0] % 1, this.tunP[1] % 1, this.tun, 0); gl.uniform3f(u.uA, 0.16, 0.42, 1.0); gl.uniform3f(u.uB, 0.62, 0.22, 1.0);
-      gl.disable(gl.DEPTH_TEST); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, S.n); gl.disable(gl.BLEND); this._attrOff();
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.depthRange(0.9996, 1);   // 曲がった先の壁が重なって白く光らないよう、手前の壁だけを残す
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, S.n); gl.disable(gl.BLEND); gl.depthRange(0, 1); gl.depthFunc(gl.LEQUAL); this._attrOff();
     }
     gl.depthMask(true);
   }
   _tunnel() { // 半径 90 の筒 (z -20〜1000)。UV: u=周 v=奥行き/500
     const N = 40, M = 14, v = []; const zs = []; for (let i = 0; i <= M; i++) zs.push(-20 + 1020 * Math.pow(i / M, 1.6));
-    for (let k = 0; k < M; k++) for (let i = 0; i < N; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const t = (i + a) / N * Math.PI * 2, z = zs[k + b]; v.push([Math.cos(t) * 95, Math.sin(t) * 70, z, (i + a) / N, z / 500]); }
+    for (let k = 0; k < M; k++) for (let i = 0; i < N; i++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const t = (i + a) / N * Math.PI * 2, z = zs[k + b]; const q = z > 560 ? Math.sqrt(Math.max(0, 1 - ((z - 560) / 440) ** 2)) : 1; v.push([Math.cos(t) * 95 * q, Math.sin(t) * 70 * q, z, (i + a) / N, z / 500]); }
     const B = new ArrayBuffer(v.length * 32), F = new Float32Array(B); v.forEach((p, i) => { F[i * 8] = p[0]; F[i * 8 + 1] = p[1]; F[i * 8 + 2] = p[2]; F[i * 8 + 5] = p[3]; F[i * 8 + 6] = p[4]; });
     return { data: B, n: v.length, groups: [], r: 1000, gen: -1 };
   }

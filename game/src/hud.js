@@ -170,11 +170,11 @@ export function drawHud(g, t, dt) {
   // ボスバー
   if (G.boss && G.boss.alive && G.boss.t > 2) {
     const r = bossRatio(G.boss);
-    const x0 = -0.62, x1 = 0.62, y = 0.82;
+    const x0 = -0.62, x1 = 0.62, y = 0.75;
     rect(g, 0, y, 0.64, 0.025, C.red, 0.8, 1.8);
     const col = r > 0.4 ? C.red : C.amber;
     g.line2(x0, y, x0 + (x1 - x0) * r, y, col[0], col[1], col[2], 12, 0.9);
-    drawText(g, G.boss.name, 0, y + 0.07, 0.045, 1, 0.5, 0.4, 2, 0.95, 'c');
+    drawText(g, G.boss.name, 0, y + 0.062, 0.045, 1, 0.5, 0.4, 2, 0.95, 'c');
   }
 
   // 速度線 (オーバードライブ)
@@ -183,6 +183,38 @@ export function drawHud(g, t, dt) {
       const a = (i / 28) * TAU + t * 0.1, r0 = 0.9 + ((i * 37) % 10) * 0.05 + Math.sin(t * 20 + i) * 0.05, r1 = r0 + 0.5;
       g.line2(Math.cos(a) * r0 * A * 0.8, Math.sin(a) * r0 * 0.9, Math.cos(a) * r1 * A * 0.8, Math.sin(a) * r1 * 0.9, 0.2, 0.7, 1, 2, 0.35);
     }
+  }
+}
+
+// ---------- 被弾方向 / 迫る岩の警告 ----------
+export function drawThreats(g, t, dt) {
+  const A = g.aspect, h = G.hitDir;
+  if (h) {
+    h.t += dt;
+    if (h.t > 0.9) G.hitDir = null;
+    else if (h.d > 0.6) { // ほぼ正面からの弾は向きを出さない
+      const a = h.a - G.camRoll, k = Math.pow(1 - h.t / 0.9, 1.5), r = 0.62 + 0.05 * h.t;
+      for (let j = 0; j < 3; j++) circle(g, 0, 0, r + j * 0.028, 10, C.red, k * (1 - j * 0.28), 5 - j * 1.4, a - 0.3 + j * 0.05, 0.6 - j * 0.1);
+    }
+  }
+  // 自機に当たる軌道の岩が画面の外から来るときだけ、画面のふちに矢印を出す
+  let n = 0;
+  for (const e of G.enemies) {
+    if (n >= 3) break;
+    if (!e.alive || e.kind !== 'rock' || e.z < 6 || e.z > 170) continue;
+    const tt = e.z / Math.max(20, G.V - (e.vz || 0));
+    if (tt > 1.5) continue;
+    if (Math.hypot(e.x + (e.vx || 0) * tt - G.px, e.y + (e.vy || 0) * tt - G.py) > e.r + 2.5) continue;
+    if (!g.project(e.x, e.y, e.z, _p)) continue;
+    const x = _p[0], y = _p[1];
+    if (Math.abs(x) < A * 0.92 && Math.abs(y) < 0.92) continue;
+    const s = Math.min(A * 0.8 / Math.max(1e-3, Math.abs(x)), 0.62 / Math.max(1e-3, Math.abs(y))), px = x * s, py = y * s, l = Math.hypot(px, py) || 1, ux = px / l, uy = py / l;
+    const a = 0.55 + 0.45 * Math.sin(t * 22), q = 0.055;
+    for (let j = 0; j < 2; j++) {
+      const ox = px - ux * j * 0.05, oy = py - uy * j * 0.05;
+      g.line2(ox, oy, ox - ux * q - uy * q, oy - uy * q + ux * q, 1, 0.35, 0.15, 3, a); g.line2(ox, oy, ox - ux * q + uy * q, oy - uy * q - ux * q, 1, 0.35, 0.15, 3, a);
+    }
+    n++;
   }
 }
 

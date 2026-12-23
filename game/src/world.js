@@ -84,11 +84,10 @@ function noFog(g, fn) {
   g.fogNear = n; g.fogFar = f;
 }
 
-function planet(g, th, t) {
+function planet(g, th, t, cx = -300, cy = 120, cz = 780, R = 210) {
   const bx = g.bendX, by = g.bendY;
   g.bendX *= 0.25; g.bendY *= 0.25;
   noFog(g, () => {
-    const cx = -300, cy = 120, cz = 780, R = 210;
     const c = th.grid;
     for (let i = -3; i <= 3; i++) {
       const y = Math.sin(i / 4 * Math.PI / 2 * 1.0) * R, r = Math.cos(i / 4 * Math.PI / 2) * R;
@@ -109,6 +108,11 @@ function planet(g, th, t) {
         if (k > 0 && Z < cz + 60) g.line3(px, py, pz, X, Y, Z, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3, 1.2);
         px = X; py = Y; pz = Z;
       }
+    }
+    // 惑星の手前半分だけが見えるように、中心の面で奥を隠す
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * TAU, b = ((k + 1) / 24) * TAU, q = R * 0.995;
+      g.quad3([cx, cy, cz + 8], [cx + Math.cos(a) * q, cy + Math.sin(a) * q, cz + 8], [cx + Math.cos(b) * q, cy + Math.sin(b) * q, cz + 8], [cx, cy, cz + 8], c[0] * 0.55, c[1] * 0.55, c[2] * 0.55);
     }
     // 環
     let px = 0, py = 0, pz = 0;
@@ -148,7 +152,7 @@ export function drawWorld(g, t) {
   if (theme === 'warp') drawWarp(g, th, t);
   if (theme === 'home') planet(g, THEMES.belt, t);
   if (theme === 'belt') {
-    planet(g, th, t);
+    if (G.state === 'title') planet(g, th, t, -640, 170, 780, 230); else planet(g, th, t);   // タイトルではロゴに重ねない
     for (const d of deco) {
       if (d.z < 25) continue;
       g.mesh(ROCKS_LOW[d.m], d.x, d.y, d.z, d.ry, d.rx, 0, d.s, th.grid[0] * d.c * 0.6, th.grid[1] * d.c * 0.6, th.grid[2] * d.c * 0.6, 1.2);
@@ -249,6 +253,14 @@ function drawCity(g, th, t) {
     if (tw.z < -10) continue;
     const x0 = tw.x - tw.w, x1 = tw.x + tw.w, z0 = tw.z - tw.d, z1 = tw.z + tw.d, y1 = FLOOR + tw.h;
     const a = tw.c * 0.8;
+    { // 手前の面で奥の線を隠す (ビルを「かたまり」として見せる)
+      const zf = Math.max(z0, 1.5), xi = tw.x > 0 ? x0 : x1, k = a * 0.7, R = gc[0] * k, Gc = gc[1] * k, B = gc[2] * k;
+      if (z1 > zf + 0.5) {
+        g.quad3([x0, FLOOR, zf], [x1, FLOOR, zf], [x1, y1, zf], [x0, y1, zf], R, Gc, B);
+        g.quad3([xi, FLOOR, zf], [xi, FLOOR, z1], [xi, y1, z1], [xi, y1, zf], R, Gc, B);
+        g.quad3([x0, y1, zf], [x1, y1, zf], [x1, y1, z1], [x0, y1, z1], R, Gc, B);
+      }
+    }
     const L = (ax, ay, az, bx, by, bz) => g.line3(ax, ay, az, bx, by, bz, gc[0] * a, gc[1] * a, gc[2] * a, 1.4);
     L(x0, FLOOR, z0, x0, y1, z0); L(x1, FLOOR, z0, x1, y1, z0); L(x0, FLOOR, z1, x0, y1, z1); L(x1, FLOOR, z1, x1, y1, z1);
     L(x0, y1, z0, x1, y1, z0); L(x1, y1, z0, x1, y1, z1); L(x1, y1, z1, x0, y1, z1); L(x0, y1, z1, x0, y1, z0);

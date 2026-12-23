@@ -17,7 +17,7 @@ import * as H from './hud.js';
 import { startCine, updateCine, skipCine, drawCineWorld, drawCineHud, CINE_END, CINE_CARD } from './cine.js';
 
 const SAVE_KEY = X ? X.SAVE : 'starwire.save.v1'; // 互換のためキー名は据え置き
-let last = 0, evIdx = 0, fpsAvg = 16.7, fpsN = 0, startScale = 1, lowCount = 0;
+let last = 0, evIdx = 0, fpsAvg = 16.7, fpsN = 0, startScale = 1, lowCount = 0, hiCount = 0, raisedN = 0, capScale = 1;
 let stageStartScore = 0;
 
 // ---------- 起動 ----------
@@ -80,7 +80,9 @@ export function resize() {
   g.canvas.style.width = w + 'px'; g.canvas.style.height = h + 'px';
   const pw = w * dpr, ph = h * dpr;
   const mode = G.settings.gfx;
-  let sc = mode === 1 ? 0.6 : mode === 2 ? 0.8 : mode === 3 ? 1 : clamp(Math.sqrt(1.9e6 / (pw * ph)), 0.5, 1);
+  let sc = mode === 1 ? 0.6 : mode === 2 ? 0.8 : mode === 3 ? 1 : clamp(Math.sqrt((X ? 1.5e6 : 1.9e6) / (pw * ph)), 0.5, 1);
+  if (X) g.shadows = mode !== 1;   // LOW では影を省く
+  capScale = 1;
   startScale = sc;
   g.scale = sc;
   g.resize(w, h, dpr);
@@ -118,6 +120,7 @@ export function startStage(idx, fresh) {
   resetPlayer(!fresh);
   stageStartScore = G.score;
   G.stageKills0 = G.kills; G.stageDmg0 = G.dmgTaken;
+  G.maxChain = 0; G.grazes = 0; G.chain = 0; G.hitDir = null;   // 戦績とランクは面ごとに数える
   initWorld(G.stage.theme);
   G.audio.startMusic(G.stage.music);
   G.audio.setIntensity(1);
@@ -245,8 +248,18 @@ function adaptResolution(raw) {
   if (++fpsN % 60 !== 0) return;
   if (G.settings.gfx !== 0) return;
   const g = G.gfx;
-  if (fpsAvg > 21 && g.scale > 0.5) { lowCount++; if (lowCount >= 2) { g.setScale(Math.max(0.5, g.scale - 0.08)); lowCount = 0; } }
-  else lowCount = 0;
+  if (fpsAvg > 21) {
+    hiCount = 0;
+    if (++lowCount < 2) return;
+    lowCount = 0;
+    if (raisedN && fpsN - raisedN < 900) capScale = g.scale - 0.04;   // 上げてすぐ重くなった → そこを上限にする
+    if (g.scale > 0.5) g.setScale(Math.max(0.5, g.scale - 0.08));
+    else if (g.shadows) g.shadows = false;                              // TEXER: 最後は影を切る
+  } else {
+    lowCount = 0;
+    const lim = Math.min(startScale, capScale);
+    if (fpsAvg < 17.8 && g.scale < lim - 0.01) { if (++hiCount >= 10) { hiCount = 0; raisedN = fpsN; g.setScale(Math.min(lim, g.scale + 0.05)); } } else hiCount = 0;   // 余裕が続いたら少しずつ戻す
+  }
 }
 
 function update(dt) {
@@ -545,6 +558,7 @@ function drawPlay(g, t, dt, quiet) {
   if (!quiet) {
     H.drawHud(g, t, dt || 0.016);
     H.drawLocks(g, t);
+    H.drawThreats(g, t, dt || 0);
     if (!G.dead) H.drawReticle(g, t);
     H.drawControls(g, t);
     H.drawHints(g, t);
@@ -563,10 +577,17 @@ function drawTitleWorld(g, t) {
     return;
   }
   // 巨大な回転ワイヤー多面体
-  g.mesh(M.icosa1, 0, 6, 150, t * 0.2, t * 0.12, 0, 34, 0.1, 0.45, 0.9, 1.6);
-  g.mesh(M.icosa1, 0, 6, 150, -t * 0.3, t * 0.2, 0, 22, 0.9, 0.2, 0.6, 1.5);
-  g.mesh(M.ring24, 0, 6, 150, 0.3, t * 0.2, t * 0.3, 52, 0.2, 0.7, 1, 1.4);
-  g.mesh(M.ring24, 0, 6, 150, 1.2, -t * 0.15, 0, 60, 0.9, 0.5, 0.2, 1.2);
+  const px = 178, py = 52, pz = 210;   // ロゴとメニューに重ならない右上
+  g.mesh(M.icosa1, px, py, pz, t * 0.2, t * 0.12, 0, 34, 0.08, 0.36, 0.72, 1.4);
+  g.mesh(M.icosa1, px, py, pz, -t * 0.3, t * 0.2, 0, 22, 0.8, 0.18, 0.54, 1.4);
+  g.mesh(M.ring24, px, py, pz, 0.3, t * 0.2, t * 0.3, 52, 0.16, 0.56, 0.8, 1.2);
+  g.mesh(M.ring24, px, py, pz, 1.2, -t * 0.15, 0, 60, 0.72, 0.4, 0.16, 1.1);
+  // 自機: 右下をゆったり飛ぶ
+  if (G.titleReady) {
+    const ro = Math.sin(t * 0.55) * 0.32, hx = 25.5 + Math.sin(t * 0.4) * 1.6 + G.camX, hy = -9.5 + Math.sin(t * 0.63) * 0.9 + G.camY;
+    g.mesh(M.hero, hx, hy, 34, -0.2 + Math.sin(t * 0.4 + 1.4) * 0.08, -0.12 + Math.sin(t * 0.5) * 0.05, 0.3 + ro * 0.6, 1.25, 0.4, 0.72, 0.9, 1.5);
+    for (const s of [-1, 1]) g.dot3(hx - 0.5 + s * 0.9, hy, 30.5, 0.4, 0.85, 1, 7 + 2 * Math.sin(t * 40 + s));
+  }
   // 通り過ぎる敵機
   for (let i = 0; i < 3; i++) {
     const u = ((t * 0.12 + i / 3) % 1);

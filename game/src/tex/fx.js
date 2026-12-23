@@ -8,7 +8,7 @@ const DY = { hull: mkDyn('hull'), rock: mkDyn('rock') };
 
 export function clear() { booms.length = 0; for (const k in DY) DY[k].list.length = 0; }
 
-const tintOf = (c) => (c[2] > c[0] * 1.25 ? [0.5, 0.95, 2.0] : c[1] > c[0] * 1.25 ? [0.55, 1.5, 0.75] : [1, 1, 1]);
+const tintOf = (c) => (c[2] > c[0] * 1.25 ? [0.6, 1, 1.15] : c[1] > c[0] * 1.25 ? [0.55, 1.5, 0.75] : [1, 1, 1]);
 export function boom(x, y, z, size, col, vz, dusty) {
   if (booms.length > 70) booms.splice(0, booms.length - 70);
   const c = tintOf(col), R = 2.3 + size * 2.5, n = size < 0.9 ? 1 : size < 2 ? 3 : 7;
@@ -51,13 +51,13 @@ function shards(g, D) {
 export function draw(g, P, rings) {
   for (const b of booms) {
     if (b.t < 0) continue; const u = b.t / b.life, c = b.c;
-    g.sprite(0, b.x, b.y, b.z, b.R * (0.75 + 0.75 * Math.pow(u, 0.45)), Math.min(30.9, 1 + u * 30), b.rot + b.w * b.t, c[0], c[1], c[2], Math.min(1, (1 - u) * 3.2));
+    g.sprite(0, b.x, b.y, b.z, b.R * (0.75 + 0.75 * Math.pow(u, 0.45)), Math.min(30.9, 1 + u * 30), b.rot + b.w * b.t, c[2] > 1.1 ? -1 : c[0], c[2] > 1.1 ? 1.1 : c[1], c[2] > 1.1 ? 1 : c[2], Math.min(1, (1 - u) * 3.2));
     if (b.fl) { // 閃光と光源
-      const f = Math.max(0, 1 - b.t * 6.5); if (f > 0) { g.sprite(1, b.x, b.y, b.z, b.R * (1.6 + 0.9 * f), 1, 0.2, 1 * c[0], 0.72 * c[1], 0.42 * c[2], f * 1.1, 1); }
-      const h = Math.max(0, 1 - u * 1.7); if (h > 0) { const I = h * h * (2.2 + b.L * 1.6); g.light(b.x, b.y, b.z - 1, 16 + b.L * 15, I * 1.5 * c[0], I * 0.62 * c[1], I * 0.2 * c[2]); g.sprite(1, b.x, b.y, b.z, b.R * 2.1, 0, 0, c[0], 0.42 * c[1], 0.12 * c[2], h * 0.42); }
+      const f = Math.max(0, 1 - b.t * 6.5); if (f > 0) { g.sprite(1, b.x, b.y, b.z, b.R * (1.6 + 0.9 * f), 1, 0.2, 1 * c[0], 0.72 * c[1], (c[2] > 1.1 ? 1 : 0.42) * c[2], f * (b.L > 2 ? 0.55 : 1.1), 1); }
+      const h = Math.max(0, 1 - u * 1.7); if (h > 0) { const I = h * h * (2.2 + b.L * 1.6); g.light(b.x, b.y, b.z - 1, 16 + b.L * 15, I * (c[2] > 1.1 ? 0.25 : 1.5 * c[0]), I * 0.62 * c[1], I * (c[2] > 1.1 ? 1.5 : 0.2 * c[2])); g.sprite(1, b.x, b.y, b.z, b.R * 2.1, 0, 0, c[2] > 1.1 ? 0.12 : c[0], 0.42 * c[1], c[2] > 1.1 ? 1 : 0.12 * c[2], h * 0.42); }
     }
   }
   for (const k in DY) shards(g, DY[k]);
   for (let i = 0; i < P.n; i++) { const a = sat(P.life[i] / P.max[i]), f = (a * a + 0.05) * 0.95, l = P.len[i] * 0.8; g.line3(P.x[i], P.y[i], P.z[i], P.x[i] - P.vx[i] * l, P.y[i] - P.vy[i] * l, P.z[i] - P.vz[i] * l, P.r[i] * f, P.g[i] * f, P.b[i] * f, 1.05); }
-  for (const r of rings) { const a = sat(r.life / r.max); g.sprite(1, r.x, r.y, r.z, r.r * 1.25, 2, 0, r.col[0], r.col[1], r.col[2], a * a * 0.75); }
+  for (const r of rings) { const a = sat(r.life / r.max); g.sprite(1, r.x, r.y, r.z, r.r * 1.25, 2, 0, r.col[0], r.col[1], r.col[2], a * a * (r.r > 14 ? 0.4 : 0.75)); }
 }

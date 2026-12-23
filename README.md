@@ -1,12 +1,22 @@
-# WIRED
+# WIRED / TEXER
 
 ワイヤーフレームの宇宙船で戦う、コックピット視点のレールシューティング。
 「スターブレード」のようなロックオン一斉射撃を軸に、**音楽と同期する攻撃**・**弾き返すロール**・**時間を減速させるオーバードライブ**を組み合わせた Android（横画面）向けゲームです。
 
-- 描画は自前の WebGL ワイヤーフレームレンダラ（発光ライン・残光トレイル・ブルーム）。飛来物（敵・岩・敵弾）は別レイヤーに描いて 1/2・1/4 解像度でぼかした光をにじませる（HUD はにじませない。強さは `fx.bleed`）
+同じゲームを 2 つの見た目で作り分けています（別アプリとして同時にインストールできます）。
+
+| アプリ | 見た目 | APK |
+| --- | --- | --- |
+| **WIRED** 1.1.0 | 発光ワイヤーフレーム（隠線処理つき） | `dist/WIRED.apk` |
+| **TEXER** 1.0.0 | 金属パネル・岩肌・窓明かりのテクスチャに光と影をつけた立体（リアル寄り SF） | `dist/TEXER.apk` |
+
+ステージ・敵・音楽・操作・難易度は共通です。差し替えの入口は `game/src/variant.js`（WIRED では `null`、TEXER ビルドでは `game/src/tex/index.js`）だけです。
+
+- WIRED の描画は自前の WebGL ワイヤーフレームレンダラ（発光ライン・残光トレイル・ブルーム）。面を持つモデルは先に深度とごく暗い塗りを書き、奥の線を隠します（隠線処理）。飛来物（敵・岩・敵弾）は別レイヤーに描いて 1/2・1/4 解像度でぼかした光をにじませる（HUD はにじませない。強さは `fx.bleed`）
 - ステージ BGM は `music/` の Python スクリプトでオフライン合成: 1 面はメロディックメタル（160BPM）、2 面はテクノ（140BPM、TB-303 風アシッド）、3 面（ワープ）はドラムンベース（174BPM、リース・ベース、冒頭の上昇スイープがワープ突入演出と同期）、4 面はパンク（190BPM、D メジャー、フォルマント合成の群衆コール「VIC-TO-RY!」入り。旧オーケストラ版は `music/stage3_orchestra.py`）、ボス戦はメタル×テクノの専用曲（172BPM、WARNING と同時に切り替わり撃破でフェードアウト）。ロックオン音・ミサイル発射音・ON BEAT 判定は再生中の曲の 16 分音符グリッドに同期
 - タイトル曲と効果音は WebAudio による手続き生成
-- Android 版は WebView ラッパー（`android/`）。APK は **`dist/WIRED.apk`**（Android 8.0+ / 横画面固定 / 通信権限なし）
+- TEXER の描画は WebGL1 の自作 3D レンダラ（`game/src/tex/gfx3d.js`: 太陽光 + 影 + 点光源、法線・光沢・自発光マップ、空と環境反射、爆炎の連番、FXAA・放射ブラー・色調整）。立体モデルは `models.js` でコード生成、テクスチャは `tools/tex/bake.py` で手続き生成（外部素材なし）
+- Android 版は WebView ラッパー（`android/`、Android 8.0+ / 横画面固定 / 通信権限なし）
 
 ## 遊び方（タッチ）
 
@@ -44,16 +54,17 @@
 
 ```bash
 npm ci
-npm run build          # game/dist に 1 ファイルへバンドル
+npm run build          # game/dist (WIRED) と game/dist-texer (TEXER) にバンドル。片方だけなら node tools/build-web.js wired|texer
 npm run serve          # http://localhost:8080 でブラウザ確認（?debug で FPS 表示）
 
 # Android APK（要 JDK 17+ と Android SDK: platforms;android-34, build-tools;34.0.0）
-tools/build-apk.sh     # → dist/WIRED.apk
+tools/build-apk.sh     # → dist/WIRED.apk, dist/TEXER.apk
+python3 tools/tex/bake.py   # TEXER のテクスチャを作り直す（→ game/assets/tex/）
 ```
 
 CI（`.github/workflows/android.yml`）でも APK を生成し、Artifact として取得できます。
 
-APK はデバッグ鍵で署名した個人配布用です（提供元不明のアプリのインストールを許可して導入）。
+APK はデバッグ鍵で署名した個人配布用です（提供元不明のアプリのインストールを許可して導入）。`android/debug.keystore`（リポジトリには含めない）があればその鍵を使います。鍵が変わると上書きインストールできないので、その場合は前の版をアンインストールしてください。
 
 ## BGM の作り直し
 
@@ -78,6 +89,7 @@ python3 music/make_preview.py stage2 120.0 13.714285714  # 試聴用 MP3
 
 ```
 game/src/        ゲーム本体（gfx=描画 / audio=音 / input=入力 / enemies・bosses・stages / hud …）
+game/src/tex/    TEXER の描画（gfx3d=エンジン / solid・models=立体 / world・draw・fx）
 game/index.html  エントリ（遊び方オーバーレイを含む）
 android/         WebView ラッパー（横画面固定・没入表示・最大リフレッシュレート要求・振動ブリッジ）
 tools/           ビルド・確認用スクリプト（shot.js はヘッドレス Chromium でのスクリーンショット、pv_*.py/js は PV、ending_*.py/js はエンディング動画の撮影）

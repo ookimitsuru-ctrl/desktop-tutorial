@@ -277,7 +277,7 @@ function trench(seed) {
     for (const y of [F + 5.2, F + 6.4, 13.4]) C(B, y > 0 ? AMBER : STEEL).rod([s * (W - 0.7), y, -H], [s * (W - 0.7), y, H], 0.42, 0.42, 8);
     for (let i = 0; i < 9; i++) { // 壁面の機器
       const z = R(-H + 3, H - 3), y = R(F + 9, 20), a = R(0.6, 2.0), b = R(1.0, 3.4), d = R(1.2, 4.2); if (Math.abs(y + 3) < b + 0.6) continue;
-      C(B, i % 4 === 0 ? RED : i % 3 ? DARK : GREY).with(i % 3 === 1 ? 'wall' : 'hull', 0.09).cbox(s * (W - a), y, z, a, b, d, 0.25); if (i % 4 === 1) C(B, WHITE, 1).box(s * (W - 2 * a - 0.02), y, z, 0.03, b * 0.18, d * 0.6);
+      C(B, i === 4 ? [0.62, 0.20, 0.13] : i % 3 ? DARK : GREY).with(i % 3 === 1 ? 'wall' : 'hull', 0.09).cbox(s * (W - a), y, z, a, b, d, 0.25); if (i % 4 === 1) C(B, WHITE, 1).box(s * (W - 2 * a - 0.02), y, z, 0.03, 0.1, d * 0.6);
     }
     B.with('hull', 0.08);
     for (const z of [-H + 0.01, 0]) { C(B, GREY).box(s * (W - 0.9), 3, z, 1.1, 22, 0.9); C(B, AMBER).box(s * (W - 1.0), F + 9.4, z, 1.12, 0.5, 0.95); } // 柱
@@ -285,6 +285,7 @@ function trench(seed) {
   for (let i = 0; i < 7; i++) { const x = R(-24, 24), z = R(-H + 4, H - 4), h = R(0.5, 1.9), w = R(1.5, 4.5), d = R(1.5, 5); C(B, i % 3 ? DARK : GREY).cbox(x, F + h, z, w, h, d, 0.3); if (i % 3 === 0) C(B, WHITE, 1).box(x, F + 2 * h + 0.03, z, w * 0.5, 0.03, 0.14); }
   return B.done('trench');
 }
+function backdrop() { const B = new SB(0.1); C(B, DARK).face([[-120, -90, 0], [120, -90, 0], [120, 21, 0], [-120, 21, 0]], [0, 0, 9]); return B.done('backdrop'); }
 function beam() { // 上空を渡る梁 (トレンチ)
   const B = new SB(0.09); C(B, DARK).box(0, 21.2, 0, 31, 1.3, 1.6); C(B, GREY).box(0, 23.6, 0, 31, 0.5, 2.6); C(B, AMBER).box(0, 19.86, 0, 8, 0.1, 1.2); C(B, WHITE, 1).box(0, 21.2, -1.64, 26, 0.12, 0.03);
   for (let i = -3; i <= 3; i++) C(B, STEEL).rod([i * 8 - 3, 19.9, 0], [i * 8 + 1, 23.2, 0], 0.3, 0.3, 6); B.mirror(() => C(B, GREY).hexa([[31, 12, -1.4], [31, 12, 1.4], [30, 12, 1.4], [30, 12, -1.4], [31, 20, -1.4], [31, 20, 1.4], [22, 20, 1.4], [22, 20, -1.4]])); return B.done('beam');
@@ -403,7 +404,7 @@ export function cockpit(A) {
 
 const LZ = {}; const lazy = (k, f) => Object.defineProperty(S, k, { get: () => LZ[k] || (LZ[k] = f()), enumerable: true });
 export const S = {};
-for (const [k, f] of Object.entries({ drone, fighter, mine, seeker, turret, mount, bomber, missile, cross, pod, clamp3, shell, wardenCore, wardenEye, wardenLid, wardenCage, levSeg, levHead, maelNode, crystal, coreShell, coreInner, coreFrame, generator, beacon, beam, bar, holeRing, hero, battleship })) lazy(k, () => f());
+for (const [k, f] of Object.entries({ drone, fighter, mine, seeker, turret, mount, bomber, missile, cross, pod, clamp3, shell, wardenCore, wardenEye, wardenLid, wardenCage, levSeg, levHead, maelNode, crystal, coreShell, coreInner, coreFrame, generator, beacon, beam, backdrop, bar, holeRing, hero, battleship })) lazy(k, () => f());
 lazy('gyroA', () => gyro(20, 0.9, 0.55, 24)); lazy('gyroB', () => gyro(25.5, 0.6, 0.45, 30, true, GREY)); lazy('gyroC', () => gyro(9, 0.5, 0.35, 12)); lazy('gyroD', () => gyro(15, 0.7, 0.45, 18));
 lazy('gateA', () => gate(34, 22)); lazy('gateB', () => gate(40, 24));
 lazy('rocks', () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => rocks(100 + i * 17, 3))); lazy('rocksLow', () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => rocks(100 + i * 17, 2)));

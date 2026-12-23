@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Web ゲームをビルドして Android APK (release, 署名済み) を dist/WIRED.apk に出力する
+# Web ゲームをビルドして、署名済みの Android APK を dist/WIRED.apk と dist/TEXER.apk に出力する
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
@@ -7,5 +7,6 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 npm run build
 (cd android && ./gradlew assembleRelease --no-daemon)
 mkdir -p dist
-cp android/app/build/outputs/apk/release/app-release.apk dist/WIRED.apk
-ls -la dist/WIRED.apk
+cp android/app/build/outputs/apk/wired/release/app-wired-release.apk dist/WIRED.apk
+cp android/app/build/outputs/apk/texer/release/app-texer-release.apk dist/TEXER.apk
+ls -la dist

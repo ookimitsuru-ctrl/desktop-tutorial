@@ -1,12 +1,15 @@
 // WebGL ワイヤーフレーム描画エンジン
 //  - 太さ付きの発光ライン (CPU で投影 + クアッド展開)
 //  - 残光(フォスファ)トレイル / ブルーム / 色収差 / グリッチ のポストエフェクト
+//  - 隠線処理: 面を持つモデルは先に深度と薄い塗りを書き、奥の線を隠す
 //  - 世界を湾曲させる "bend" でレールの曲がりを表現
 import { clamp, sat } from './util.js';
 
 const MAX_Q = 12000; // 1バッチあたりの最大クアッド数 (4*12000 < 65536)
 const FLOATS = 9; // pos3 (z は NDC 深度) uv2 inner1 col3
 const FAR = 4000; // 深度バッファの遠端
+const QBUF = new Float32Array(12), QMESH = { f: [0, 1, 2, 0, 2, 3] };
+const MAX_F = 6000; // 隠線処理用の三角形の最大数
 
 const VS_LINE = `
 attribute vec3 aPos; attribute vec2 aUV; attribute float aInner; attribute vec3 aCol;
@@ -24,6 +27,14 @@ void main(){
   gl_FragColor = vec4(c,1.0);
 }`;
 
+// 隠線処理の面 (深度 + ごく暗い塗り)
+const VS_FILL = `
+attribute vec3 aPos; attribute vec3 aCol; varying vec3 vCol;
+void main(){ vCol=aCol; gl_Position=vec4(aPos,1.0); }`;
+const FS_FILL = `
+precision mediump float; varying vec3 vCol;
+void main(){ gl_FragColor=vec4(vCol,1.0); }`;
+
 export const VS_QUAD = `
 attribute vec2 aPos; varying vec2 vUv;
 void main(){ vUv=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }`;
@@ -35,10 +46,11 @@ void main(){
   vec3 w=texture2D(uWorld,vUv).rgb;
   // 飛来物 (敵・岩・敵弾) は別レイヤー: 芯を少し弱め、ぼかした光をにじませて足す (色はわずかにずらす)
   vec2 d=(vUv-0.5)*0.004;
-  vec3 o=texture2D(uObj,vUv).rgb*0.82;
+  vec4 oa=texture2D(uObj,vUv); vec3 o=oa.rgb*0.82;
+  w*=1.0-oa.a*uObjK;                                   // 機体の面は背景を隠す
   vec3 h1=vec3(texture2D(uO1,vUv+d).r, texture2D(uO1,vUv).g, texture2D(uO1,vUv-d).b);
   vec3 h2=vec3(texture2D(uO2,vUv+d*2.0).r, texture2D(uO2,vUv).g, texture2D(uO2,vUv-d*2.0).b);
-  w+=(o+(h1*0.7+h2*1.0)*uBleed)*uObjK;
+  w+=(o+(h1*0.62+h2*0.85)*uBleed)*uObjK;
   vec3 p=texture2D(uPrev,vUv).rgb*uDecay-vec3(1.6/255.0);
   gl_FragColor=vec4(max(w,max(p,vec3(0.0))),1.0);
 }`;
@@ -149,6 +161,9 @@ export class Gfx {
     this.designScale = 1; // 1080px基準 → 実ピクセル
 
     this.prgLine = program(gl, VS_LINE, FS_LINE, ['aPos', 'aUV', 'aInner', 'aCol']);
+    this.prgFill = program(gl, VS_FILL, FS_FILL, ['aPos', 'aCol']);
+    this.fbuf = new Float32Array(MAX_F * 3 * 6); this.fn = 0; this.fvbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fvbo); gl.bufferData(gl.ARRAY_BUFFER, this.fbuf.byteLength, gl.DYNAMIC_DRAW);
     this.prgTrail = program(gl, VS_QUAD, FS_TRAIL, ['aPos']);
     this.prgPre = program(gl, VS_QUAD, FS_PRE, ['aPos']);
     this.prgBlur = program(gl, VS_QUAD, FS_BLUR, ['aPos']);
@@ -222,6 +237,16 @@ export class Gfx {
     return t;
   }
 
+  // 世界と飛来物のレイヤーに共通の深度バッファを付ける
+  _depthBuffers() {
+    const gl = this.gl, T = this.targets;
+    if (this.rbW === this.W && this.rbH === this.H && this.rbFor === T.world) return;
+    if (this.rb) gl.deleteRenderbuffer(this.rb);
+    this.rb = gl.createRenderbuffer(); this.rbW = this.W; this.rbH = this.H; this.rbFor = T.world;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, this.W, this.H);
+    for (const n of ['world', 'obj']) { gl.bindFramebuffer(gl.FRAMEBUFFER, T[n].fbo); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.rb); }
+  }
+
   // CSSサイズ・DPR・スケールから内部解像度を決定
   resize(cssW, cssH, dpr) {
     this.cssW = cssW; this.cssH = cssH; this.dpr = dpr;
@@ -249,6 +274,7 @@ export class Gfx {
     this._target('b2a', hw >> 2, hh >> 2); this._target('b2b', hw >> 2, hh >> 2);
     this._target('o1a', hw, hh); this._target('o1b', hw, hh);
     this._target('o2a', hw >> 1, hh >> 1); this._target('o2b', hw >> 1, hh >> 1);
+    this._depthBuffers();
   }
 
   _bind(t) {
@@ -260,11 +286,11 @@ export class Gfx {
   // ---------- フレーム制御 ----------
   beginWorld() {
     const gl = this.gl;
-    this.n = 0; this.lineCount = 0;
+    this.n = 0; this.lineCount = 0; this.fn = 0;
     this._bind(this.targets.world);
     gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clearColor(0, 0, 0, 1); gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.curTarget = 'world';
     this.objUsed = false;
   }
@@ -273,8 +299,8 @@ export class Gfx {
     this.flush();
     const gl = this.gl;
     this._bind(this.targets.obj);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clearColor(0, 0, 0, 0); gl.depthMask(true);   // アルファ = 面で隠れている所
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.curTarget = 'obj';
     this.objUsed = true;
   }
@@ -292,11 +318,19 @@ export class Gfx {
     this.curTarget = 'hud';
   }
 
+  // 面 → 線の順に描く
   flush() {
-    if (this.n === 0) return;
     const gl = this.gl;
+    if (this.fn) {
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+      gl.useProgram(this.prgFill.p); gl.bindBuffer(gl.ARRAY_BUFFER, this.fvbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.fbuf.subarray(0, this.fn * 18));
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.drawArrays(gl.TRIANGLES, 0, this.fn * 3); gl.disableVertexAttribArray(1); this.fn = 0;
+    }
+    if (this.n === 0) return;
+    if (this.curTarget === 'world' || this.curTarget === 'obj') { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); } else if (this.curTarget) gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     gl.useProgram(this.prgLine.p);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vbuf.subarray(0, this.n * 4 * FLOATS));
@@ -308,7 +342,7 @@ export class Gfx {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
     gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
     gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
-    gl.disable(gl.BLEND);
+    gl.disable(gl.BLEND); gl.depthMask(true); if (this.curTarget) gl.disable(gl.DEPTH_TEST);
     this.n = 0;
   }
 
@@ -428,7 +462,7 @@ export class Gfx {
     if (f0 <= 0.002 && f1 <= 0.002) return;
     const s = this.designScale * this.lineScale;
     const w0 = (w * this._wd(z0)) * s * 0.9 + 0.3, w1 = (w * this._wd(z1)) * s * 0.9 + 0.3;
-    this._quad(ax, ay, bxn, byn, w0, w1, r * f0, g * f0, b * f0, r * f1, g * f1, b * f1, this.dA + this.dB / z0, this.dA + this.dB / z1);
+    this._quad(ax, ay, bxn, byn, w0, w1, r * f0, g * f0, b * f0, r * f1, g * f1, b * f1, Math.max(-0.9995, this.dA + this.dB / (z0 * 0.986)), Math.max(-0.9995, this.dA + this.dB / (z1 * 0.986))); // 面より少し手前
   }
 
   // 世界空間の線分
@@ -477,11 +511,42 @@ export class Gfx {
       buf[j + 1] = c10 * px + c11 * py + c12 * pz + ty;
       buf[j + 2] = c20 * px + c21 * py + c22 * pz + tz;
     }
+    if (mesh.f && !edgeMask) this._faces(mesh, buf, r, g, b, tz);
     for (let i = 0, k = 0; i < e.length; i += 2, k++) {
       if (edgeMask && (edgeMask[k >> 5] & (1 << (k & 31)))) continue;
       const a = e[i] * 3, bb = e[i + 1] * 3;
       this.lineView(buf[a], buf[a + 1], buf[a + 2], buf[bb], buf[bb + 1], buf[bb + 2], r, g, b, w);
     }
+  }
+
+  // メッシュの面 (buf = ビュー座標の頂点)。塗りは線の色をごく暗くしたもの + わずかな陰影
+  _faces(mesh, buf, r, g, b, tz) {
+    const fog = this._fog(tz); if (fog < 0.12) return;
+    const F = mesh.f, o = this.fbuf, near = this.near, asp = this.aspect, tan = this.tanH, bx = this.bendX, by = this.bendY;
+    for (let i = 0; i < F.length; i += 3) {
+      const a = F[i] * 3, p = F[i + 1] * 3, q = F[i + 2] * 3, az = buf[a + 2], pz = buf[p + 2], qz = buf[q + 2];
+      if (az < near || pz < near || qz < near) continue;
+      if (this.fn >= MAX_F) return;
+      const ax = buf[a], ay = buf[a + 1], e1x = buf[p] - ax, e1y = buf[p + 1] - ay, e1z = pz - az, e2x = buf[q] - ax, e2y = buf[q + 1] - ay, e2z = qz - az;
+      let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; if (nx * ax + ny * ay + nz * az > 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const k = (0.022 + 0.085 * Math.max(0, (nx * -0.45 + ny * 0.62 - nz * 0.64) / l)) * fog, R = r * k, G = g * k, B = b * k;
+      let n = this.fn * 18;
+      for (let j = 0; j < 3; j++) {
+        const v = j === 0 ? a : j === 1 ? p : q, z = buf[v + 2], zz = z * z, s = 1 / (z * tan);
+        o[n++] = (buf[v] + bx * zz) * s / asp; o[n++] = (buf[v + 1] + by * zz) * s; o[n++] = this.dA + this.dB / z; o[n++] = R; o[n++] = G; o[n++] = B;
+      }
+      this.fn++;
+    }
+  }
+
+  // 四角い面 (隠線処理だけに使う暗い塗り)。a,b,c,d は [x,y,z] の世界座標
+  quad3(a, b, c, d, r, g, k) {
+    const m = this.m, C = this.cam, o = QBUF; let n = 0, zs = 0;
+    for (const p of [a, b, c, d]) {
+      const dx = p[0] - C.x, dy = p[1] - C.y, dz = p[2] - C.z, z = m[6] * dx + m[7] * dy + m[8] * dz;
+      o[n++] = m[0] * dx + m[1] * dy + m[2] * dz; o[n++] = m[3] * dx + m[4] * dy + m[5] * dz; o[n++] = z; zs += z / 4;
+    }
+    this._faces(QMESH, o, r, g, k, Math.max(zs, this.near + 1));
   }
 
   // ---------- ポスト処理 & 表示 ----------

@@ -292,7 +292,7 @@ HANDLERS.leviathan = {
   },
   draw(e, g, r, gg, b, t) {
     const col = e.col;
-    const hit = e.parts.some((p) => p.hitT > 0) ? 0.5 : 0;
+    const hit = e.parts.some((p) => p.hitT > 0) ? 0.22 : 0;
     const tint = (k) => [Math.min(1, col[0] * k + hit), Math.min(1, col[1] * k + hit), Math.min(1, col[2] * k + hit)];
     // 節 (尾から頭へ)
     for (let i = SEGS - 1; i >= 0; i--) {
@@ -300,12 +300,12 @@ HANDLERS.leviathan = {
       const dx = prev[0] - s[0], dy = prev[1] - s[1], dz = prev[2] - s[2];
       const yaw = Math.atan2(dx, dz), pitch = -Math.atan2(dy, Math.hypot(dx, dz));
       const sc = lerp(1.6, 0.8, i / SEGS);
-      const c = tint(0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t * 3 - i * 0.5)));
-      g.mesh(M.serpentSeg, s[0], s[1], s[2], yaw, pitch, i * 0.4 + t * 0.5, sc, c[0], c[1], c[2], 1.7);
+      const c = tint(0.34 + 0.42 * Math.pow(0.5 + 0.5 * Math.sin(t * 3 - i * 0.5), 2));   // 節ごとに明暗の波を流して、つぶれて見えないように
+      g.mesh(M.serpentSeg, s[0], s[1], s[2], yaw, pitch, i * 0.4 + t * 0.5, sc, c[0], c[1], c[2], 1.25);
     }
-    const hc = tint(1);
+    const hc = tint(0.8);
     const hyaw = PI + clamp((G.px - e.x) * -0.01, -0.3, 0.3);
-    g.mesh(M.serpentHead, e.x, e.y, e.z, hyaw, 0, 0, 1.4, hc[0], hc[1], hc[2], 2.1);
+    g.mesh(M.serpentHead, e.x, e.y, e.z, hyaw, 0, 0, 1.4, hc[0], hc[1], hc[2], 1.7);
     if (e.lunge > 0 && e.lunge < 1.1) { // 予告線
       g.line3(e.x, e.y, e.z, e.tx, e.ty, 0, 1, 0.15 + 0.5 * Math.sin(t * 30), 0.1, 2.2);
     }

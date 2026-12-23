@@ -3,7 +3,10 @@ game/dist/
 android/.gradle/
 android/build/
 android/app/build/
-android/app/src/main/assets/www/
+android/app/src/main/assets/
+android/app/src/wired/assets/
+android/app/src/texer/assets/
+android/debug.keystore
 android/local.properties
 *.log
 .DS_Store

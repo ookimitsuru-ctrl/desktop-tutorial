@@ -43,6 +43,7 @@ export function hurt(dmg, x, y, z) {
   if (G.od <= 0) G.flow = Math.max(0, G.flow - 14);
   G.flowReady = G.flow >= 100;
   G.trauma = Math.min(1, G.trauma + 0.65);
+  G.hitDir = { a: Math.atan2(y - G.py, x - G.px), d: Math.hypot(x - G.px, y - G.py), t: 0 };   // 被弾した方向 (HUD)
   G.flash[0] = 1; G.flash[1] = 0.08; G.flash[2] = 0.04; G.flash[3] = 0.4;
   G.glitch = 1;
   G.audio.hit(); vib(100);

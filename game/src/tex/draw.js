@@ -3,7 +3,7 @@ import { G } from '../state.js';
 import { TAU, PI, clamp, lerp, sat, easeOut } from '../util.js';
 import { S, cockpit } from './models.js';
 
-const L2 = (c, k = 1) => [c[0] * c[0] * k, c[1] * c[1] * k, c[2] * c[2] * k];
+const L2 = (c, k = 1) => [c[0] ** 3 * k, c[1] ** 3 * k, c[2] ** 3 * k]; // 発光色 (トーンマップで白っぽくならないよう彩度を上げておく)
 const GREEN = [0.3, 1, 0.45], CYAN = [0.2, 0.95, 1], WHITE = [1, 1, 1];
 const PAINT = { drone: 1.85, fighter: 2.0, mine: 1.8, seeker: 1.9, turret: 1.8 };
 const glowSp = (g, x, y, z, s, c, a, core = 0) => g.sprite(1, x, y, z, s, 0, 0, c[0], c[1], c[2], a, core);
@@ -101,17 +101,17 @@ const BOSS = {
       const s = e.segPos[i], q = i === 0 ? [e.x, e.y, e.z] : e.segPos[i - 1], dx = q[0] - s[0], dy = q[1] - s[1], dz = q[2] - s[2], k = 0.5 + 0.5 * Math.sin(t * 3 - i * 0.5);
       g.solid(S.levSeg, s[0], s[1], s[2], Math.atan2(dx, dz), -Math.atan2(dy, Math.hypot(dx, dz)), Math.sin(t * 1.3 - i * 0.35) * 0.35, lerp(1.6, 0.75, i / N), { glow: [1.5 * (0.3 + k), 0.07 * (0.3 + k), 0.42 * (0.3 + k)] });
     }
-    const yaw = PI + clamp((G.px - e.x) * -0.01, -0.3, 0.3); g.solid(S.levHead, e.x, e.y, e.z, yaw, clamp((G.py - e.y) * -0.01, -0.2, 0.2) + (e.lunge > 0 && e.lunge < 1.1 ? 0.15 * Math.sin(t * 40) : 0), Math.sin(t * 0.9) * 0.12, 1, { glow: P2 ? [2.4, 0.5, 0.15] : [1.7, 0.08, 0.5], flash: hit });
+    const yaw = PI + clamp((G.px - e.x) * -0.01, -0.3, 0.3); g.solid(S.levHead, e.x, e.y, e.z, yaw, clamp((G.py - e.y) * -0.01, -0.2, 0.2) + (e.lunge > 0 && e.lunge < 1.1 ? 0.15 * Math.sin(t * 40) : 0), Math.sin(t * 0.9) * 0.12, 1, { glow: P2 ? [2.4, 0.5, 0.15] : [1.7, 0.08, 0.5], flash: hit * 0.45 });
     glowSp(g, e.x, e.y - 1.2, e.z - 9, P2 ? 7 : 3.6, P2 ? [1, 0.4, 0.12] : [1, 0.15, 0.45], P2 ? 0.75 : 0.4); g.light(e.x, e.y - 2, e.z - 12, 34, P2 ? 3 : 1.8, 0.4, 0.5);
     if (e.lunge > 0 && e.lunge < 1.1) g.line3(e.x, e.y, e.z - 10, e.tx, e.ty, 0, 1, 0.15 + 0.4 * Math.sin(t * 30), 0.1, 3);
     for (const p of e.parts) if (p.alive && p.node) part({ ...p, y: p.y, r: p.r * 1.05 }, e.col, g, t);
   },
   maelstrom(e, g, t) {
     const hit = e.parts.some((p) => p.hitT > 0 && !p.orb) ? 0.35 : 0, pu = 0.7 + 0.3 * Math.sin(t * 5), gl = [0.25, 0.9, 2.0];
-    if (e.phase === 1) { g.solid(S.rocks[3], e.x, e.y, e.z, e.bodyYaw, e.bodyPitch, 0, 13, { tint: [0.92, 0.95, 1.05], glow: [0.35 * pu, 1.1 * pu, 2.4 * pu], crack: 1, flash: hit * 0.5 }); g.light(e.x, e.y, e.z - 22, 30, 0.2, 0.7, 1.5); }
+    if (e.phase === 1) { g.solid(S.rocks[3], e.x, e.y, e.z, e.bodyYaw, e.bodyPitch, 0, 13, { tint: [0.92, 0.95, 1.05], glow: [0.35 * pu, 1.1 * pu, 2.4 * pu], crack: 1, flash: hit * 0.3 }); }
     else {
-      g.solid(S.crystal, e.x, e.y, e.z, -e.bodyYaw * 0.8, e.bodyPitch, 0, 0.98, { glow: [0.5 * pu, 1.2 * pu, 2.2], flash: hit }); g.solid(S.gyroC, e.x, e.y, e.z, 0, 0.3, t * 2.2, 1.15, { glow: gl });
-      glowSp(g, e.x, e.y, e.z - 5, 13, [0.25, 0.65, 1], 0.42 + 0.12 * Math.sin(t * 6)); g.light(e.x, e.y, e.z - 12, 50, 0.6, 1.8, 3);
+      g.solid(S.crystal, e.x, e.y, e.z, -e.bodyYaw * 0.8, e.bodyPitch, 0, 0.98, { glow: [0.22 * pu, 0.75 * pu, 1.7], flash: hit * 0.6 }); g.solid(S.gyroC, e.x, e.y, e.z, 0, 0.3, t * 2.2, 1.15, { glow: gl });
+      glowSp(g, e.x, e.y, e.z - 5, 13, [0.25, 0.65, 1], 0.42 + 0.12 * Math.sin(t * 6)); g.light(e.x, e.y, e.z - 12, 40, 0.3, 0.9, 1.6);
     }
     g.solid(S.gyroA, e.x, e.y, e.z, 0, 0.25, t * 0.8, 1.05, { glow: gl }); g.solid(S.gyroD, e.x, e.y, e.z + 7, 0, 0, -t * 1.3, 1, { glow: gl });
     for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t, x = Math.cos(a) * 14, y = Math.sin(a) * 9; g.line3(e.x + x, e.y + y, e.z + 6, e.x + x * 0.6, e.y + y * 0.6, e.z + 40, 0.12, 0.35, 0.7, 1.8); }
@@ -163,7 +163,7 @@ export function logo(g, t, y, size, k, spin = 0) {
   }
 }
 export function title(g, t) { // タイトルの背景: 自機と、すれ違う敵編隊
-  const x = 9.5 + Math.sin(t * 0.31) * 1.6, y = -4.4 + Math.sin(t * 0.47) * 0.7; g.solid(S.hero, x, y, 27, -0.36 + 0.05 * Math.sin(t * 0.4), -0.05, 0.28 + 0.16 * Math.sin(t * 0.5), 1.5, { glow: [1.8, 0.7, 0.2] });
+  const x = 21.5 + Math.sin(t * 0.31) * 1.4, y = -5.2 + Math.sin(t * 0.47) * 0.7; g.solid(S.hero, x, y, 27, -0.36 + 0.05 * Math.sin(t * 0.4), -0.05, 0.28 + 0.16 * Math.sin(t * 0.5), 1.5, { glow: [1.8, 0.7, 0.2] });
   g._objN(-0.36 + 0.05 * Math.sin(t * 0.4), -0.05, 0.28 + 0.16 * Math.sin(t * 0.5), _r); for (const s of [-0.42, 0.42]) { const q = [s * 1.5, -0.05, -3.85 * 1.5], X = x + _r[0] * q[0] + _r[3] * q[1] + _r[6] * q[2], Y = y + _r[1] * q[0] + _r[4] * q[1] + _r[7] * q[2], Z = 27 + _r[2] * q[0] + _r[5] * q[1] + _r[8] * q[2]; glowSp(g, X, Y, Z, 1.5 + 0.15 * Math.sin(t * 40), [1, 0.5, 0.18], 1, 1); }
   for (let i = 0; i < 3; i++) { const u = (t * 0.12 + i / 3) % 1; g.solid(S.fighter, Math.sin(i * 2.1 + t * 0.2) * 38, Math.cos(i * 1.7) * 14 + 6, 320 - u * 340, PI + Math.sin(t + i) * 0.2, 0, Math.sin(t * 0.8 + i) * 0.5, 1.6, { glow: [1.3, 0.05, 0.2] }); }
 }
