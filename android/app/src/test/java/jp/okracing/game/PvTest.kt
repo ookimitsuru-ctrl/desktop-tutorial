@@ -36,7 +36,8 @@ abstract class PvBase(val part: Int) {
     private val W = 960.0; private val H = 540.0; private val FPS = 60; private val SR = 44100
     @Test fun pv() {
         val out = System.getProperty("pvDir") ?: ""; Assume.assumeTrue(out.isNotEmpty()); val draft = System.getProperty("pvMode") == "draft"; File(out).mkdirs()
-        for (sc in PV) if (sc.no % 3 == part) scene(sc, File(out), draft)
+        val only = System.getProperty("pvOnly") ?: ""   // -PpvOnly=3 のように場面を 1 つだけ選べる
+        for (sc in PV) if (sc.no % 3 == part && (only.isEmpty() || only == "${sc.no}")) scene(sc, File(out), draft)
     }
 
     private fun scene(p: PvScene, out: File, draft: Boolean) {
