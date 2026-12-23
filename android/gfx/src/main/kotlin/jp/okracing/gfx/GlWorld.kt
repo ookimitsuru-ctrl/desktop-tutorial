@@ -43,7 +43,7 @@ class GlWorld(private val gl: Gl) {
     val info = gl.info()
     // 使い回す入れ物
     private val vp = FloatArray(16); private val view = FloatArray(16); private val proj = FloatArray(16); private val planes = FloatArray(24); private val id4 = FloatArray(16).also { M4.identity(it) }
-    private val cm = FloatArray(16); private val bm = FloatArray(16); private val wm = FloatArray(16); private val tm = FloatArray(16); private val sm = FloatArray(16); private val ghostPal = FloatArray(64); private val ghostVis = CarVis()
+    private val cm = FloatArray(16); private val bm = FloatArray(16); private val wm = FloatArray(16); private val tm = FloatArray(16); private val sm = FloatArray(16); private val ghostPal = FloatArray(CarModel.PAL * 4); private val ghostVis = CarVis()
     /** 直前のコマで描いた三角形と命令の数 */
     var tris = 0; var calls = 0
 
@@ -58,6 +58,8 @@ class GlWorld(private val gl: Gl) {
         val parts = ArrayList<List<MeshBuilder>>(); parts.add(listOf(CarModel.body())); parts.add(listOf(CarModel.frontWing())); parts.add(listOf(CarModel.rearWing()))
         parts.add(listOf(CarModel.wheel(CarModel.WHEELS[0][2], CarModel.WHEELS[0][3]))); parts.add(listOf(CarModel.wheel(CarModel.WHEELS[2][2], CarModel.WHEELS[2][3])))
         parts.add(listOf(CarModel.shadow())); parts.add(listOf(CarModel.shadowFront())); parts.add(listOf(CarModel.shadowRear())); parts.add(List(100) { CarModel.number(it) })
+        // ロゴ付きの車体と翼 (チームごと)。はじめから 1 つの形にしておき、描く命令の数を増やさない
+        parts.add(Sponsors.liveries.map { CarModel.body(it) }); parts.add(Sponsors.liveries.map { CarModel.frontWing(it) }); parts.add(Sponsors.liveries.map { CarModel.rearWing(it) })
         carMesh = GpuMesh(gl, PackedMesh.pack(parts)); propMesh = GpuMesh(gl, PackedMesh.pack(listOf(listOf(PropMesh.wheel()), listOf(PropMesh.blades()))))
         skidM = DynMesh(gl, 1600 * 6)
     }
@@ -155,19 +157,19 @@ class GlWorld(private val gl: Gl) {
         gl.uMat(flat.model, sm); cell(carMesh, 5); if (a.dmgF <= FRONT_OFF) cell(carMesh, 6); if (a.dmgR <= REAR_OFF) cell(carMesh, 7)
     }
     private fun carBody(S: Scene, e: Entry, wetLight: Boolean) {
-        val a = e.car; val v = S.visOf(a); val far = hypot(a.x - S.cam.ex, a.y - S.cam.ey) > 220
+        val a = e.car; val v = S.visOf(a); val away = hypot(a.x - S.cam.ex, a.y - S.cam.ey)
         if (v.tyre !== a.tyre) { v.tyre = a.tyre; CarModel.palette(v.pal, e.team.c1, e.team.c2, e.team.c3, a.tyre.color, e.di) }
         val hot = sat((v.heat - 0.08) * 1.5); val q = CarModel.DISC * 4; v.pal[q] = lerp(0.17, 1.0, hot).toFloat(); v.pal[q + 1] = lerp(0.15, 0.42, hot * hot).toFloat(); v.pal[q + 2] = lerp(0.14, 0.10, hot).toFloat(); v.pal[q + 3] = hot.toFloat()
         // 雨のときは後ろの赤いライトを点滅させる (車ごとに少しずらす)
         val on = wetLight && !e.retired && sin((S.time * 4 + e.di * 0.37) * TAU) > -0.2; val l = CarModel.LAMP * 4; v.pal[l] = if (on) 1f else 0.35f; v.pal[l + 1] = if (on) 0.25f else 0.07f; v.pal[l + 2] = if (on) 0.18f else 0.06f; v.pal[l + 3] = if (on) 1f else 0f
-        gl.u4fv(car["u_pal"], 16, v.pal); frame(a.x, a.y, a.yaw, v); parts(a.delta, v, a.dmgF, a.dmgR, e.d.no, far)
+        gl.u4fv(car["u_pal"], CarModel.PAL, v.pal); frame(a.x, a.y, a.yaw, v); parts(a.delta, v, a.dmgF, a.dmgR, if (away > 220) -1 else e.d.no, if (away > LOGO_FAR) -1 else e.d.team)
     }
-    /** 車体・翼・4 輪。frame() で作った行列 cm を使う */
-    private fun parts(delta: Double, v: CarVis, dmgF: Double, dmgR: Double, no: Int, far: Boolean) {
+    /** 車体・翼・4 輪。frame() で作った行列 cm を使う。no はゼッケン、team はロゴを付けるチームの番号 (どちらも -1 なら描かない) */
+    private fun parts(delta: Double, v: CarVis, dmgF: Double, dmgR: Double, no: Int, team: Int) {
         // 車体は加減速で前後に、曲がると左右に少し傾く
         val pi = clamp(v.ax * 0.00042, -0.02, 0.012); val ro = clamp(-v.ay * 0.0006, -0.022, 0.022)
         java.util.Arrays.fill(tm, 0f); tm[0] = 1f; tm[1] = pi.toFloat(); tm[4] = -pi.toFloat(); tm[5] = 1f; tm[6] = ro.toFloat(); tm[9] = -ro.toFloat(); tm[10] = 1f; tm[15] = 1f; tm[13] = 0.012f
-        M4.mul(bm, cm, tm); gl.uMat(car.model, bm); cell(carMesh, 0); if (dmgF <= FRONT_OFF) cell(carMesh, 1); if (dmgR <= REAR_OFF) cell(carMesh, 2); if (!far && no in 0..99) cell(carMesh, 8, no)
+        M4.mul(bm, cm, tm); gl.uMat(car.model, bm); val ad = team >= 0; val k = max(team, 0); cell(carMesh, if (ad) 9 else 0, k); if (dmgF <= FRONT_OFF) cell(carMesh, if (ad) 10 else 1, k); if (dmgR <= REAR_OFF) cell(carMesh, if (ad) 11 else 2, k); if (no in 0..99) cell(carMesh, 8, no)
         for (k in 0 until 4) {
             val wh = CarModel.WHEELS[k]; val s = if (wh[4] > 0) delta else 0.0; val cd = cos(s); val sd = sin(s); val th = if (k < 2) v.spinF else v.spinR; val ct = cos(th); val st = sin(th); val mir = if (wh[1] < 0) -1.0 else 1.0
             // 回転 → 切れ角 → 位置。列は [前, 上, 右]
@@ -180,10 +182,10 @@ class GlWorld(private val gl: Gl) {
     private fun ghost(S: Scene, g: Pose, pl: Entry, c: Cam, wet: Double) {
         val T = S.T; if (T.locate(g.x, g.y, ghostLoc.fi, ghostLoc).dist2 > 900) T.locateGlobal(g.x, g.y, ghostLoc); val k = ghostLoc.i; val v = ghostVis; val lat = -tan(T.bank[k].toDouble()); v.h = T.z[k] + lat * clamp(ghostLoc.d, -T.wallL[k].toDouble(), T.wallR[k].toDouble()) + 0.01; v.gx = T.slope[k] * T.tx[k].toDouble() + lat * T.nx[k]; v.gy = T.slope[k] * T.ty[k].toDouble() + lat * T.ny[k]
         if (!M4.visible(planes, g.x.toFloat(), v.h.toFloat(), g.y.toFloat(), 4f)) return
-        common(car, c, S.time, wet); for (q in 0 until 16) { ghostPal[q * 4] = 0.55f; ghostPal[q * 4 + 1] = 0.88f; ghostPal[q * 4 + 2] = 1f; ghostPal[q * 4 + 3] = 0.35f }
-        gl.u4fv(car["u_pal"], 16, ghostPal); frame(g.x, g.y, g.h, v); gl.bindVao(carMesh.vao)
-        gl.colorMask(false); parts(0.0, v, 0.0, 0.0, -1, true)   // 先に奥行きだけ描いて、内側が透けて重ならないようにする
-        gl.colorMask(true); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.u1f(car.alpha, 0.42f); parts(0.0, v, 0.0, 0.0, -1, true); gl.disable(Gl.BLEND)
+        common(car, c, S.time, wet); for (q in 0 until CarModel.PAL) { ghostPal[q * 4] = 0.55f; ghostPal[q * 4 + 1] = 0.88f; ghostPal[q * 4 + 2] = 1f; ghostPal[q * 4 + 3] = 0.35f }
+        gl.u4fv(car["u_pal"], CarModel.PAL, ghostPal); frame(g.x, g.y, g.h, v); gl.bindVao(carMesh.vao)
+        gl.colorMask(false); parts(0.0, v, 0.0, 0.0, -1, -1)   // 先に奥行きだけ描いて、内側が透けて重ならないようにする
+        gl.colorMask(true); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.u1f(car.alpha, 0.42f); parts(0.0, v, 0.0, 0.0, -1, -1); gl.disable(Gl.BLEND)
     }
     private fun prop(p: Prop, time: Double, c: Cam) {
         if (!M4.visible(planes, p.x.toFloat(), p.h.toFloat(), p.y.toFloat(), p.scale.toFloat() * 1.1f)) return
@@ -204,13 +206,13 @@ class GlWorld(private val gl: Gl) {
         flush(); gl.disable(Gl.BLEND); gl.enable(Gl.DEPTH_TEST); gl.bindVao(0)
     }
     /** オープニングの車 (回る台の上)。背景は消さず、与えた枠 (左下が原点の px) の中だけに描く。colors = [c1, c2, c3] */
-    fun showroom(x: Int, y: Int, w: Int, h: Int, colors: IntArray, no: Int, ang: Double, time: Double) {
+    fun showroom(x: Int, y: Int, w: Int, h: Int, colors: IntArray, no: Int, ang: Double, time: Double, team: Int = 0) {
         gl.viewport(x, y, w, h); val c = showCam; env(null, 0.0, 0.0); c.fov = 26 * PI / 180; val el = 0.24; val th = tan(c.fov / 2); val R = max(3.05 / (th * w / h), 1.35 / th); c.ex = cos(ang) * R * cos(el); c.ey = sin(ang) * R * cos(el); c.eh = 0.35 + R * sin(el); c.dx = -c.ex; c.dy = -c.ey; c.dh = 0.42 - c.eh
         M4.perspective(proj, c.fov, w.toDouble() / h, 2.0, 40.0); M4.look(view, c.ex, c.eh, c.ey, c.dx, c.dh, c.dy, 0.0, 1.0, 0.0); M4.mul(vp, proj, view)
         gl.bindTexture(noise); gl.enable(Gl.DEPTH_TEST); gl.depthFunc(Gl.LEQUAL); gl.depthMask(true); gl.clearDepth(); val v = ghostVis; v.h = 0.0; v.gx = 0.0; v.gy = 0.0; v.ax = 0.0; v.ay = 0.0; v.spinF = 0.0; v.spinR = 0.0; frame(0.0, 0.0, 0.0, v)
         // 影
         gl.enable(Gl.BLEND); gl.blendFunc(Gl.ONE, Gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.use(fx.id); gl.uMat(fx.vp, vp); gl.u1f(fx.alpha, 1f); fxN = 0; fxBuf.position(0); flatDisc(0.05, 0.0, 0.0, 3.1, 1.7, 0f, 0f, 0f, 0.75f); flush(); gl.disable(Gl.BLEND); gl.depthMask(true)
-        common(car, c, time, 0.0); gl.u3f(car["u_ambG"], 0.55f, 0.55f, 0.55f); gl.bindVao(carMesh.vao); CarModel.palette(ghostPal, colors[0], colors[1], colors[2], 0xffe066, 0); gl.u4fv(car["u_pal"], 16, ghostPal); parts(0.12, v, 0.0, 0.0, no, false); gl.bindVao(0)
+        common(car, c, time, 0.0); gl.u3f(car["u_ambG"], 0.55f, 0.55f, 0.55f); gl.bindVao(carMesh.vao); CarModel.palette(ghostPal, colors[0], colors[1], colors[2], 0xffe066, 0); gl.u4fv(car["u_pal"], CarModel.PAL, ghostPal); parts(0.12, v, 0.0, 0.0, no, team); gl.bindVao(0)
     }
     private val showCam = Cam()
 
@@ -276,5 +278,5 @@ class GlWorld(private val gl: Gl) {
         flush()
     }
     private fun rnd() = Math.random()
-    companion object { private const val FX_MAX = 6000; /** これより壊れると翼が取れる */ const val FRONT_OFF = 0.55; const val REAR_OFF = 0.65 }
+    companion object { private const val FX_MAX = 6000; /** これより壊れると翼が取れる */ const val FRONT_OFF = 0.55; const val REAR_OFF = 0.65; /** これより遠い車 [m] はロゴを省く (1 画素より細くなる) */ private const val LOGO_FAR = 130.0 }
 }

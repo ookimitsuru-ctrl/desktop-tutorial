@@ -14,7 +14,12 @@ fun main(args: Array<String>) {
     val out = File(args[0]); out.mkdirs(); val want = args.getOrElse(1) { "all" }.split(','); val cams = args.getOrElse(2) { "tilt,chase,board,up" }.split(','); val weather = args.getOrElse(3) { "dry" }; val at = args.getOrNull(4)?.split(',')?.map { it.toDouble() }
     val W = 1280; val H = 592; val gl = PcGl.start(); println(gl.info()); PcGl.target(W, H); val g = GlWorld(gl)
     fun save(n: String) { ImageIO.write(PcGl.image(), "png", File(out, "$n.png")) }
-    if ("car" in want) { for ((k, a) in listOf(0.7, 2.4, 3.8, 5.5, 1.57, 0.0).withIndex()) { gl.viewport(0, 0, W, H); gl.clear(0.55f, 0.62f, 0.70f); g.showroom(0, 0, W, H, TEAMS[k % TEAMS.size].let { intArrayOf(it.c1, it.c2, it.c3) }, k * 3 + 1, a, 0.0); save("car$k") }; println("GL error ${gl.error()}") }
+    if ("car" in want) {   // 全チームを前と後ろの斜めから、自車は左右・正面・真後ろからも
+        fun car(n: String, team: Int, c: IntArray, a: Double) { gl.viewport(0, 0, W, H); gl.clear(0.55f, 0.62f, 0.70f); g.showroom(0, 0, W, H, c, DRIVERS.first { it.team == team }.no, a, 0.0, team); save(n) }
+        for (v in listOf("main", "original")) for ((k, c) in colorsOf(v).withIndex()) if (v == "main" || !c.contentEquals(colorsOf("main")[k])) { car("car-$v-$k-front", k, c, if (k % 2 == 0) 0.75 else -0.75); car("car-$v-$k-rear", k, c, if (k % 2 == 0) 2.3 else -2.3) }
+        val c = colorsOf("main")[0]; for ((n, a) in listOf("right" to PI / 2, "left" to -PI / 2, "nose" to 0.0, "tail" to PI)) car("side-$n", 0, c, a)
+        println("GL error ${gl.error()}")
+    }
     for (v in listOf("main", "original")) for (def in loadDefs(v)) {
         if ("all" !in want && def.id !in want) continue
         val T = Track(def); val L = computeRacingLine(T); var t0 = System.nanoTime(); val wm = WorldMesh(T, L); val ms = (System.nanoTime() - t0) / 1e6
@@ -29,3 +34,4 @@ fun main(args: Array<String>) {
         } else for (s in at) { placeCar(pl.car, T, T.wrapS(s), L.off[T.idx(s)].toDouble(), 55.0); for (c in cams) shot("s${s.toInt()}", c) }
     }
 }
+private fun colorsOf(v: String) = teamColors(Variant(Json.parse(File("app/src/main/assets/$v/variant.json").readText()).obj()))

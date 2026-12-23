@@ -19,7 +19,7 @@ class Cam {
 class CarVis {
     val wheel = DoubleArray(8); var has = false; var heat = 0.0; var gear = 0; var flame = 0.0
     var spinF = 0.0; var spinR = 0.0; var ax = 0.0; var ay = 0.0
-    val pal = FloatArray(64); var tyre: Tyre? = null
+    val pal = FloatArray(CarModel.PAL * 4); var tyre: Tyre? = null
     // 足元の面: 高さと、東・南へ進んだときの傾き
     var h = 0.0; var gx = 0.0; var gy = 0.0
 }

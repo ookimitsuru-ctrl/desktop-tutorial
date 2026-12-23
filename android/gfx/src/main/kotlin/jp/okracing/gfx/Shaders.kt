@@ -9,7 +9,7 @@ internal object Shaders {
 layout(location=0) in vec3 a_pos; layout(location=1) in vec4 a_nor; layout(location=2) in vec4 a_col;
 uniform mat4 u_vp; uniform mat4 u_model;
 #ifdef PAL
-uniform vec4 u_pal[16];
+uniform vec4 u_pal[${CarModel.PAL}];
 #endif
 out vec3 v_w; flat out vec3 v_n; out vec4 v_c; flat out int v_m;
 void main() {

@@ -17,7 +17,7 @@ Android 版は 3.0.0 から車とコース・背景がすべて 3D ポリゴン�
 
 | 方法 | 手順 |
 |---|---|
-| **Android (APK)** | `release/FormulaSimulator-3.0.2.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。標準版 2.1.0 が入っていれば上書きでき、設定と記録も引き継ぎます。Android 7.0 以上・OpenGL ES 3.0 対応の端末向け |
+| **Android (APK)** | `release/FormulaSimulator-3.1.0.apk` を端末にコピーしてインストール(提供元不明のアプリを許可)。標準版 2.1.0 が入っていれば上書きでき、設定と記録も引き継ぎます。Android 7.0 以上・OpenGL ES 3.0 対応の端末向け |
 | **ブラウザ** | `npm run dev` → `http://localhost:8080/` を開く。HTTPS で公開すればホーム画面に追加(PWA)も可能 |
 | **単体HTML** | `npm run build` で作られる `dist/index.html` 1ファイルだけで動作 |
 
@@ -140,9 +140,17 @@ gradle :core:sim -Pargs=test                      # 中身のテスト (全 6 �
 gradle :core:sim -Pargs=lap                       # AI 単独ラップ (Web 版と同じ値になることを確認)
 gradle :app:testDebugUnitTest -ProbolectricDir=<dir> -PshotDir=<出力先>   # 画面を PC 上で描いて PNG に、エンジン音を WAV に書き出す (Robolectric + 画面なし OpenGL)
 gradle :pcgl:shots -Pargs="<出力先> suzuka tilt,chase,board dry 600,1500"   # 3D だけを好きな場所・視点で PNG に
+gradle :pcgl:shots -Pargs="<出力先> car"          # 全チームの車を PNG に (ロゴの確認用)
 ```
 
 APK の署名には `android/debug.keystore` を使います。2.1.0 以降はどの環境でビルドしても同じ署名になり、上書きインストールできます (このファイルを消したり作り直したりすると、アンインストールが必要になります)。2.0.5 以前の APK は別の鍵で署名されています。
+
+### 3.1.0 で変わったもの
+
+- **車にスポンサーロゴ**: 全 10 チーム・20 台、標準版とオリジナル版の両方。サイドポンツーンの側面と上面、エンジンカバー、前後の翼、翼端板に、1 チームあたり 3 社分が付く。メインスポンサーはチームごとに違う
+- 文字もマークもポリゴン (`android/gfx/.../Sponsors.kt`)。角を落とした斜体の書体を新しく作った。色はチームカラーから、地の色との明るさの比で読みやすいものを自動で選ぶ
+- 後ろの翼のフラップを立てて、追いかけの視点からメインスポンサーの名前が読めるようにした (見た目だけで、走りは変わらない)
+- ロゴはチームごとの車体の形に含めてあり、描画命令の数は増えない。130 m より遠い車では省く
 
 ### 3.0.2 で直したもの
 
@@ -174,7 +182,7 @@ Web 版には入っていません (タイム表示の丸めの修正だけは�
 
 ### 自動テスト版 (端末で長時間テスト)
 
-`release/FormulaSimulator-3.0.2-autotest.apk` は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 両方の版の全 6 コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleRelease`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
+`release/FormulaSimulator-3.1.0-autotest.apk` は、普通の版と並べて入れられる別アプリ「FS 自動テスト」です。起動すると自動運転で 両方の版の全 6 コース × フリー走行 → 決勝 (2 周目にピットイン) → トレーニング を延々と繰り返し、10 秒ごとに fps・カクつき (25ms 超の間隔)・大きな停止 (50ms 超)・処理時間・メモリ・描画バッファの大きさ・画質の段階・解像度の不一致・エラーを、端末の `Download/FormulaSimAutoTest/autotest-<日時>.txt` に書き続けます (画面下にも要約を表示)。記録の「処理時間」は画面待ちを除いたゲーム処理と描画命令の時間で、末尾に画面のリフレッシュレートと目標 fps (設定「60fps 固定 / 端末の最大」) が付きます。ビルドは `gradle -Pautotest=true assembleRelease`。PC 上で同じテストを回すには `gradle :app:testDebugUnitTest --tests '*AutoTestRun' -PautotestMinutes=60 -ProbolectricDir=<dir> -PshotDir=<出力先>`。
 
 `-ProbolectricDir` には Robolectric が使う `android-all-instrumented-14-robolectric-10818077-i7.jar` と `android-all-instrumented-15-robolectric-12650502-i7.jar` を置いたディレクトリを指定します (ネット経由の自動取得が使えない環境向け)。
 
@@ -207,4 +215,4 @@ Web 版には入っていません (タイム表示の丸めの修正だけは�
 - コース中心線・幅員: [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database) (LGPL-3.0、`third_party/LGPL-3.0.txt`)。中心線の原データは © OpenStreetMap contributors (ODbL)。
 - 元データを 5,807m に正規化し、局所的な折れを平滑化(元データとのずれは平均 約0.5m)。高低差は公開情報をもとにした近似プロファイルです。
 - コースは現行レイアウトです(1990年当時とは 130R とシケインの形状が異なります)。
-- チーム名・ドライバー名・マシンはすべて架空で、実在のチーム・主催者・サーキット運営者とは関係ありません。
+- チーム名・ドライバー名・マシン・スポンサー (名前とマーク) はすべて架空で、実在のチーム・企業・商品・主催者・サーキット運営者とは関係ありません。

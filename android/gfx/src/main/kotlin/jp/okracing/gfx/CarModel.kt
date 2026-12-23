@@ -6,13 +6,20 @@ import kotlin.math.*
 /**
  * OK-90 (1990 年前後の F1 を参考にした架空マシン) のポリゴンモデル。
  * 車の座標: x=前, y=右, h=上 (地面が 0)。原点は重心の真下。
- * 色はチームごとに変わるので、頂点の色には色番号 (下の C_*) を入れ、シェーダーが 16 色の表から引く。
+ * 色はチームごとに変わるので、頂点の色には色番号 (下の C_*) を入れ、シェーダーが PAL 色の表から引く。
  */
 object CarModel {
     const val C1 = 0; const val C2 = 1; const val C3 = 2; const val DARK = 3; const val TYRE = 4; const val RIM = 5; const val DISC = 6; const val HELMET = 7; const val VISOR = 8
     const val BAND = 9; const val WHITE = 10; const val BLACK = 11; const val LAMP = 12; const val METAL = 13; const val C1D = 14; const val C2L = 15
+    /** ロゴの文字と差し色 (1: 1 色目の上、2: 2 色目の上)。地の色とのコントラストから palette() が選ぶ */
+    const val INK1 = 16; const val ACC1 = 17; const val INK2 = 18; const val ACC2 = 19
+    /** 色の表の大きさ (シェーダーの u_pal と同じ) */
+    const val PAL = 20
     /** [前後位置, 左右位置, 半径, 幅, 操舵するか] 前左・前右・後左・後右 */
     val WHEELS = arrayOf(doubleArrayOf(CAR.a, -0.9, 0.315, 0.34, 1.0), doubleArrayOf(CAR.a, 0.9, 0.315, 0.34, 1.0), doubleArrayOf(-CAR.b, -0.86, 0.34, 0.48, 0.0), doubleArrayOf(-CAR.b, 0.86, 0.34, 0.48, 0.0))
+
+    /** サイドポンツーンの形: 前後位置、外側と内側の左右位置、上面の高さ */
+    private val POD_X = doubleArrayOf(0.98, 0.45, -0.35, -0.85, -1.22, -1.52); private val POD_Y = doubleArrayOf(0.70, 0.75, 0.735, 0.64, 0.47, 0.30); private val POD_I = doubleArrayOf(0.31, 0.34, 0.32, 0.27, 0.22, 0.17); private val POD_H = doubleArrayOf(0.455, 0.475, 0.45, 0.385, 0.315, 0.27)
 
     private fun MeshBuilder.q(m: Double, a: DoubleArray, b: DoubleArray, c: DoubleArray, d: DoubleArray, col: Int) =
         quad(a[0], a[1] * m, a[2], b[0], b[1] * m, b[2], c[0], c[1] * m, c[2], d[0], d[1] * m, d[2], col)
@@ -29,7 +36,7 @@ object CarModel {
     }
 
     /** 車体 (翼とタイヤ、ゼッケンを除く) */
-    fun body(): MeshBuilder {
+    fun body(ad: Sponsors.Livery? = null): MeshBuilder {
         val m = MeshBuilder(4096)
         // 床
         m.mat = Mat.MATTE
@@ -81,7 +88,7 @@ object CarModel {
         m.blob(0.26, 0.0, 0.735, 0.155, 0.135, 0.15, 10, 6, PI / 10, { 1.0 }) { t, i -> val f = i == 0 || i == 9 || i == 1 || i == 8; if (f && t > -0.35 && t < 0.4) VISOR else if (t > 0.55) C1 else if (t < -0.4) C2 else HELMET }
         // サイドポンツーン
         for (sd in doubleArrayOf(1.0, -1.0)) {
-            val xs = doubleArrayOf(0.98, 0.45, -0.35, -0.85, -1.22, -1.52); val yo = doubleArrayOf(0.70, 0.75, 0.735, 0.64, 0.47, 0.30); val yi = doubleArrayOf(0.31, 0.34, 0.32, 0.27, 0.22, 0.17); val ht = doubleArrayOf(0.455, 0.475, 0.45, 0.385, 0.315, 0.27)
+            val xs = POD_X; val yo = POD_Y; val yi = POD_I; val ht = POD_H
             for (i in 0 until 5) {
                 val a = xs[i]; val b = xs[i + 1]
                 fun face(y0: Double, h0: Double, y1: Double, h1: Double, z0: Double, g0: Double, z1: Double, g1: Double, c: Int) = m.quad(a, y0 * sd, h0, b, y1 * sd, h1, b, z1 * sd, g1, a, z0 * sd, g0, c)
@@ -110,6 +117,7 @@ object CarModel {
         }
         // 雨のときのライト
         m.mat = Mat.GLOW; m.box(-1.90, 0.0, 0.0, 0.05, 0.12, 0.26, 0.36, LAMP); m.mat = Mat.PAINT
+        if (ad != null) bodyLogos(m, ad)
         return m
     }
     /** ゼッケン: ノーズの上 (前から読める向き) に白い丸と数字 */
@@ -139,25 +147,73 @@ object CarModel {
             m.q(sd, a, b, p(b[0], b[1], b[2] - t), p(a[0], a[1], a[2] - t), c); m.q(sd, d, e, p(e[0], e[1], e[2] - t), p(d[0], d[1], d[2] - t), c); m.q(sd, b, e, p(e[0], e[1], e[2] - t), p(b[0], b[1], b[2] - t), c)
         }
     }
-    fun frontWing(): MeshBuilder {
+    fun frontWing(ad: Sponsors.Livery? = null): MeshBuilder {
         val m = MeshBuilder(256); m.mat = Mat.PAINT
         wing(m, 2.50, 0.115, 2.20, 0.135, 0.06, 0.70, 0.06, 0.022, C2)
         wing(m, 2.24, 0.165, 2.05, 0.235, 0.13, 0.70, 0.0, 0.016, C2L)
         for (sd in doubleArrayOf(1.0, -1.0)) { m.box(2.25, 0.712 * sd, 0.0, 0.54, 0.022, 0.05, 0.255, C1, C3); m.mat = Mat.MATTE; m.beam(2.30, 0.09 * sd, 0.12, 2.24, 0.06 * sd, 0.20, 0.10, 0.02, DARK); m.mat = Mat.PAINT }
+        if (ad != null) frontLogos(m, ad)
         return m
     }
-    fun rearWing(): MeshBuilder {
+    fun rearWing(ad: Sponsors.Livery? = null): MeshBuilder {
         val m = MeshBuilder(256); m.mat = Mat.PAINT
         wing(m, -1.62, 0.86, -1.92, 0.905, 0.0, 0.50, 0.0, 0.028, C2)
-        wing(m, -1.90, 0.925, -2.12, 1.00, 0.0, 0.50, 0.0, 0.02, C2L)
+        wing(m, -1.935, 0.915, -2.10, 1.022, 0.0, 0.50, 0.0, 0.02, C2L)   // フラップは立てる (後ろを向く面のロゴが追走の視点から読める)
         wing(m, -1.78, 0.42, -2.02, 0.47, 0.0, 0.50, 0.0, 0.022, DARK)
         for (sd in doubleArrayOf(1.0, -1.0)) {
             m.quad(-1.54, 0.512 * sd, 0.99, -2.16, 0.512 * sd, 1.03, -2.16, 0.512 * sd, 0.36, -1.70, 0.512 * sd, 0.36, C1); m.quad(-1.54, 0.49 * sd, 0.99, -2.16, 0.49 * sd, 1.03, -2.16, 0.49 * sd, 0.36, -1.70, 0.49 * sd, 0.36, C1)
             m.quad(-1.54, 0.49 * sd, 0.99, -2.16, 0.49 * sd, 1.03, -2.16, 0.512 * sd, 1.03, -1.54, 0.512 * sd, 0.99, C3)
             m.quad(-1.60, 0.5135 * sd, 0.80, -2.155, 0.5135 * sd, 0.82, -2.155, 0.5135 * sd, 0.74, -1.62, 0.5135 * sd, 0.72, C3)
         }
-        m.mat = Mat.MATTE; m.beam(-1.80, 0.0, 0.34, -1.82, 0.0, 0.87, 0.20, 0.03, DARK)
+        m.mat = Mat.MATTE; m.beam(-1.80, 0.0, 0.34, -1.82, 0.0, 0.87, 0.20, 0.03, DARK); m.mat = Mat.PAINT
+        if (ad != null) rearLogos(m, ad)
         return m
+    }
+
+    // ---------------------------------------------------------------- スポンサーのロゴ
+    // 面から数 mm 浮かせた多角形を並べる。右側面は前が右、左側面は前が左になるので、どちらの側でも裏返しにならない。
+    /** ロゴを大きさ size (文字の高さ [m]) で置く。中心が (0, 0) の u=右 v=上 [m] を at が車の座標に写す。面の折れ目 (u の値) では切って面に沿わせる。at の 3 番目は面から浮かせる高さで、差し色は文字の色より少し上に重ねる */
+    private fun logo(m: MeshBuilder, ps: List<Poly>, w: Double, size: Double, ink: Int, acc: Int, folds: List<Double>, at: (Double, Double, Double) -> DoubleArray) {
+        val f = folds.sorted()
+        for (p in ps) { val e = if (p.slot == 0) 0.005 else 0.008; val q = p.map { x, y -> Pair((x - w / 2) * size, (y - 0.5) * size) }
+            for (k in 0..f.size) { var c: Poly? = q; if (k > 0) c = c?.cut(-1.0, 0.0, -f[k - 1]); if (k < f.size) c = c?.cut(1.0, 0.0, f[k]); if (c == null) continue
+                val n = c.p.size / 2; val o = at(c.p[0], c.p[1], e)
+                for (i in 1 until n - 1) { val a = at(c.p[i * 2], c.p[i * 2 + 1], e); val b = at(c.p[i * 2 + 2], c.p[i * 2 + 3], e); m.tri(o[0], o[1], o[2], a[0], a[1], a[2], b[0], b[1], b[2], if (p.slot == 0) ink else acc) } } }
+    }
+    private fun fit(size: Double, w: Double, len: Double) = min(size, len / w)
+    /** 折れ線 (xs は前から後ろへ減る) の補間 */
+    private fun along(xs: DoubleArray, v: DoubleArray, x: Double): Double { var i = 0; while (i < xs.size - 2 && x < xs[i + 1]) i++; return lerp(v[i], v[i + 1], (xs[i] - x) / (xs[i] - xs[i + 1])) }
+    private fun bodyLogos(m: MeshBuilder, ad: Sponsors.Livery) {
+        for (sd in doubleArrayOf(1.0, -1.0)) {
+            // サイドポンツーンの側面: メイン
+            var cx = 0.06
+            logo(m, ad.a.full, ad.a.fullW, fit(0.13, ad.a.fullW, 1.45), INK1, ACC1, POD_X.map { (it - cx) * sd }) { u, v, e -> val x = cx + u * sd; p(x, (along(POD_X, POD_Y, x) + 0.005 + e) * sd, 0.302 + v) }
+            // その上の面: 外側に立って読む向き
+            cx = 0.24
+            logo(m, ad.b.full, ad.b.fullW, fit(0.16, ad.b.fullW, 1.3), INK1, ACC1, POD_X.map { (it - cx) * sd }) { u, v, e -> val x = cx + u * sd; val y = 0.485 - v; val o = along(POD_X, POD_Y, x) - 0.09; val i = along(POD_X, POD_I, x); p(x, y * sd, along(POD_X, POD_H, x) + 0.012 * (o - y) / (o - i) + e) }
+            // エンジンカバーの側面
+            cx = -0.41; val ex = doubleArrayOf(0.02, -0.35, -0.85); val y0 = doubleArrayOf(0.20, 0.19, 0.16); val h0 = doubleArrayOf(0.64, 0.62, 0.53); val y1 = doubleArrayOf(0.135, 0.12, 0.09); val h1 = doubleArrayOf(0.80, 0.79, 0.66)
+            logo(m, ad.c.full, ad.c.fullW, fit(0.10, ad.c.fullW, 0.78), INK1, ACC1, ex.map { (it - cx) * sd }) { u, v, e ->
+                val x = cx + u * sd; val ya = along(ex, y0, x); val ha = along(ex, h0, x); val dy = along(ex, y1, x) - ya; val dh = along(ex, h1, x) - ha; val l = hypot(dy, dh); val t = 0.5 + v / l
+                p(x, (ya + dy * t + dh / l * e) * sd, ha + dh * t - dy / l * e) }
+        }
+    }
+    private fun frontLogos(m: MeshBuilder, ad: Sponsors.Livery) {
+        for (sd in doubleArrayOf(1.0, -1.0)) {
+            // 前の翼: 前から読む向き (左右に 1 つずつ)
+            logo(m, ad.a.word, ad.a.wordW, fit(0.12, ad.a.wordW, 0.54), INK2, ACC2, emptyList()) { u, v, e -> val x = 2.355 - v; val y = 0.385 * sd - u; val x0 = 2.50 - 0.06 * (abs(y) - 0.06) / 0.64; p(x, y, lerp(0.115, 0.135, (x0 - x) / (x0 - 2.20)) + e) }
+            logo(m, ad.c.word, ad.c.wordW, fit(0.10, ad.c.wordW, 0.46), INK1, ACC1, emptyList()) { u, v, e -> p(2.25 + u * sd, (0.723 + e) * sd, 0.152 + v) }
+        }
+    }
+    private fun rearLogos(m: MeshBuilder, ad: Sponsors.Livery) {
+        // 後ろの翼の上面: 後ろ (いつものカメラ) から読む向き。フラップの裏は真後ろから見える
+        logo(m, ad.a.full, ad.a.fullW, fit(0.18, ad.a.fullW, 0.90), INK2, ACC2, emptyList()) { u, v, e -> val x = -1.765 + v; p(x, u, lerp(0.86, 0.905, (-1.62 - x) / 0.30) + e) }
+        val fx = -2.10 + 1.935; val fh = 1.022 - 0.915; val fl = hypot(fx, fh)
+        logo(m, ad.a.word, ad.a.wordW, fit(0.15, ad.a.wordW, 0.92), WHITE, WHITE, emptyList()) { u, v, e -> val t = 0.5 + v / fl; val x = -1.935 + fx * t; p(x - fh / fl * e, u, 0.915 + fh * t - 0.02 + fx / fl * e) }
+        for (sd in doubleArrayOf(1.0, -1.0)) {
+            logo(m, ad.b.word, ad.b.wordW, fit(0.09, ad.b.wordW, 0.50), INK1, ACC1, emptyList()) { u, v, e -> p(-1.865 + u * sd, (0.512 + e) * sd, 0.915 + v) }
+            logo(m, ad.a.mark, 1.0, 0.25, INK1, ACC1, emptyList()) { u, v, e -> p(-1.925 + u * sd, (0.512 + e) * sd, 0.555 + v) }
+        }
     }
     /** タイヤとホイール (中心が原点、軸が y。外側は +y) */
     fun wheel(r: Double, w: Double): MeshBuilder {
@@ -187,10 +243,21 @@ object CarModel {
     fun shadowFront(): MeshBuilder { val m = MeshBuilder(64); m.box(2.27, 0.0, 0.0, 0.5, 1.44, 0.05, 0.22, 0); return m }
     fun shadowRear(): MeshBuilder { val m = MeshBuilder(64); m.box(-1.86, 0.0, 0.0, 0.6, 1.02, 0.86, 1.0, 0); m.box(-1.86, 0.5, 0.0, 0.58, 0.03, 0.36, 1.0, 0); m.box(-1.86, -0.5, 0.0, 0.58, 0.03, 0.36, 1.0, 0); return m }
 
-    /** チームの色から 16 色の表 (RGB と、材質に応じた光沢) を作る。glow はブレーキの赤熱 0〜1、lamp は雨のライト */
+    /** チームの色から PAL 色の表 (RGB と、材質に応じた光沢) を作る。glow はブレーキの赤熱 0〜1、lamp は雨のライト */
     fun palette(out: FloatArray, c1: Int, c2: Int, c3: Int, tyre: Int, driver: Int) {
-        val hel = intArrayOf(0xf6f6f2, 0xffd23a, 0x3fa7e0, 0xe5484d, 0x58b368, 0xf08a24, 0xb58cff, 0xe9edf2)[abs(driver * 5 + 3) % 8]
-        val cs = intArrayOf(c1, c2, c3, 0x1b1d21, 0x17181b, 0xb9bec7, 0x2a2624, if (driver == 0) c3 else hel, 0x141a24, tyre, 0xffffff, 0x101113, 0x5a1512, 0x4a4f57, shade(c1, -0.13), shade(c2, 0.2))
-        for (k in 0 until 16) { val c = cs[k]; out[k * 4] = (c shr 16 and 255) / 255f; out[k * 4 + 1] = (c shr 8 and 255) / 255f; out[k * 4 + 2] = (c and 255) / 255f; out[k * 4 + 3] = 0f }
+        val hel = intArrayOf(0xf6f6f2, 0xffd23a, 0x3fa7e0, 0xe5484d, 0x58b368, 0xf08a24, 0xb58cff, 0xe9edf2)[abs(driver * 5 + 3) % 8]; val i1 = ink(c1, c2, c3); val i2 = ink(c2, c1, c3)
+        val cs = intArrayOf(c1, c2, c3, 0x1b1d21, 0x17181b, 0xb9bec7, 0x2a2624, if (driver == 0) c3 else hel, 0x141a24, tyre, 0xffffff, 0x101113, 0x5a1512, 0x4a4f57, shade(c1, -0.13), shade(c2, 0.2), i1[0], i1[1], i2[0], i2[1])
+        for (k in 0 until PAL) { val c = cs[k]; out[k * 4] = (c shr 16 and 255) / 255f; out[k * 4 + 1] = (c shr 8 and 255) / 255f; out[k * 4 + 2] = (c and 255) / 255f; out[k * 4 + 3] = 0f }
+    }
+    /** 地の色 bg の上のロゴの [文字の色, 差し色]。チームの残り 2 色から選び、読みにくければ白か黒にする */
+    internal fun ink(bg: Int, a: Int, b: Int): IntArray {
+        val (hi, lo) = if (contrast(a, bg) >= contrast(b, bg)) Pair(a, b) else Pair(b, a)
+        val t = if (contrast(hi, bg) >= 3.0) hi else if (contrast(0xffffff, bg) >= contrast(0x101113, bg)) 0xffffff else 0x101113
+        return intArrayOf(t, if (contrast(lo, bg) >= 1.8 && contrast(lo, t) >= 1.5) lo else t)
+    }
+    /** 2 色の明るさの比 (1〜21) */
+    internal fun contrast(a: Int, b: Int): Double {
+        fun lum(c: Int): Double { fun ch(s: Int): Double { val v = (c shr s and 255) / 255.0; return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4) }; return 0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0) }
+        val x = lum(a); val y = lum(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 }
