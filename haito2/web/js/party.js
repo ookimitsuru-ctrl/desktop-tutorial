@@ -284,12 +284,12 @@
       a.cd.big = 14; a.cd.atk = Math.max(a.cd.atk, 1.0); a.castT = 0.8;
       face(a, tgt.x, tgt.y); H.Sw.cast(a, 'wiz', Math.atan2(tgt.y - a.y, tgt.x - a.x), 0.5);
       const el = bestElem(tgt), col = ELCOL[el];
+      H.Vfx.cast(a, 'wiz', col, 0.5, true);
       H.audio.sfx(el);
       S.timers.push({ t: 0.55, fn: () => {
         if (tgt.dead && !S.enemies.length) return;
         const x = tgt.x, y = tgt.y;
-        if (el === 'thunder') E.fx({ type: 'bolt', x, y, life: 0.3, col: '#e8f0ff' }); else E.fx({ type: 'spike', x, y, life: 0.6, col, r: 3 * T });
-        E.ringFx(x, y, 3 * T, col, 0.4, 3); E.shake(3, 0.2);
+        H.Vfx.great(el, x, y, 3 * T);
         for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && H.dist(x, y, e.x, e.y) <= 3 * T + e.r) PA.allyHit(e, 3.2, el, { col });
       } });
       E.num(a.x, a.y - 30, '大魔法！', col, false, true);
@@ -313,8 +313,7 @@
       const v = Math.floor(d.maxHp * (0.3 + Math.min(0.2, P.lv * 0.004)));
       P.hp = Math.min(d.maxHp, P.hp + v);
       E.num(pl.x, pl.y - 28, '+' + v, '#80ffa0', true);
-      E.ringFx(pl.x, pl.y - 6, 22, '#a0ffc0', 0.5, 3); E.burst(pl.x, pl.y - 12, '#c0ffd0', 16, 70);
-      E.ringFx(a.x, a.y - 6, 14, '#a0ffc0', 0.4, 2);
+      H.Vfx.heal(pl, false); H.Vfx.cast(a, 'heal', '#90ffc0', 0.12);
       H.audio.sfx('heal'); H.Play.toast(a.def.name + '：「いま癒すわ！」', '#90ffc0');
       face(a, pl.x, pl.y); H.Sw.cast(a, 'heal', Math.atan2(pl.y - a.y, pl.x - a.x), 0.12);
       return;
@@ -325,7 +324,7 @@
       if (bad.length) {
         for (const k of bad) delete P.status[k];
         a.cd.cure = 8; a.castT = 0.4;
-        E.ringFx(pl.x, pl.y - 6, 20, '#ffffa0', 0.5, 2); E.burst(pl.x, pl.y - 12, '#ffffc0', 12, 60);
+        H.Vfx.cure(pl); H.Vfx.cast(a, 'heal', '#ffffa0', 0.12);
         E.num(pl.x, pl.y - 28, '浄化', '#fff0a0', false, true); H.audio.sfx('heal');
         face(a, pl.x, pl.y); H.Sw.cast(a, 'heal', Math.atan2(pl.y - a.y, pl.x - a.x), 0.12);
         return;
@@ -336,7 +335,7 @@
       if (a.cd.bless <= 0 && !pl.buffs.bless && PA.hasSkill('sk_p2')) {
         a.cd.bless = 35; a.castT = 0.5;
         pl.buffs.bless = { t: 25 };
-        E.ringFx(pl.x, pl.y - 6, 26, '#ffe890', 0.6, 3); E.burst(pl.x, pl.y - 14, '#fff0b0', 18, 80);
+        H.Vfx.bless(pl); H.Vfx.cast(a, 'heal', '#ffe890', 0.12);
         E.num(pl.x, pl.y - 30, '加護', '#ffe890', false, true); H.audio.sfx('heal');
         H.Play.toast(a.def.name + '：「加護を授けるわ」', '#ffe890');
         face(a, pl.x, pl.y); H.Sw.cast(a, 'heal', Math.atan2(pl.y - a.y, pl.x - a.x), 0.12);
@@ -346,7 +345,7 @@
       if (a.cd.regen <= 0 && hpR < 0.85 && !pl.buffs.regen && PA.hasSkill('sk_p3')) {
         a.cd.regen = 22; a.castT = 0.4;
         pl.buffs.regen = { t: 12, pct: 0.025, tick: 0 };
-        E.ringFx(pl.x, pl.y - 8, 24, '#80ff90', 0.5, 2); face(a, pl.x, pl.y); H.Sw.cast(a, 'heal', Math.atan2(pl.y - a.y, pl.x - a.x), 0.12);
+        H.Vfx.regen(pl); H.Vfx.cast(a, 'heal', '#80ff90', 0.12); face(a, pl.x, pl.y); H.Sw.cast(a, 'heal', Math.atan2(pl.y - a.y, pl.x - a.x), 0.12);
         return;
       }
       // 小さな聖なる光で攻撃
@@ -401,6 +400,7 @@
     else if (sk.id === 'sk_h2') H.Sw.start(pl, Object.assign(big, { kind: 'thrust', range: 44, windT: sk.cast - 0.03, dur: sk.cast + 0.4, col: '#80c0ff' }));
     else if (sk.id === 'sk_h3') H.Sw.start(pl, Object.assign(big, { kind: 'smash', step: 2, range: 2.6 * T, windT: sk.cast - 0.1, dur: sk.cast + 0.5 }));
     else { const c = H.Sw.cast(pl, PA.leader(), pl.face, sk.cast); c.col = sk.col; }
+    H.Vfx.cast(pl, PA.leader(), sk.id === 'sk_h1' ? '#ffe0a0' : sk.col, sk.cast, sk.cast >= 0.45);
     H.audio.sfx('cast');
   };
   PA.basicAttack = function () { // 魔法職の通常攻撃（光弾）
@@ -430,27 +430,23 @@
       }
       // ---- シオン ----
       case 'sk_h1': {
-        E.fx({ type: 'ring', x: pl.x, y: pl.y - 4, r0: 10, r1: 2.6 * T, life: 0.4, col: '#ffe0a0', w: 2 });
-        H.Sw.dust(pl.x, pl.y, 14, 80);
-        H.audio.sfx('swing2'); S.timers.push({ t: 0.17, fn: () => H.audio.sfx('swing2') }); E.shake(2, 0.12);
+        H.Vfx.whirl(pl, 2.4 * T);
+        H.audio.sfx('swing2'); S.timers.push({ t: 0.17, fn: () => H.audio.sfx('swing2') });
         for (const e of foesIn(pl.x, pl.y, 2.4 * T)) hitH(e, 1.6);
         break;
       }
       case 'sk_h2': {
         const a = pl.face, len = 4.5 * T;
         const gx = pl.x, gy = pl.y, fcn = E.faceName(a);
-        E.fx({ type: 'cut', x: pl.x + Math.cos(a) * len * 0.5, y: pl.y - 10 + Math.sin(a) * len * 0.5, ang: a, len: len + 16, w: 5, life: 0.28, col: '#80c0ff' });
-        H.Sw.dust(pl.x, pl.y, 8, 50);
         for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && E.distToSeg(e.x, e.y, pl.x, pl.y, pl.x + Math.cos(a) * len, pl.y + Math.sin(a) * len) <= 0.9 * T + e.r) hitH(e, 2.3, { kb: 0.8 });
         let moved = 0; while (moved < len - 4) { if (!E.moveWithCollide(pl, Math.cos(a) * 4, Math.sin(a) * 4)) break; moved += 4; }
-        for (let i = 0; i < 5; i++) E.fx({ type: 'ghost', x: H.lerp(gx, pl.x, i / 5), y: H.lerp(gy, pl.y, i / 5), name: 'pl_sw_' + fcn, fr: 1, flip: fcn === 'side' && Math.cos(a) < 0, life: 0.18 + i * 0.05, col: '#80c0ff' });
+        H.Vfx.lance(gx, gy, a, len, pl, fcn);
         pl.inv = Math.max(pl.inv, 0.35);
-        E.burst(pl.x, pl.y - 8, '#c0e0ff', 14, 100); H.audio.sfx('roll');
+        H.audio.sfx('roll');
         break;
       }
       case 'sk_h3': {
-        E.ringFx(pl.x + Math.cos(pl.face) * 18, pl.y + Math.sin(pl.face) * 14, 2.6 * T, '#ffd070', 0.4, 4);
-        E.burst(pl.x + Math.cos(pl.face) * 20, pl.y - 6, '#ffd070', 26, 170); E.shake(5, 0.3); H.audio.sfx('boom');
+        H.Vfx.crush(pl.x + Math.cos(pl.face) * 22, pl.y + Math.sin(pl.face) * 17, 2.6 * T); H.audio.sfx('boom');
         for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && E.inSector(pl.x, pl.y, pl.face, 150, 2.6 * T, e.x, e.y, e.r)) {
           hitH(e, 3.4, { kb: 1.6 });
           if (e.isBoss) e.stun = Math.max(e.stun, 0.3); else e.stun = Math.max(e.stun, 1.3);
@@ -461,20 +457,22 @@
       case 'sk_w1': {
         for (let i = -1; i <= 1; i++) {
           const a = pl.face + i * 0.5;
-          E.shoot({ x: pl.x, y: pl.y - 10, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, mine: true, ally: true, who, mult: 1.5, elem: 'fire', life: 2.2, r: 4, col: '#ff9030', homing: true, fire: true });
+          E.shoot({ x: pl.x, y: pl.y - 10, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, mine: true, ally: true, who, mult: 1.5, elem: 'fire', life: 2.2, r: 4, col: '#ff9030', homing: true, fire: true, great: true, ph: i * 2.1 });
         }
+        H.Vfx.fireCast(pl.x + Math.cos(pl.face) * 12, pl.y - 12 + Math.sin(pl.face) * 8, pl.face);
         H.audio.sfx('fire');
         break;
       }
       case 'sk_w2': {
-        const seen = new Set(); let x = pl.x, y = pl.y - 10, n = 0;
+        const seen = new Set(), pts = [{ x: pl.x, y: pl.y - 16 }]; let x = pl.x, y = pl.y - 10, n = 0;
         for (let j = 0; j < 4; j++) {
           const e = near(x, y, (j ? 5 : 9) * T, seen);
           if (!e) break; seen.add(e); n++;
-          E.fx({ type: 'zap', x, y, x2: e.x, y2: e.y - 8, life: 0.3, col: '#d0e0ff' });
+          pts.push({ x: e.x, y: e.y - 8 });
           hitA(e, 1.7, 'thunder', { col: '#ffe860' }); C.applyEnemyStatus(e, 'paralyze', 1.3);
           x = e.x; y = e.y - 8;
         }
+        H.Vfx.chain(pts);
         if (!n) E.num(pl.x, pl.y - 30, '対象なし', '#a0a0a0', false, true);
         H.audio.sfx('thunder', 0.7);
         break;
@@ -482,8 +480,7 @@
       case 'sk_w3': {
         const e0 = near(pl.x, pl.y, 9 * T);
         const tx = e0 ? e0.x : pl.x + Math.cos(pl.face) * 4 * T, ty = e0 ? e0.y : pl.y + Math.sin(pl.face) * 4 * T;
-        E.fx({ type: 'spike', x: tx, y: ty, life: 0.7, col: '#80d8ff', r: 3 * T });
-        E.ringFx(tx, ty, 3 * T, '#80d8ff', 0.45, 4); E.shake(4, 0.25); H.audio.sfx('ice');
+        H.Vfx.blizzard(tx, ty, 3 * T); H.audio.sfx('ice');
         for (const e of foesIn(tx, ty, 3 * T)) { hitA(e, 3.6, 'ice', { col: '#80d8ff', kb: 0.4 }); C.applyEnemyStatus(e, 'freeze', e.isBoss ? 1 : 1.8); }
         break;
       }
@@ -492,17 +489,17 @@
         const v = Math.floor(d.maxHp * (0.4 + Math.min(0.2, P.lv * 0.004)));
         P.hp = Math.min(d.maxHp, P.hp + v);
         for (const k of ['poison', 'paralyze', 'freeze', 'blind', 'bleed', 'curse']) delete P.status[k];
-        E.num(pl.x, pl.y - 28, '+' + v, '#80ffa0', true); E.ringFx(pl.x, pl.y - 6, 24, '#a0ffc0', 0.5, 3); E.burst(pl.x, pl.y - 12, '#c0ffd0', 18, 80); H.audio.sfx('heal');
+        E.num(pl.x, pl.y - 28, '+' + v, '#80ffa0', true); H.Vfx.heal(pl, true); H.audio.sfx('heal');
         break;
       }
       case 'sk_p2': {
         pl.buffs.bless = { t: 25 };
-        E.ringFx(pl.x, pl.y - 6, 26, '#ffe890', 0.6, 3); E.burst(pl.x, pl.y - 14, '#fff0b0', 20, 80); E.num(pl.x, pl.y - 30, '加護', '#ffe890', false, true); H.audio.sfx('heal');
+        H.Vfx.bless(pl); E.num(pl.x, pl.y - 30, '加護', '#ffe890', false, true); H.audio.sfx('heal');
         break;
       }
       case 'sk_p3': {
         S.zonesFx.push({ x: pl.x, y: pl.y, r: 3.2 * T, t: 14, tick: 0, kind: 'sanctuary', sp: { pct: 0.04 }, col: '#fff0a0' });
-        E.ringFx(pl.x, pl.y - 4, 3.2 * T, '#fff0a0', 0.6, 4); H.audio.sfx('heal');
+        H.Vfx.sanctuary(pl.x, pl.y, 3.2 * T); H.audio.sfx('heal');
         break;
       }
     }

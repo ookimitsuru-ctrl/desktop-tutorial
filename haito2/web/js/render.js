@@ -24,6 +24,7 @@
     for (const o of m.objs) if (o.flat) drawObj(g, o);
     drawZones(g);
     drawHazards(g);
+    H.Vfx.drawGround(g);
     // 影
     const ents = [];
     for (const o of m.objs) if (!o.flat && o.spr !== undefined && inView(o.x, o.y, cx, cy, 80)) ents.push({ y: o.y, o, k: 'obj' });
@@ -31,6 +32,7 @@
     for (const p of S.pickups) if (inView(p.x, p.y, cx, cy, 40)) ents.push({ y: p.y - 1, o: p, k: 'pick' });
     for (const a of (S.allies || [])) ents.push({ y: a.y, o: a, k: 'ally' });
     if (S.pl && !S.plHidden) ents.push({ y: S.pl.y, o: S.pl, k: 'pl' });
+    for (const f of S.fx) if (H.Vfx.sorted(f)) ents.push({ y: f.y, o: f, k: 'vfx' });
     g.fillStyle = 'rgba(0,0,0,0.28)';
     for (const it of ents) {
       if (it.k === 'en' && !it.o.dead && it.o.invisible <= 0) { const e = it.o; ellipse(g, e.x, e.y, Math.max(5, e.w * 0.32), Math.max(2, e.w * 0.12)); }
@@ -42,10 +44,12 @@
       else if (it.k === 'en') drawEnemy(g, it.o);
       else if (it.k === 'pl') drawPlayer(g, it.o);
       else if (it.k === 'ally') drawAlly(g, it.o);
+      else if (it.k === 'vfx') H.Vfx.draw(g, it.o);
       else drawPickup(g, it.o);
     }
+    H.Vfx.drawDim(g);
     // 弾と輪
-    for (const p of S.projs) drawProj(g, p);
+    for (const p of S.projs) { if (p.ally) H.Vfx.drawProj(g, p); else drawProj(g, p); }
     for (const r of S.rings) {
       g.strokeStyle = r.col; g.globalAlpha = 0.85; g.lineWidth = 3;
       g.beginPath(); g.ellipse(r.x, r.y, r.r, r.r * 0.75, 0, 0, Math.PI * 2); g.stroke();
@@ -53,10 +57,12 @@
       g.globalAlpha = 1;
     }
     drawFx(g);
+    if (S.hazards.length && H.Vfx.busy()) drawHazards(g); // 派手な演出の下でも、敵の攻撃の予告は隠さない
     g.restore();
     drawWeather(g, cx, cy);
     drawLighting(g, cx, cy);
     // 全画面の閃光
+    H.Vfx.drawFlash(g);
     for (const f of S.fx) if (f.type === 'flash') { g.globalAlpha = (1 - f.t / f.life) * 0.7; g.fillStyle = f.col; g.fillRect(0, 0, H.W, H.H); g.globalAlpha = 1; }
     if (S.boltFlash > 0) { g.globalAlpha = 0.3; g.fillStyle = '#e0e8ff'; g.fillRect(0, 0, H.W, H.H); g.globalAlpha = 1; }
     // 死亡
@@ -127,6 +133,7 @@
     const S = H.S;
     const now = performance.now() / 1000;
     for (const z of S.zonesFx) {
+      if (z.kind === 'sanctuary') { H.Vfx.drawZone(g, z); continue; }
       const a = Math.min(1, z.t) * 0.35;
       g.fillStyle = z.kind === 'poison' ? 'rgba(140,200,40,' + a + ')' : 'rgba(255,240,170,' + a + ')';
       g.beginPath(); g.ellipse(z.x, z.y, z.r, z.r * 0.75, 0, 0, Math.PI * 2); g.fill();
@@ -387,6 +394,7 @@
     if (S.pl && !S.plHidden && S.pl.state !== 'dead') H.Sw.drawTrail(g, S.pl);
     for (const a of (S.allies || [])) H.Sw.drawTrail(g, a);
     for (const f of S.fx) {
+      if (f.vfx) { if (!f.ground && !H.Vfx.sorted(f)) H.Vfx.draw(g, f); continue; }
       const k = f.t / f.life;
       switch (f.type) {
         case 'cut': { // 斬り跡：細長い光の裂け目
@@ -609,7 +617,7 @@
     for (const e of S.enemies) if (!e.dead && (e.d.elem === 'fire' || e.d.elem === 'thunder' || e.d.cls === 'ghost' || e.d.cls === 'spirit')) hole(e.x - cx, e.y - 8 - cy, 22, 0.6);
     for (const e of S.enemies) if (e.isBoss && !e.dead) hole(e.x - cx, e.y - e.h * 0.5 - cy, Math.max(e.w, e.h) * 0.85, 0.8);
     for (const p of S.projs) hole(p.x - cx, p.y - cy, 18, 0.7);
-    for (const f of S.fx) if (f.type === 'bolt' || f.type === 'pillar' || f.type === 'flame' || f.type === 'beam') hole(f.x - cx, f.y - cy, 60, 1 - f.t / f.life);
+    for (const f of S.fx) if (f.type === 'bolt' || f.type === 'pillar' || f.type === 'flame' || f.type === 'beam') hole(f.x - cx, f.y - cy, 60, 1 - f.t / f.life); else if (f.light && f.t >= 0) hole(f.x - cx, f.y - cy, f.light, 1 - f.t / f.life);
     for (const p of S.pickups) if (p.type === 'equip' && p.item.rarity >= 2) hole(p.x - cx, p.y - 14 - cy, 20, 0.7);
     g.drawImage(light, 0, 0);
     // 暖色の光

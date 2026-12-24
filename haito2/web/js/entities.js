@@ -70,6 +70,7 @@
     let atk = (F.atk[0] + F.atk[1] * lvl) * (d.atk || 1);
     let def = (F.def[0] + F.def[1] * lvl) * (d.def || 1);
     let tier = isBoss ? d.tier : (opts.elite ? 'elite' : 'normal');
+    hp *= H.D.balance.enemyHp || 1; // 攻撃を速くした分の調整
     if (tier === 'elite') hp *= F.eliteHp;
     if (tier === 'wander') hp *= F.wanderHp;
     if (tier === 'mid') hp *= F.midHp;

@@ -13,6 +13,7 @@
     "mpRegenSec": 5, "noticeRun": 7, "noticeWalk": 4,
     "lockRange": 12
   },
+  "enemyHp": 1.4,
   "expCurve": 30,
   "levelDiff": [[8, 1.6], [4, 1.4], [1, 1.2], [0, 1.0], [-3, 0.8], [-7, 0.5], [-14, 0.2], [-99, 0.0]],
   "levelDmg": 0.02, "levelDmgCap": 0.2,

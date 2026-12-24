@@ -9,6 +9,7 @@ from pix import Packer
 import art_world
 import art_chars
 import art_town
+import art_fx
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'web', 'img')
 
@@ -21,6 +22,7 @@ def main():
     art_town.build(atlas)
     art_chars.build_monsters(atlas)
     art_chars.build_icons(atlas)
+    art_fx.build(atlas)
     img, rects = atlas.build()
     img.save(os.path.join(OUT, 'atlas.png'), optimize=True)
     with open(os.path.join(OUT, 'atlas.json'), 'w') as f:

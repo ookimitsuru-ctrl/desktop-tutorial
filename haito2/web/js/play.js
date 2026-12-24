@@ -1102,7 +1102,7 @@
       if (p.homing) {
         const tgt = C.nearestEnemy(p.x, p.y, 200);
         if (tgt) { const a = Math.atan2(tgt.y - 8 - p.y, tgt.x - p.x), cur = Math.atan2(p.vy, p.vx); const na = cur + H.clamp(H.angDiff(cur, a), -6 * dt, 6 * dt); const s = Math.min(220, Math.hypot(p.vx, p.vy) + 200 * dt); p.vx = Math.cos(na) * s; p.vy = Math.sin(na) * s; }
-        if (S.frame % 2 === 0) E.fx({ x: p.x, y: p.y, vy: -15, life: 0.3, col: '#ffb040', size: 2, add: true });
+        if (p.ally) H.Vfx.trail(p); else if (S.frame % 2 === 0) E.fx({ x: p.x, y: p.y, vy: -15, life: 0.3, col: '#ffb040', size: 2, add: true });
       }
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.bomb && p.t >= p.life) { PL.bomb(p.x, p.y + 10); p.dead = true; continue; }
@@ -1111,7 +1111,7 @@
       if (W.solidAt(m, tx, ty) === 1 || W.solidAt(m, tx, ty) === 3) {
         if (p.fire && W.solidAt(m, tx, ty) === 3) PL.hitBreakables(p.x, p.y + 8, 12, 'fire');
         if (p.bomb) PL.bomb(p.x, p.y + 8);
-        p.dead = true; E.burst(p.x, p.y, p.col, 4, 40); continue;
+        p.dead = true; if (p.ally) H.Vfx.projHit(p, p.x, p.y); else E.burst(p.x, p.y, p.col, 4, 40); continue;
       }
       if (p.enemy) {
         if (H.dist(p.x, p.y + 8, pl.x, pl.y) < pl.r + p.r + 2) { C.enemyHitsPlayer(p.src, p.atk, p.x - p.vx * 0.05, p.y - p.vy * 0.05); p.dead = true; E.burst(p.x, p.y, p.col, 6, 60); }
@@ -1120,7 +1120,7 @@
           if (e.dead || p.hit.has(e) || e.invisible > 0) continue;
           if (H.dist(p.x, p.y + 8, e.x, e.y) < e.r + p.r + 3) {
             if (p.bomb) { PL.bomb(p.x, p.y + 8); p.dead = true; break; }
-            if (p.ally) H.Party.allyHit(e, p.mult, p.elem, { col: p.col, kb: 0.3, who: p.who });
+            if (p.ally) { H.Party.allyHit(e, p.mult, p.elem, { col: p.col, kb: 0.3, who: p.who }); H.Vfx.projHit(p, e.x, e.y - e.h * 0.45); }
             else if (p.magic) C.playerHit(e, p.spell.pow, { magic: true, elem: p.spell.elem, kb: 0.3 });
             else {
               let mult = p.mult;
