@@ -84,7 +84,7 @@
     E.num(e.x + H.rr(-4, 4), e.y - e.h * 0.7, dmg, col, isCrit);
     if (em > 1.2) E.num(e.x, e.y - e.h - 6, '弱点', '#ffa040', false, true);
     // 効果
-    const hs = isCrit ? 0.15 : (o.heavy || o.fin ? 0.1 : 0.055);
+    const hs = isCrit ? 0.1 : (o.heavy || o.fin ? 0.07 : 0.04);
     if (!o.noStop) S.hitstop = Math.max(S.hitstop, o.magic ? 0.03 : hs);
     if (o.magic) { E.burst(e.x, e.y - e.h * 0.5, ELEMCOL[elem], isCrit ? 10 : 5, isCrit ? 110 : 70); C.react(e, Math.atan2(e.y - pl.y, e.x - pl.x), 0.6); }
     else C.impact(e, pl, { crit: isCrit, big: o.heavy || o.fin, col: d.elem ? ELEMCOL[d.elem] : null, arrow: !o.melee });

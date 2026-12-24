@@ -15,8 +15,8 @@
     staff_heal: { gx: 8, gy: 5.5, len: 18, wind: 0.2, strike: 0.16 },
     bow: { gx: 6, gy: 12.5, len: 3, wind: 0.34, strike: 0.08, bow: true },
   };
-  SW.RATE = 1.15;    // 攻撃の回転の速さ（全武器共通の倍率）
-  const QUICK = 1.2; // 引きと振りだけをさらに速くする倍率
+  SW.RATE = 1.35;    // 攻撃の回転の速さ（全武器共通の倍率）
+  const QUICK = 1.35; // 引きと振りだけをさらに速くする倍率
   // 袖と手の色（輪郭・影・明・肌）
   const ARM = {
     hero: ['#0a1026', '#263a78', '#4a68b4', '#e8ac80'],
@@ -46,12 +46,12 @@
     const kind = opt.kind || (W.bow ? 'bow' : W.thrust || (wt === 'dagger' && step === 2) ? 'thrust' : step === 2 ? 'smash' : 'slash');
     const dur = opt.dur || 0.5;
     let wind = opt.windT !== undefined ? opt.windT : W.wind * dur / QUICK * (step === 2 ? 1.45 : 1);
-    let strike = clamp(W.strike * dur / QUICK, 0.06, 0.13);
+    let strike = clamp(W.strike * dur / QUICK, 0.05, 0.12);
     let dir = Math.cos(f) >= -0.001 ? 1 : -1;
     if (kind === 'slash' && step === 1) dir = -dir;
     let a0, a1;
     if (kind === 'slash') { a0 = f - dir * 1.95; a1 = f + dir * 1.35; }
-    else if (kind === 'smash') { a0 = f - dir * 2.55; a1 = f + dir * 0.95; strike = Math.max(strike, opt.windT !== undefined ? 0.09 : 0.075); }
+    else if (kind === 'smash') { a0 = f - dir * 2.55; a1 = f + dir * 0.95; strike = Math.max(strike, opt.windT !== undefined ? 0.09 : 0.065); }
     else if (kind === 'spin') { a0 = f - dir * 1.4; a1 = a0 + dir * TAU * 2; strike = 0.4; }
     else if (kind === 'cast') { a0 = -Math.PI / 2 - dir * 0.35; a1 = f; strike = 0.08; }
     else { a0 = a1 = f + (kind === 'thrust' && step === 1 ? 0.12 * dir : 0); }
