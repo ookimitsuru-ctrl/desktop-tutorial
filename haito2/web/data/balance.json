@@ -6,7 +6,7 @@
     "speed": 5.2, "walkMul": 0.45, "exhaustedMul": 0.6,
     "roll": { "st": 25, "iframe": 0.3, "dist": 2.5, "time": 0.32, "recover": 0.4 },
     "heavy": { "st": 20, "mul": 1.8, "charge1": 0.6, "mul1": 2.6, "charge2": 1.5, "mul2": 3.5, "chargeTaken": 1.2 },
-    "combo": [1.0, 1.1, 1.4], "comboWindow": 0.6, "comboEndLag": 0.25,
+    "combo": [1.0, 1.1, 1.4], "comboWindow": 0.6, "comboEndLag": 0.2,
     "stRegen": 18, "stDelay": 0.5, "stHitDelay": 0.8, "exhaustStagger": 1.0,
     "justGuard": 0.2, "justCounter": 1.5, "justWindow": 0.5,
     "critBase": 5, "critMax": 40, "critMul": 1.5,

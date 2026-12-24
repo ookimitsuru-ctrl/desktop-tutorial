@@ -1011,7 +1011,7 @@
           C.weaponSwing('light', B.combo[pl.combo], pl.combo === 2);
         }
         const endLag = pl.combo === 2 ? B.comboEndLag : 0;
-        if (pl.swung && pl.st >= dur * 0.6 && I.b('attack') && pl.combo < 2) { // 次の段（早めに押しても受け付ける）
+        if (pl.swung && pl.st >= dur * 0.55 && I.b('attack') && pl.combo < 2) { // 次の段（早めに押しても受け付ける）
           I.consume('attack');
           pl.combo++; beginSwing();
         } else if (pl.st >= dur + endLag) {
