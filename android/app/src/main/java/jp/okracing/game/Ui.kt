@@ -35,7 +35,8 @@ fun wrapText(ctx: Ctx2D, s: String, maxW: Double): List<String> {
             if (para[i].isLetterOrDigit() && para[i].code < 128) { while (j < para.length && para[j].isLetterOrDigit() && para[j].code < 128) j++ }
             val tok = para.substring(i, j)
             val cand = line.toString() + tok
-            if (ctx.measureText(cand) > maxW && line.isNotEmpty()) { out.add(line.toString().trimEnd()); line = StringBuilder(tok.trimStart()) } else line.append(tok)
+            // (句読点などは行の頭に送らず、前の行から少しはみ出させる)
+            if (ctx.measureText(cand) > maxW && line.isNotEmpty() && tok[0] !in "。、」)ー") { out.add(line.toString().trimEnd()); line = StringBuilder(tok.trimStart()) } else line.append(tok)
             i = j
         }
         out.add(line.toString())
@@ -114,6 +115,7 @@ class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val on
                 ui.button(ctx, bx, yy, bw, rh, sel) { onPick(o.v) }
                 setFont(ctx, 13.5, "700"); ctx.fillStyle = C_TXT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
                 val lw = bw - 20 - (if (o.dot != null) 26 else 0)
+                val tw = ctx.measureText(o.label); if (tw > lw) setFont(ctx, max(11.0, 13.5 * lw / tw - 0.05), "700")   // 狭い画面では、省略する前に字を小さくする
                 ctx.fillText(ellipsize(ctx, o.label, lw), bx + 10, yy + 8 + 13)
                 if (o.sub != null) { setFont(ctx, 10.5, "500"); ctx.fillStyle = C_DIM; wrapText(ctx, o.sub, lw).forEachIndexed { q, l -> ctx.fillText(l, bx + 10, yy + 8 + 17 + 11 + q * 13.7) } }
                 if (o.dot != null) {
@@ -140,11 +142,13 @@ class Btns(val list: List<Btn>, val minW: Double = 150.0) : Item() {
 }
 class Card(val en: String, val name: String, val desc: String, val act: () -> Unit)
 class Cards(val list: List<Card>, val screenH: Double, val screenW: Double) : Item() {
-    private fun cols() = if (screenW < 760) 2 else 5
+    private fun cols() = if (screenW < 620) 2 else 5
     private fun ch() = if (screenH <= 380) 70.0 else clamp(screenH * 0.34, 96.0, 170.0)
     override fun height(ctx: Ctx2D, w: Double): Double { val r = ceil(list.size / cols().toDouble()).toInt(); return r * (ch() + 10) + 18 }
     override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
         val c = cols(); val cw = (w - 10 * (c - 1)) / c; val h = ch()
+        // 名前が 1 行に入らない幅では、全部の札の字を揃えて小さくする
+        var nsz = clamp(screenH * 0.048, 17.0, 24.0); setFont(ctx, nsz, "900", true); nsz *= clamp((cw - 24) / list.maxOf { ctx.measureText(it.name) }, 0.6, 1.0)
         list.forEachIndexed { k, cd ->
             val cx = x + (k % c) * (cw + 10); val cy = y + 14 + (k / c) * (h + 10)
             ui.hits.add(Hit(cx, cy, cw, h, cd.act))
@@ -153,9 +157,13 @@ class Cards(val list: List<Card>, val screenH: Double, val screenW: Double) : It
             ctx.fillStyle = C_OR; ctx.fillRect(cx, cy + 2, 4.0, h - 4)
             ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
             setFont(ctx, 10.0, "800"); ctx.fillStyle = C_ORL; ctx.fillText(cd.en.toCharArray().joinToString(" "), cx + 14, cy + 22)
-            val nsz = clamp(screenH * 0.048, 17.0, 24.0); setFont(ctx, nsz, "900", true); ctx.fillStyle = "#fff"
-            val nl = wrapText(ctx, cd.name, cw - 24); nl.forEachIndexed { q, l -> ctx.fillText(l, cx + 14, cy + 26 + nsz * (1 + q * 1.1)) }
-            if (screenH > 380) { setFont(ctx, 12.0, "500"); ctx.fillStyle = C_DIM; wrapText(ctx, cd.desc, cw - 24).forEachIndexed { q, l -> val ly = cy + 34 + nsz * (nl.size * 1.1) + 16 + q * 17.4; if (ly < cy + h - 4) ctx.fillText(l, cx + 14, ly) } }
+            setFont(ctx, nsz, "900", true); ctx.fillStyle = "#fff"
+            val nl = wrapText(ctx, cd.name, cw - 22); nl.forEachIndexed { q, l -> ctx.fillText(l, cx + 14, cy + 26 + nsz * (1 + q * 1.1)) }
+            if (screenH > 380) {   // 説明は、枠に入りきる大きさまで字を小さくする
+                val top = cy + 34 + nsz * (nl.size * 1.1); var ds = 12.0; setFont(ctx, ds, "500"); var dl = wrapText(ctx, cd.desc, cw - 24)
+                while (ds > 10.0 && top + ds * (1.33 + (dl.size - 1) * 1.45) > cy + h - 5) { ds -= 0.5; setFont(ctx, ds, "500"); dl = wrapText(ctx, cd.desc, cw - 24) }
+                ctx.fillStyle = C_DIM; dl.forEachIndexed { q, l -> val ly = top + ds * (1.33 + q * 1.45); if (ly < cy + h - 4) ctx.fillText(l, cx + 14, ly) }
+            }
         }
     }
 }
@@ -170,7 +178,7 @@ class TrackRow(val label: String, val list: List<TrackBtn>) : Item() {
         setFont(ctx, 14.0, "700", true); val nameW = list.maxOf { ctx.measureText(it.name) }
         // 名前と距離が横に並ばないときは、名前を省略せずに 2 段で見せる (入りきるまで字を少し小さくする)
         val stacked = nameW > bw - smallW - 26
-        val ns = if (stacked) clamp(14.0 * (bw - 16) / nameW, 10.5, 13.5) else 14.0
+        val ns = if (stacked) clamp(14.0 * (bw - 16) / nameW, 9.3, 13.5) else 14.0
         list.forEachIndexed { k, b ->
             val bx = x + lw + k * (bw + 8)
             ui.button(ctx, bx, y + 10, bw, 36.0, b.sel, b.act)
@@ -294,7 +302,7 @@ class UiRoot {
     val hits = ArrayList<Hit>()
     var scroll = 0.0; private var maxScroll = 0.0; private var scrollArea = Rc(0.0, 0.0, 0.0, 0.0)
     var accent = C_OR
-    private var downX = 0.0; private var downY = 0.0; private var lastY = 0.0; private var moved = false; private var dragHit: Hit? = null; private var vel = 0.0; private var lastT = 0L
+    private var downX = 0.0; private var downY = 0.0; private var lastY = 0.0; private var moved = false; private var isDown = false; private var dragHit: Hit? = null; private var vel = 0.0; private var lastT = 0L
     var pressed: Hit? = null
     var pending: (() -> Unit)? = null
 
@@ -374,7 +382,7 @@ class UiRoot {
 
     // ---- タッチ ----
     fun down(x: Double, y: Double) {
-        downX = x; downY = y; lastY = y; moved = false; vel = 0.0; lastT = System.nanoTime()
+        isDown = true; downX = x; downY = y; lastY = y; moved = false; vel = 0.0; lastT = System.nanoTime()
         dragHit = hits.lastOrNull { it.drag != null && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h }
         dragHit?.drag?.invoke(x)
         pressed = if (dragHit == null) hits.lastOrNull { it.drag == null && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h } else null
@@ -388,11 +396,13 @@ class UiRoot {
         lastY = y
     }
     fun up(x: Double, y: Double) {
+        if (!isDown) return; isDown = false
         if (dragHit != null) { dragHit = null; return }
         if (!moved) { vel = 0.0; val h = hits.lastOrNull { it.drag == null && x >= it.x - 2 && x <= it.x + it.w + 2 && y >= it.y - 2 && y <= it.y + it.h + 2 }; if (h != null) pending = h.act }
         pressed = null
     }
-    fun resetScroll() { scroll = 0.0; vel = 0.0 }
+    /** 画面が替わったとき。前の画面で触れた指を離しても、新しい画面の部品を押したことにはしない */
+    fun resetScroll() { scroll = 0.0; vel = 0.0; isDown = false; pressed = null; dragHit = null }
 }
 
 /** 整数の文字列 (0〜20000 は一度作ったものを使い回す。速度・回転数・残量の表示が毎フレーム新しい文字列を作らないように) */

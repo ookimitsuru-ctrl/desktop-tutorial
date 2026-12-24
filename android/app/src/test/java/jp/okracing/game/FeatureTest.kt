@@ -121,7 +121,8 @@ class FeatureTest {
         val g = game(); assertEquals("main", g.pack.id); val c0 = TEAMS.map { it.c1 }; val or0 = C_OR
         g.store.settings().also { it.zoom = "far"; it.view = "chase"; g.store.saveSettings(it) }
         g.store.addLap(LapRecord(80.0, "soft", "mid", false, "フリー走行", "2026/1/1"))
-        run(g, 0.2); g.touchDown(0, 640.0, 200.0); g.touchUp(0, 640.0, 200.0)
+        // 指を離すまでの間に次の画面が描かれても、その下の部品 (遊び方の札) まで押したことにはならない
+        run(g, 0.2); g.touchDown(0, 640.0, 200.0); run(g, 0.2); g.touchUp(0, 640.0, 200.0); run(g, 0.2); assertEquals("menu", g.screen)
         assertEquals("original", g.pack.id); assertEquals("menu", g.state); assertEquals(listOf("bayside", "mistral", "horizon"), g.defs.map { it.id }); assertEquals("bayside", g.T.id)
         assertTrue("自車の色が替わる", TEAMS[0].c1 == g.pack.colors[0][0] && TEAMS[0].c1 != c0[0]); assertTrue("画面の色が替わる", C_OR != or0 && g.ui.accent == C_OR)
         assertEquals("設定は共通", "far", g.store.settings().zoom); assertEquals("chase", g.cfg.view); assertEquals("記録は版ごと", 0, g.store.lapRecords().size)

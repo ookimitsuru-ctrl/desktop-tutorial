@@ -73,6 +73,8 @@ class Game(context: Context) {
     private var gridPos = 0
     var w = 0.0; var h = 0.0; var dpr = 1.0; var safe = Safe()
     // 60fps を目標とした自動負荷調整 (画質「自動」のとき)。3D と、文字や計器 (HUD) の解像度は別々に決める
+    /** 画面の 1 コマの長さ [秒]。低電力モードなどで画面自体が 30fps に抑えられているとき、重いせいだと思って画質を下げないため */
+    internal var screenStep = 1.0 / 60
     private var worldCap = 2.0; private var hudCap = 2.0; private var perfLow = false; private var perfAcc = 0.0; private var perfN = 0; private var perfLevel = 0
     var onResolution: (() -> Unit)? = null
     private var titleT = 0.0; private var waitT = 0.0
@@ -110,16 +112,13 @@ class Game(context: Context) {
         trackCache.getOrPut(id) { val t = Track(packs.firstNotNullOf { p -> p.defs.find { it.id == id } }); Pair(t, computeRacingLine(t)) }
     }
     private fun preload() {
-        Thread({
-            try {
-                // 選んでいる版が先。もう一方の版も、選んだらすぐ始められるように 3D のコースまで作っておく
-                val first = pack
-                for (p in packs.sortedBy { it !== first }) {
-                    if (p !== first) { val (t, l) = trackData(p.store.currentTrack); R.prepare(t, l, p.colors) }
-                    for (id in p.trackIds) { val (t, l) = trackData(id); val last = p.store.last(); buildReference(t, l, last.setup, last.tyre, 0.0) }
-                }
-            } catch (e: Throwable) { }
-        }, "preload").apply { priority = Thread.MIN_PRIORITY; isDaemon = true; start() }
+        // 選んでいる版が先。もう一方の版も、選んだらすぐ始められるように 3D のコースまで作っておく
+        val first = pack; val jobs = ArrayList<() -> Unit>()
+        for (p in packs.sortedBy { it !== first }) {
+            if (p !== first) jobs.add { val (t, l) = trackData(p.store.currentTrack); R.prepare(t, l, p.colors) }
+            for (id in p.trackIds) { jobs.add { trackData(id) }; jobs.add { val (t, l) = trackData(id); val last = p.store.last(); buildReference(t, l, last.setup, last.tyre, 0.0) } }
+        }
+        runInBackground("preload", jobs)
     }
     /** 目標フレームレート (0 = 端末の最大) */
     fun targetFps(): Int = if (cfg.fps == "max") 0 else 60
@@ -406,7 +405,7 @@ class Game(context: Context) {
                 perfAcc += dt; perfN++
                 if (perfN >= 180) {
                     val avg = perfAcc / perfN; perfAcc = 0.0; perfN = 0
-                    if (avg > 1.0 / 50 && perfLevel < 3) { perfLevel++; if (perfLevel == 1) worldCap = 1.5 else if (perfLevel == 2) perfLow = true else { worldCap = 1.15; hudCap = 1.5 }; onResolution?.invoke() }
+                    if (avg > max(1.0 / 50, screenStep * 1.2) && perfLevel < 3) { perfLevel++; if (perfLevel == 1) worldCap = 1.5 else if (perfLevel == 2) perfLow = true else { worldCap = 1.15; hudCap = 1.5 }; onResolution?.invoke() }
                 }
             }
             ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0)
@@ -583,7 +582,7 @@ class Game(context: Context) {
     }
     private fun settingsScreen(inGame: Boolean): Screen {
         val s = store.settings()
-        val items = listOf(
+        val items = listOfNotNull(
             Note("ステアリングは端末が自動で行います。操作するのはアクセル・ブレーキ・シフトだけです。"),
             Heading("ペダルパッド (左下)"), seg("pedalAccelRight", s.pedalAccelRight, listOf(SegOpt(true, "右 アクセル / 左 ブレーキ (標準)", "中央から離すほど強くなる"), SegOpt(false, "左 アクセル / 右 ブレーキ")), "set"),
             Heading("指を離したとき"), seg("pedalRelease", s.pedalRelease, listOf(SegOpt("zero", "ゼロに戻す (標準)"), SegOpt("hold", "直前の入力を保持")), "set"),
@@ -594,7 +593,7 @@ class Game(context: Context) {
             seg("quality", s.quality, listOf(SegOpt("auto", "画質 自動", "60fpsを保つよう調整"), SegOpt("high", "高画質"), SegOpt("low", "軽量")), "set"),
             seg("fps", s.fps, listOf(SegOpt("60", "60fps 固定 (標準)", "動きが一定でなめらか"), SegOpt("max", "端末の最大", "120Hz 画面向け。重い場面で揺れることがある")), "set"),
             Heading("ダメージ"), seg("damage", s.damage, listOf(SegOpt(true, "あり"), SegOpt(false, "なし")), "set"),
-            Heading("振動"), seg("haptic", s.haptic, listOf(SegOpt(true, "ON", "シフト・接触・タイヤのロックで端末を軽く震わせる"), SegOpt(false, "OFF")), "set"),
+            if (HAS_HAPTIC) Heading("振動") else null, if (!HAS_HAPTIC) null else seg("haptic", s.haptic, listOf(SegOpt(true, "ON", "シフト・接触・タイヤのロックで端末を軽く震わせる"), SegOpt(false, "OFF")), "set"),
             Heading("音量"), RangeItem(s.volume, "${jsRound(s.volume * 100)}%") { v -> setSetting("volume", v) },
             Btns(listOf(Btn(if (armed == "resetSettings") "もう一度押すと初期化" else "設定を初期化", warn = armed == "resetSettings") { confirm("resetSettings") { store.saveSettings(Settings()); settingsChanged(store.settings()) } }), 200.0),
         )

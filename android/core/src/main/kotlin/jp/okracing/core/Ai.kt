@@ -85,9 +85,11 @@ fun speedProfile(T: Track, line: RacingLine, p: ProfileParams, out: FloatArray? 
 
 /** AI 用の疑似乱数 (Web 版と同じ LCG。シードを揃えれば同じ動きになる) */
 object AiRand {
-    private var seed = 12345L
-    @Synchronized fun seed(s: Long) { seed = s and 0xffffffffL }
-    @Synchronized fun next(): Double { seed = (seed * 1664525 + 1013904223) and 0xffffffffL; return seed / 4294967296.0 }
+    private const val M = 4294967296.0
+    // 32 ビットの整数を Double で持つ (積は 2^53 未満なので誤差は出ない)。64 ビット整数の計算は iPhone 版 (ブラウザ) で遅いため
+    private var seed = 12345.0
+    @Synchronized fun seed(s: Long) { seed = (s and 0xffffffffL).toDouble() }
+    @Synchronized fun next(): Double { val v = seed * 1664525 + 1013904223; seed = v - floor(v / M) * M; return seed / M }
 }
 
 class DriveInfo(var caution: Boolean = false, var blue: Boolean = false, var keepRight: Boolean = false, var vmax: Double = 0.0)

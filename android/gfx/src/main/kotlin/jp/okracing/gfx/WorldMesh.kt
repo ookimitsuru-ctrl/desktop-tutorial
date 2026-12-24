@@ -9,7 +9,7 @@ fun mulberry(seed: Int): () -> Double {
         a += 0x6D2B79F5
         var t = (a xor (a ushr 15)) * (1 or a)
         t = (t + ((t xor (t ushr 7)) * (61 or t))) xor t
-        ((t xor (t ushr 14)).toLong() and 0xffffffffL) / 4294967296.0
+        val v = t xor (t ushr 14); (if (v < 0) v + 4294967296.0 else v.toDouble()) / 4294967296.0
     }
 }
 /** hypot は桁あふれ対策で遅いので、普通の平方根で済ませる */
@@ -27,8 +27,9 @@ class Lamp(val x: Double, val y: Double, val h: Double)
 /**
  * コース 1 つ分の 3D モデル。路面・縁石・砂利・地形・建物・木・遠景を、コースデータから組み立てる。
  * 平面の座標はゲームの中身と同じ (x=東, y=南 [m])、h が高さ。
+ * stepwise なら作り始めるだけで戻り、残りは next() を呼ぶたびに 1 段階ずつ進める (裏のスレッドを使えない iPhone 版で、画面を長く止めないため)。
  */
-class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArray> = TEAMS.map { intArrayOf(it.c1, it.c2, it.c3) }) {
+class WorldMesh(val T: Track, val L: RacingLine, val colors: List<IntArray> = TEAMS.map { intArrayOf(it.c1, it.c2, it.c3) }, stepwise: Boolean = false) {
     companion object {
         const val GROUND = 0; const val DECAL = 1; const val STRUCT = 2; const val TREE = 3; const val SHADOW = 4; const val BRIDGE = 5; const val FAR = 6; const val CROWD = 7; const val LAYERS = 8
         /** 太陽の方角 (影は南東へ伸びる) と、高さ 1m あたりの影の長さ */
@@ -43,9 +44,12 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
     /** 立体交差の上側で、橋になっている部分 */
     val bridge = BooleanArray(N)
     private val pit = T.pit; private val ps = pit.side
-    private val cells = Array(LAYERS) { LinkedHashMap<Long, MeshBuilder>() }
+    private val cells = Array(LAYERS) { LinkedHashMap<Int, MeshBuilder>() }
     val props = ArrayList<Prop>(); val lamps = ArrayList<Lamp>()
     lateinit var mesh: PackedMesh; private set
+    private val steps = ArrayList<() -> Unit>(); private var stepNo = 0
+    /** 1 段階進める。まだ残っていれば true */
+    fun next(): Boolean { if (stepNo < steps.size) { val f = steps[stepNo++]; f() }; if (stepNo >= steps.size) { steps.clear(); stepNo = 0; return false }; return true }
     /** 作るのにかかった時間の内訳 [ms] (記録用) */
     val times = StringBuilder()
     val cx = (T.minX + T.maxX) / 2; val cy = (T.minY + T.maxY) / 2; val rad = len(T.maxX - T.minX, T.maxY - T.minY) / 2
@@ -55,7 +59,7 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
     private fun seaward(x: Double, y: Double) = x * cos(theme.sea!!) + y * sin(theme.sea!!)
 
     private fun mb(layer: Int, x: Double, y: Double, mat: Int = 0): MeshBuilder {
-        val k = floor(x / CELL).toLong() * 100003L + floor(y / CELL).toLong()
+        val k = floor(x / CELL).toInt() * 100003 + floor(y / CELL).toInt()
         return cells[layer].getOrPut(k) { MeshBuilder(512) }.also { it.mat = mat }
     }
 
@@ -609,10 +613,11 @@ class WorldMesh(val T: Track, val L: RacingLine, private val colors: List<IntArr
         T.cross?.let { c ->
             for (q in -40..40) { val i = mod(c.hi + q, N); for (p in -40..40) { val j = mod(c.lo + p, N); if (len((T.x[i] - T.x[j]).toDouble(), (T.y[i] - T.y[j]).toDouble()) < max(T.wallL[j], T.wallR[j]) + 6.5) { bridge[i] = true; break } } }
         }
-        fun step(n: String, f: () -> Unit) { val t = System.nanoTime(); f(); times.append("$n ${(System.nanoTime() - t) / 1000000} ") }
+        fun step(n: String, f: () -> Unit) { steps.add { val t = System.nanoTime(); f(); times.append("$n ${(System.nanoTime() - t) / 1000000} ") } }
         step("幅") { widths() }; step("地形") { buildTerrainHeights() }; step("路面") { strips() }; step("地面") { terrainMesh() }; step("柵") { barriers() }; step("ピット") { pitArea(); markings() }
         step("客席") { stands() }; step("小物") { objects() }; step("木") { trees() }; step("遠景") { farScenery() }; step("まとめ") { mesh = PackedMesh.pack(List(LAYERS) { l -> cells[l].values.toList() }) }
-        for (c in cells) c.clear()
+        steps.add { for (c in cells) c.clear() }
+        if (!stepwise) while (next()) { }
     }
 }
 

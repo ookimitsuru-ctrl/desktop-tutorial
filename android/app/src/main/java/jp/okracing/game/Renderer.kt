@@ -23,37 +23,6 @@ interface WorldOut {
 class Minimap(val bmp: Bitmap, val W: Double, val H: Double, val sc: Double, val pad: Double, val minX: Double, val minY: Double) { fun mx(x: Double) = pad + (x - minX) * sc; fun my(y: Double) = pad + (y - minY) * sc }
 
 /**
- * コースの 3D モデルを裏のスレッドで作り、最近使った 2 コース分を取っておく。
- * (端末では 1 コースに数秒かかるので、画面を止めないように先に作り始める)
- */
-class MeshCache(val sync: Boolean = false) {
-    private val done = object : LinkedHashMap<String, WorldMesh>(4, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, WorldMesh>) = size > 2 }
-    private class Job(val T: Track, val L: RacingLine, val colors: List<IntArray>)
-    private val jobs = java.util.ArrayDeque<Job>(); private var busy: String? = null; private var worker: Thread? = null
-    @Volatile var lastError: Throwable? = null
-    /** 1 コースできるたびに呼ぶ (コース, 秒, 頂点の数)。記録用 */
-    @Volatile var onBuilt: ((String, Double, Int) -> Unit)? = null
-    val working: Boolean get() = synchronized(this) { busy != null }
-    fun get(T: Track): WorldMesh? = synchronized(this) { done[T.id]?.takeIf { it.T === T } }
-    /** 作り始める。first なら順番待ちの先頭に入れる */
-    fun request(T: Track, L: RacingLine, colors: List<IntArray>, first: Boolean) {
-        if (sync) { if (get(T) == null) { val m = WorldMesh(T, L, colors); synchronized(this) { done[T.id] = m } }; return }
-        synchronized(this) {
-            if (done[T.id]?.T === T || busy == T.id) return
-            jobs.removeAll { it.T.id == T.id }; val j = Job(T, L, colors); if (first) jobs.addFirst(j) else jobs.addLast(j)
-            if (worker == null) worker = Thread({ work() }, "mesh").apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true; start() }
-        }
-    }
-    private fun work() {
-        while (true) {
-            val j = synchronized(this) { val q = jobs.pollFirst(); busy = q?.T?.id; if (q == null) worker = null; q } ?: return
-            val t0 = System.nanoTime()
-            try { val m = WorldMesh(j.T, j.L, j.colors); synchronized(this) { done[j.T.id] = m }; onBuilt?.invoke(j.T.id, (System.nanoTime() - t0) / 1e9, m.mesh.nV) } catch (e: Throwable) { lastError = e }
-        }
-    }
-}
-
-/**
  * 画面の下地になる 3D の世界と、ゲーム側をつなぐ。描画そのものは :gfx (Scene / GlWorld)。
  * カメラ・タイヤ痕・煙などの状態は Scene が持つ。ミニマップだけは 2D で作る。
  */

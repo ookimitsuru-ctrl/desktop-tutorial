@@ -198,9 +198,10 @@ class Track(val def: TrackDef) {
         }
         // --- 7) ランオフとバリア ---
         val CELL = 40.0
-        val grid = HashMap<Long, ArrayList<Int>>()
-        fun key(cx: Int, cy: Int) = cx.toLong() * 100003L + cy
-        for (i in 0 until N) grid.getOrPut(key(floor(x[i] / CELL).toInt(), floor(y[i] / CELL).toInt())) { ArrayList() }.add(i)
+        val lists = HashMap<Int, ArrayList<Int>>()
+        fun key(cx: Int, cy: Int) = cx * 10007 + cy
+        for (i in 0 until N) lists.getOrPut(key(floor(x[i] / CELL).toInt(), floor(y[i] / CELL).toInt())) { ArrayList() }.add(i)
+        val grid = HashMap<Int, IntArray>(); for ((k2, v) in lists) grid[k2] = v.toIntArray()   // 何万回も読むので、軽い配列にしておく
         fun clearance(px: Double, py: Double, self: Int, sep: Int): Double {
             var best = 1e9
             val kx = floor(px / CELL).toInt(); val ky = floor(py / CELL).toInt()
@@ -209,7 +210,7 @@ class Track(val def: TrackDef) {
                 for (qq in a) {
                     if (idxDist(qq, self) < sep) continue
                     if (nearCross(qq) && nearCross(self)) continue
-                    val d = hypot(x[qq] - px, y[qq] - py) - max(wl[qq], wr[qq])
+                    val dx = x[qq] - px; val dy = y[qq] - py; val d = sqrt(dx * dx + dy * dy) - max(wl[qq], wr[qq])
                     if (d < best) best = d
                 }
             }

@@ -1,8 +1,5 @@
 package jp.okracing.game
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import jp.okracing.core.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.*
@@ -11,8 +8,8 @@ import kotlin.math.*
 // Web Audio API の部品 (発振器・バイクアッドフィルタ・ウェーブシェイパー・コンプレッサ・パン) を Kotlin で作り、
 // 専用スレッドで計算して AudioTrack に流す。音の作り (倍音・歪み・ノイズ・回転帯ごとの切り替え) は Web 版と同じ。
 
-private const val SR = 44100
-private const val BLOCK = 64
+internal const val SR = 44100
+internal const val BLOCK = 64
 private const val NOISE_LEVEL = 0.55
 private const val D_MID = 2.5; private const val D_MIDHI = 3.0; private const val D_COMP = 0.15
 private const val G_MID = 0.4; private const val G_MIDHI = 0.5; private const val G_HIGH = 0.25
@@ -263,9 +260,8 @@ private class Timeline(val engines: Int) {
 
 class GameAudio {
     @Volatile var ready = false
-    @Volatile private var track: AudioTrack? = null
-    private var thread: Thread? = null
-    @Volatile private var running = false
+    /** 合成した音の出口 (機種ごとに違う: Android は AudioTrack、iPhone 版は WebAudio) */
+    private var sink: AudioSink? = null
     private val noise = FloatArray(SR * 2) { (Math.random() * 2 - 1).toFloat() }
     private lateinit var player: Engine; private val others = ArrayList<Engine>()
     private val nearD = DoubleArray(3); private val nearC = arrayOfNulls<Car>(3)
@@ -310,29 +306,15 @@ class GameAudio {
     internal fun initOffline() { if (!ready) { build(); ready = true }; offline = true }
     fun init() {
         if (offline) return
-        if (track != null) { if (!running) start(); return }
+        if (sink != null) { start(); return }
         build()
-        track = newTrack()
+        sink = AudioSink { renderBlock() }
         ready = true
         start()
     }
-    private fun newTrack(): AudioTrack {
-        val minBuf = max(AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT), BLOCK * 4 * 16)
-        // 器は大きめに確保し、使う量は最小から始める。音切れが起きたら loop が使う量を増やす
-        val tr = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(SR).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-            .setBufferSizeInBytes(minBuf * 4).setTransferMode(AudioTrack.MODE_STREAM).build()
-        bufStep = minBuf / 4 / 2; tr.bufferSizeInFrames = minBuf / 4
-        return tr
-    }
-    private fun start() {
-        val tr = track ?: return
-        running = true; tr.play()
-        thread = Thread({ loop(tr) }, "audio").apply { priority = Thread.MAX_PRIORITY; start() }
-    }
-    fun stop() { running = false; thread?.join(300); thread = null; track?.pause() }
-    fun release() { stop(); track?.release(); track = null; ready = false }
+    private fun start() { sink?.start() }
+    fun stop() { sink?.stop() }
+    fun release() { sink?.release(); sink = null; ready = false }
 
     // アフターファイヤー (音声側)。いつ鳴らすかは音の時計で決めるので、画面のコマ数に左右されない
     private val pops by lazy { Array(8) { Pop(noise) } }
@@ -396,29 +378,8 @@ class GameAudio {
         }
         return buf
     }
-    private var bufStep = 0
     /** 音切れ (計算が出力に間に合わなかった) の回数。自動テストの記録に出す */
-    @Volatile var underruns = 0; private set
-    private fun loop(tr0: AudioTrack) {
-        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (e: Throwable) { }
-        var tr = tr0; var seen = tr.underrunCount; var n64 = 0
-        while (running) {
-            val b = renderBlock()
-            if (tr.write(b, 0, b.size) >= 0) {
-                if (++n64 >= 64) {   // 約 0.1 秒ごと
-                    n64 = 0; val u = tr.underrunCount
-                    if (u > seen) { underruns += u - seen; seen = u; tr.bufferSizeInFrames = min(tr.bufferCapacityInFrames, tr.bufferSizeInFrames + bufStep) }
-                }
-                continue
-            }
-            // 出力先が使えなくなった (イヤホンの抜き差しなど)。待たずに回り続けると CPU を使い切るので、少し待って作り直す
-            try { Thread.sleep(200) } catch (e: InterruptedException) { }
-            if (!running) break
-            val n = try { newTrack() } catch (e: Throwable) { continue }
-            try { n.play() } catch (e: Throwable) { n.release(); continue }   // まだ使えない: 次の周でもう一度
-            track = n; try { tr.release() } catch (e: Throwable) { }; tr = n; seen = 0
-        }
-    }
+    val underruns: Int get() = sink?.underruns ?: 0
 
     /** エンジン 1 台の音の作りを決める。音声スレッドが 1 ブロックごとに呼ぶ */
     private fun setEngine(e: Engine, rpm: Double, load: Double, gain: Double, pan: Double = 0.0) {
