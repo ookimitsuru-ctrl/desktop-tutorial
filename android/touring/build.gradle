@@ -1,0 +1,10 @@
+// ツーリングカーの新しいゲーム。走り・コース・描画は Formula simulator の :core と :gfx を使い、ここには新しいゲームだけのものを置く。
+plugins { id 'org.jetbrains.kotlin.jvm' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+dependencies { api project(':gfx') }
+// 車を見るための 1 枚の HTML を作る: gradle :touring:viewer → android/touring/build/viewer.html
+tasks.register('viewer', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.ExportKt'; workingDir = projectDir }
+// 走りの検証 (荷重移動・ロール・ドリフト): gradle :touring:drive
+tasks.register('drive', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.TouringPhysicsKt' }
+tasks.withType(JavaExec).configureEach { jvmArgs '-Dstdout.encoding=UTF-8' }

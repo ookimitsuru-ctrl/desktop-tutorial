@@ -236,6 +236,22 @@ gradle :safari:simcheck   # 走りの計算の検証 41 項目を、変換後の
 
 ブラウザ版はスレッドが 1 つなので、コースの 3D モデルはメニューを出している間に少しずつ作り、走行中は作りません。
 
+## DTM (ツーリングカーの新しいゲーム、開発中)
+
+`android/touring/` は、Formula simulator の仕組み (コース・レース進行・描画など) を使って作る別のゲームです。いまあるのは車のモデルと走りの計算で、コースではまだ走れません。架空の 4 チーム (BRENNER / KRONBERG / RHEINER / ROSSANO) が 2 台ずつ参戦します。
+
+| パス (`android/touring/src/main/kotlin/jp/okracing/touring/`) | 内容 |
+|---|---|
+| `Makers.kt` | 4 車種の寸法・灯火・羽根・色・番号 |
+| `TouringCar.kt` `Solid.kt` | 寸法から車体を組み立てるポリゴンモデル。近くの車用 (約 12,000〜17,000 面) と遠くの車用 (約 5,000〜6,000 面)。頂点の形と材質は `:gfx` と同じだが、法線をなめらかにつなぐシェーダーが要る |
+| `TouringPhysics.kt` | 4 輪の荷重移動 (ばねで遅れて移る)・ロール・前のめり・ドリフトを扱う走りの計算と、その検証 |
+
+```
+cd android
+gradle :touring:viewer   # 車を回して見るページ touring/build/viewer.html を作る
+gradle :touring:drive    # 走りの検証
+```
+
 ## 富士スピードウェイのデータ
 
 提供されたコース図(画像)から `tools/build-fuji.py` で生成しています。
