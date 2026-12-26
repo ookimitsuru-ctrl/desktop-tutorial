@@ -11,11 +11,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
 /** アプリに入れたデータを Android の部品で読み、両方の版の全コースで、選んだ車の決勝が走り出すことを確かめる (3D は描かない) */
-@RunWith(RobolectricTestRunner::class) @Config(sdk = [34]) class StartTest {
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34]) class StartTest {
     @Test fun start() {
         assertEquals(6 * CarModel.PARTS, CarModel.unpack(bakedCars()).layers.size)
         val hud = Bitmap.createBitmap(1688, 780, Bitmap.Config.ARGB_8888); val ctx = Ctx2D(Canvas(hud)); val g = Game(RuntimeEnvironment.getApplication()).also { it.resize(844.0, 390.0, 2.0, Safe()) }
@@ -23,7 +24,7 @@ import java.io.FileOutputStream
         fun save(n: String) { val d = File(System.getProperty("shotDir")!!).also { it.mkdirs() }; FileOutputStream(File(d, "$n.png")).use { hud.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         assertEquals("title", g.screen)
         frames(5); save("title")
-        // 車の選択: 12 台とも絵があり、絵を押すとその車になる
+        // 車の選択: 12 台とも絵がある
         assertEquals(12, Brand.cars.count { it.pic != null && it.pic!!.getPixel(144, 80) ushr 24 > 200 })
         g.choose("main"); g.show("config", mapOf("mode" to "race")); frames(3); save("config")
         for ((k, p) in g.packs.withIndex()) for ((q, d) in p.defs.withIndex()) {
