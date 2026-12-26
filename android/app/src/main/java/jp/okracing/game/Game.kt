@@ -591,7 +591,7 @@ class Game(context: Context) {
         val trk = curDef(); val lapsList = listOf(5, 10, 20, trk.fullLaps)
         if (l.laps !in lapsList) { l.laps = 5; store.saveLast(l) }
         val items = arrayListOf<Item>()
-        if (Brand.cars.isNotEmpty()) { items.add(Heading("車")); items.add(seg("car", l.car, Brand.cars, "opt")) }
+        if (Brand.cars.isNotEmpty()) { items.add(Heading("車")); items.add(Pictures(Brand.cars, l.car, Brand::carImage) { v -> setOption("car", v) }) }
         items.addAll(listOf(Heading("セッティング"), seg("setup", l.setup, setups, "opt"), Heading("タイヤ"), seg("tyre", l.tyre, tyreOpts(true), "opt"), Heading("天候"), seg("weather", l.weather, weathers, "opt")))
         if (mode == "train") items.addAll(trainOptions(false))
         if (mode == "race") {

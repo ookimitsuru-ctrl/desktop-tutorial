@@ -36,5 +36,5 @@ fun main() {
     }
     val o = Out(); o.i32(parts.size); o.i32(parts.sumOf { it.nV }); o.i32(parts.sumOf { it.nI }); for (a in axle) o.i32((a * 10000).roundToInt())
     for (p in parts) { o.i32(p.nV); o.i32(p.nI); o.o.write(p.v); o.o.write(p.i) }
-    File("build").mkdirs(); File("build/cars.bin").writeBytes(o.o.toByteArray()); println("cars.bin ${o.o.size() / 1000} KB")
+    File("build").mkdirs(); File("build/cars.bin").writeBytes(o.o.toByteArray()); println("cars.bin ${o.o.size() / 1000} KB"); cards()
 }

@@ -1,6 +1,8 @@
 package jp.okracing.game
 
+import android.graphics.Bitmap
 import jp.okracing.core.*
+import jp.okracing.gfx.bakedCard
 
 /** DTM の言葉と選択肢 (Formula simulator の Brand.kt の代わり) */
 object Brand {
@@ -13,6 +15,9 @@ object Brand {
     /** 遊ぶ人が乗る車: 4 チーム × 2 台。左から lineup の順番と同じ */
     val cars = List(8) { k -> val d = lineup(k)[0]; SegOpt(k, TEAMS[d.team].name, "No.${d.no}") }
     fun pickCar(k: Int) { DRIVERS = lineup(k) }
+    private val images = arrayOfNulls<Bitmap>(8)
+    /** 車を選ぶカードの絵 (ゲームの車から作ったもの。はじめて見せるときに読む) */
+    fun carImage(k: Int): Bitmap? = images[k] ?: bakedCard(k).also { images[k] = it }
     const val HAS_OPENING = true
     fun opening(g: Game): Opening? = DtmOpening(g)
     /** タイトルのカードで見せる車: 1 枚目は選んでいる車、2 枚目は 2 つ隣のチームの車 */

@@ -1,5 +1,6 @@
 package jp.okracing.game
 
+import android.graphics.Bitmap
 import jp.okracing.core.DRIVERS
 
 /** 名前や説明など、ゲームごとに違う言葉と選択肢。別の車のゲームでは、このファイルを差し替える */
@@ -15,6 +16,8 @@ object Brand {
     /** 走る前に選べる車 (選べないゲームでは空) */
     val cars = listOf<SegOpt>()
     fun pickCar(k: Int) { }
+    /** 車を選ぶカードの絵 */
+    fun carImage(k: Int): Bitmap? = null
     /** 起動したときの映像 (このゲームにはない) */
     const val HAS_OPENING = false
     fun opening(g: Game): Opening? = null

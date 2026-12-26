@@ -11,7 +11,7 @@ android {
         applicationId 'jp.okracing.dtm'
         minSdk 24
         targetSdk 35
-        versionCode 4
+        versionCode 5
         versionName new groovy.json.JsonSlurper().parse(file('../touring/variant.json')).version
         buildConfigField 'boolean', 'AUTOTEST', 'false'
         manifestPlaceholders = [appLabel: '@string/app_name']
@@ -30,6 +30,6 @@ android {
     }
 }
 tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { exclude(differs) }
-def cars = tasks.register('cars', Copy) { dependsOn ':touring:cars'; from '../touring/build/cars.bin'; into layout.buildDirectory.dir('cars') }
+def cars = tasks.register('cars', Copy) { dependsOn ':touring:cars'; from '../touring/build/cars.bin', '../touring/build/cards'; into layout.buildDirectory.dir('cars') }
 tasks.named('preBuild') { dependsOn cars, ':touring:data' }
 dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1' }

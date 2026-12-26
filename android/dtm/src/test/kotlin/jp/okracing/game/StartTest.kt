@@ -27,6 +27,9 @@ import java.io.FileOutputStream
         println("映像 ${n / 60.0} 秒"); assertEquals("title", g.screen); assertTrue(n in 60 * 30..60 * 45)
         g.playOpening(); frames(30); assertTrue(g.skipOpening()); assertFalse(g.skipOpening()); assertEquals("title", g.screen)
         frames(5); save("title")
+        // 車を絵で選ぶ画面
+        for (k in 0 until 8) assertEquals("車 $k の絵", 480, Brand.carImage(k)!!.width)
+        g.choose("main"); g.show("config", mapOf("mode" to "free")); frames(20); save("cars")
         for ((k, p) in g.packs.withIndex()) for ((q, d) in p.defs.withIndex()) {
             val car = k * 3 + q; g.choose(p.id); g.autoLoadTrack(d.id); Brand.pickCar(car); g.startSession("race"); val s = g.session!!; val c = s.player.car; c.autoShift = true; val drv = Driver(c, s.T, s.line, skill = 0.9)
             assertEquals(8, s.entries.size); assertEquals(car / 2, s.player.d.team)

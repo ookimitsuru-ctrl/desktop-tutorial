@@ -1,5 +1,6 @@
 package jp.okracing.game
 
+import android.graphics.Bitmap
 import jp.okracing.core.*
 import kotlin.math.*
 
@@ -91,6 +92,26 @@ class Note(val text: String, val size: Double = 11.5, val color: String = C_DIM,
         setFont(ctx, size, "500"); ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
         wrapText(ctx, text, w).forEachIndexed { k, l -> ctx.fillText(l, x, y + size * (1.2 + k * lineH)) }
     }
+}
+/** 絵で選ぶカードの並び。広い画面では 4 枚ずつ、狭い画面では 2 枚ずつ。絵は横長 (IMG = 高さ / 幅) */
+class Pictures(val opts: List<SegOpt>, val cur: Any?, val img: (Int) -> Bitmap?, val onPick: (Any) -> Unit) : Item() {
+    private fun cols(w: Double) = min(opts.size, if (w >= 520) 4 else 2)
+    private fun cw(w: Double) = (w - GAP * (cols(w) - 1)) / cols(w)
+    private fun ch(w: Double) = (cw(w) - 8) * IMG + 30
+    override fun height(ctx: Ctx2D, w: Double) = (opts.size + cols(w) - 1) / cols(w) * (ch(w) + GAP)
+    override fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) {
+        val c = cols(w); val bw = cw(w); val bh = ch(w)
+        opts.forEachIndexed { k, o ->
+            val bx = x + k % c * (bw + GAP); val by = y + k / c * (bh + GAP); val sel = o.v == cur
+            ui.button(ctx, bx, by, bw, bh, sel) { onPick(o.v) }
+            img(k)?.let { ctx.drawImage(it, bx + 4, by + 3, bw - 8, (bw - 8) * IMG) }
+            val ty = by + bh - 10; ctx.textBaseline = "alphabetic"; var rw = 0.0
+            if (o.sub != null) { setFont(ctx, 11.5, "700"); ctx.fillStyle = if (sel) "#fff" else C_DIM; ctx.textAlign = "right"; ctx.fillText(o.sub, bx + bw - 10, ty); rw = ctx.measureText(o.sub) + 6 }
+            setFont(ctx, 13.5, "800"); val lw = bw - 20 - rw; val tw = ctx.measureText(o.label); if (tw > lw) setFont(ctx, max(10.0, 13.5 * lw / tw - 0.05), "800")
+            ctx.fillStyle = C_TXT; ctx.textAlign = "left"; ctx.fillText(ellipsize(ctx, o.label, lw), bx + 10, ty)
+        }
+    }
+    private companion object { const val GAP = 6.0; const val IMG = 212.0 / 480 }
 }
 /** 選択ボタンの並び (.seg)。幅に応じて折り返す */
 class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val onPick: (Any) -> Unit) : Item() {
