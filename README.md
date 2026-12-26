@@ -115,6 +115,7 @@ cd android && gradle assembleRelease   # APK (Kotlin のネイティブ版。要
 | `tools/build-fuji.py` | 富士のコースデータをコース図の画像から生成 (Python: numpy, pillow, scipy, scikit-image) |
 | `android/` | Android アプリ (Kotlin のネイティブ版。下記) と、iPhone 版の変換 (`android/safari/`) |
 | `iphone/` | iPhone 版のページ一式 (下記) |
+| `android/proto/` | 1990 年代初めの耐久プロトタイプを参考にした、架空の 6 台のポリゴンモデル (ゲームにはまだ入っていない)。`gradle :proto:viewer` で、回して見られる 1 枚の HTML を `build/viewer.html` に作る |
 
 ## Android ネイティブ版 (Kotlin)
 

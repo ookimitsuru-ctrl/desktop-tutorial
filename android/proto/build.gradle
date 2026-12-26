@@ -1,0 +1,7 @@
+// 1990 年代初めのプロトタイプ レーシングカー (屋根つき・2 座の耐久レース用) を参考にした、架空の 6 台のポリゴンモデル。ゲームにはまだ入っていない。
+//   gradle :proto:viewer  … 車を回して見るための 1 枚の HTML (build/viewer.html)
+plugins { id 'org.jetbrains.kotlin.jvm' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+dependencies { implementation project(':gfx') }
+tasks.register('viewer', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.proto.ExportKt'; workingDir = projectDir; jvmArgs '-Dstdout.encoding=UTF-8' }
