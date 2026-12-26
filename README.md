@@ -278,6 +278,7 @@ gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の
 - 車ごとに、出力・燃費・タイヤのもちが少しずつ違います
 
 - **Android**: `release/EnduranceSix-0.1.apk` (Android 7.0 以上・OpenGL ES 3.0)
+- **遊ぶ (公開版)**: https://ookimitsuru-ctrl.github.io/formula-simulator/endurance/ (`gradle :safari:enduranceSite` で作る `android/proto/build/site` の中身を、公開用リポジトリの `endurance/` に置く)
 - **ブラウザ**: `gradle :safari:endurance` で、全部入りの 1 枚の HTML (`android/proto/build/EnduranceSix.html`) を作ります
 
 ### 車両規定

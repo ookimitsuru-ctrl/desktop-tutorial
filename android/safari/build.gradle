@@ -3,6 +3,7 @@
 //   gradle :safari:site     … リポジトリ直下の iphone/ に、置くだけで動くページ一式を作る
 //   gradle :safari:dtm      … DTM (touring/) を 1 枚の HTML にする
 //   gradle :safari:endurance … 耐久レース (proto/) を 1 枚の HTML にする
+//   gradle :safari:enduranceSite … 耐久レースを、公開用のページ一式 (アイコン・オフライン対応つき) にする (proto/build/site)
 //   gradle :safari:simcheck … 走りの計算の検証 (:core:sim test と同じ 41 項目) を、変換したコードのまま node で動かす
 plugins { id 'base' }
 configurations { kc; stdlibJs { transitive = false; attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'kotlin-runtime')) } } }
@@ -79,6 +80,23 @@ tasks.register('endurance') {
         swap("  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });\n", ''); swap("fs3.tip'", "endurance.tip'"); swap('window.fs.jp', 'window.endurance.jp')
         swap('<script src="data.js"></script>', '<script>window.FS_VERSION="' + own.version + '";window.FS_AUDIO="data:text/javascript;base64,' + b64(file('static/audio.js')) + '";window.FS_DATA=' + jsonText(data) + ';window.PROTO_CARS="' + b64(file('../proto/build/cars.bin')) + '";</script>')
         swap('<script src="app.js"></script>', '<script>\n' + app + '\n</script>'); out.text = html
+    }
+}
+// 公開用。Formula simulator のページの下の endurance/ に置くので、保存データの名前と、オフライン用の保存 (es-) を分ける
+tasks.register('enduranceSite') {
+    dependsOn 'endurance'; def src = file('../proto/build/EnduranceSix.html'); def out = file('../proto/build/site')
+    inputs.file(src); inputs.dir('../proto/icons'); inputs.file('static/sw.js'); inputs.file('static/manifest.webmanifest'); inputs.file('../proto/variant.json'); outputs.dir(out)
+    doLast {
+        delete out; copy { from '../proto/icons'; into new File(out, 'icons') }
+        def rep = { String t, String a, String b -> if (!t.contains(a)) throw new GradleException("見つからない: $a"); t.replace(a, b) }
+        def html = rep(src.text, '<link rel="icon" href="data:,">', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n<link rel="icon" href="icons/icon-192.png" type="image/png">')
+        int i = html.lastIndexOf('</body>'); if (i < 0) throw new GradleException('</body> がない')
+        new File(out, 'index.html').text = html.substring(0, i) + "<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });</script>\n" + html.substring(i)
+        def mf = file('static/manifest.webmanifest').text; mf = rep(rep(rep(mf, '"Formula simulator"', '"ENDURANCE SIX"'), '"Formula sim"', '"ENDURANCE 6"'), '1990年前後のF1をイメージした3Dポリゴンのレーシングシミュレーター', '架空の耐久プロトタイプ6車種で走る、3Dポリゴンの耐久レース')
+        new File(out, 'manifest.webmanifest').text = mf
+        def md = java.security.MessageDigest.getInstance('SHA-1'); fileTree(out).files.sort { it.path }.each { md.update(it.bytes) }; def ver = new groovy.json.JsonSlurper().parse(file('../proto/variant.json')).version
+        def sw = file('static/sw.js').text; sw = rep(rep(rep(sw, "'fs-@VERSION@'", "'es-" + ver + '-' + md.digest().encodeHex().toString().substring(0, 10) + "'"), "startsWith('fs-')", "startsWith('es-')"), "'app.js', 'data.js', 'audio.js', ", ''); sw = rep(sw, "'fonts/roboto-condensed.woff2', ", '')
+        new File(out, 'sw.js').text = sw
     }
 }
 tasks.register('simcheck', Exec) { dependsOn simJs; workingDir rootProject.projectDir; doFirst { commandLine 'node', '-e', "const m={exports:{}};new Function('module','exports','require',require('fs').readFileSync('safari/build/sim/js/sim.js','utf8'))(m,m.exports,require);m.exports.jp.okracing.core.simCheck(['test'])" } }
