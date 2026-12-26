@@ -32,9 +32,9 @@ internal class CarDraw(private val w: GlWorld, private val gl: Gl) {
         if (!near(S, e) || (S.cam.mode == "board" && e.isPlayer)) return
         gl.u1f(prog.alpha, 0.46f); frameBody(e.car.roll, e.car.pitch); gl.uMat(prog.model, bm); cell(e.d.team, CarModel.GLASS + seat(e)); gl.u1f(prog.alpha, 1f)
     }
-    /** ばねの上の車体の行列。roll は左へ傾くと正、pitch は前のめりが正。小さな画面でも分かるよう、少しだけ大きめに傾ける */
+    /** ばねの上の車体の行列。roll は左へ傾くと正、pitch は前のめりが正。前のめりだけ、小さな画面でも分かるよう少し大きめに見せる */
     private fun frameBody(roll: Double, pitch: Double) {
-        val r = clamp(roll * 1.15, -0.10, 0.10).toFloat(); val p = clamp(pitch * 1.15, -0.06, 0.06).toFloat(); val o = CarModel.OFF.toFloat()
+        val r = clamp(roll, -0.10, 0.10).toFloat(); val p = clamp(pitch * 1.15, -0.06, 0.06).toFloat(); val o = CarModel.OFF.toFloat()
         java.util.Arrays.fill(tm, 0f); tm[0] = 1f; tm[1] = -p; tm[4] = p; tm[5] = 1f; tm[6] = -r; tm[9] = r; tm[10] = 1f; tm[15] = 1f; tm[12] = o - 0.2f * p; tm[14] = 0.2f * r; M4.mul(bm, w.cm, tm)
     }
     private fun wheels(team: Int, delta: Double, v: CarVis, near: Boolean) {

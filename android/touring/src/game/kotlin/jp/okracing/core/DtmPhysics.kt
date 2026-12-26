@@ -20,8 +20,8 @@ object CAR {
     const val hitX = 1.36; const val hitR = 0.90
     const val trim = 0.30; const val rollStart = 34.0; const val look = 0.46
 
-    // ---- 車体のばね。前後のロール中心を結ぶ線の高さ (rollAxis) より上が傾く。rollF はロールの硬さの前の割合
-    const val rollAxis = 0.10; const val kRoll = 82000.0; const val cRoll = 8200.0; const val ixx = 480.0; const val kPitch = 185000.0; const val cPitch = 25000.0; const val iyy = 1650.0; const val rollF = 0.52
+    // ---- 車体のばね。前後のロール中心を結ぶ線の高さ (rollAxis) より上が傾く。rollF はロールの硬さの前の割合。横の傾きは限界でも 1 度ほどに抑え、前のめりは大きく残す
+    const val rollAxis = 0.10; const val kRoll = 400000.0; const val cRoll = 18000.0; const val ixx = 480.0; const val kPitch = 185000.0; const val cPitch = 25000.0; const val iyy = 1650.0; const val rollF = 0.52
     /** グリップが最大になる滑り。後ろを大きめ・山をなだらかにして、滑り出しと立て直しを穏やかにする */
     const val peakF = 0.115; const val peakR = 0.150; const val peakK = 0.11; const val shapeF = 1.40; const val shapeR = 1.30
     /** これより大きい横滑り角 [rad] では、自動のハンドルが車の向きを戻し、駆動力も絞る */

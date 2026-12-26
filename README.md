@@ -239,9 +239,9 @@ gradle :safari:simcheck   # 走りの計算の検証 41 項目を、変換後の
 ## DTM (ツーリングカーのゲーム)
 
 4 チーム 8 台のツーリングカーで、Formula simulator と同じ 6 コースを走る別のゲームです。チーム名・車名・ドライバー名は架空です。
-操作は Formula simulator と同じで、アクセル・ブレーキ・シフトだけ (ハンドルは自動)。車体はばねで傾き、ブレーキで前へ荷重が移り、滑ると自動でカウンターを当てます。
+操作は Formula simulator と同じで、アクセル・ブレーキ・シフトだけ (ハンドルは自動)。車体の横の傾きは小さく、ブレーキで前へ荷重が移って沈み、滑ると自動でカウンターを当てます。
 
-- **Android**: `release/DTM-0.3.apk` (Android 7.0 以上・OpenGL ES 3.0)。Formula simulator とは別のアプリなので、並べて入れられます
+- **Android**: `release/DTM-0.4.apk` (Android 7.0 以上・OpenGL ES 3.0)。Formula simulator とは別のアプリなので、並べて入れられます
 - **ブラウザ**: `gradle :safari:dtm` で、全部入りの 1 枚の HTML (`android/touring/build/DTM.html`) を作ります
 
 起動すると約 40 秒のオープニング映像が流れます。録画ではなく、ゲームの車とコースをその場で走らせて撮っています。画面のタップかキーで飛ばせて、選択画面の「▶ オープニング」でもう一度見られます (60 秒触らないときも流れます)。

@@ -6,11 +6,11 @@ import kotlin.math.*
 
 /**
  * DTM のオープニング (約 35 秒)。動画ではなく、選んでいるコースで本物の計算の車を走らせ、カメラだけを演出する。
- * 4 チームの紹介 → スタート → ブレーキ → ロール → ドリフト → 集団 → ロゴ。どこで触っても飛ばせる。
+ * 4 チームの紹介 → スタート → ブレーキ → コーナリング → ドリフト → 集団 → ロゴ。どこで触っても飛ばせる。
  * 主役は遊ぶ人が選んでいる車。急なカーブのないコース (インディ、ベイサイド) では、ブレーキとドリフトの代わりに高速の場面を見せる。
  */
 class DtmOpening(private val g: Game) : Opening {
-    private enum class Shot { TEAM, START, BRAKE, ROLL, DRIFT, FAST, PACK, LOGO }
+    private enum class Shot { TEAM, START, BRAKE, GRIP, DRIFT, FAST, PACK, LOGO }
     private class Cut(val shot: Shot, val len: Double, val team: Int = 0, val title: String = "", val text: String = "")
 
     private val T = g.T; private val line = g.line; private val R = g.R; private val cam = R.cam
@@ -38,8 +38,8 @@ class DtmOpening(private val g: Game) : Opening {
     /** そのカーブのためにブレーキを踏み始める場所 */
     private fun brakeStart(c: Int): Int { var i = c; var n = 0; while (n++ < m(260)) { val j = (i - 1 + T.N) % T.N; if (prof[j] < prof[i] - 0.02) break; i = j }; return i }
     private val cuts: List<Cut> = teams.map { Cut(Shot.TEAM, 2.5, it) } + Cut(Shot.START, 6.6) + (
-        if (corner >= 0) listOf(Cut(Shot.BRAKE, 3.7, title = "BRAKE", text = "踏めば、前へ沈む"), Cut(Shot.ROLL, 3.4, title = "ROLL", text = "曲がれば、外へ傾く"), Cut(Shot.DRIFT, 5.2, title = "DRIFT", text = "開ければ、滑り出す"))
-        else listOf(Cut(Shot.FAST, 4.0, title = "FULL THROTTLE", text = "アクセルは、踏んだまま"), Cut(Shot.ROLL, 3.6, title = "ROLL", text = "曲がれば、外へ傾く"))) +
+        if (corner >= 0) listOf(Cut(Shot.BRAKE, 3.7, title = "BRAKE", text = "踏めば、前へ沈む"), Cut(Shot.GRIP, 3.4, title = "GRIP", text = "4輪で、路面をつかむ"), Cut(Shot.DRIFT, 5.2, title = "DRIFT", text = "開ければ、滑り出す"))
+        else listOf(Cut(Shot.FAST, 4.0, title = "FULL THROTTLE", text = "アクセルは、踏んだまま"), Cut(Shot.GRIP, 3.6, title = "GRIP", text = "4輪で、路面をつかむ"))) +
         Cut(Shot.PACK, 3.8, title = "4 TEAMS  8 CARS", text = "競り合いを、抜け出せ") + Cut(Shot.LOGO, 4.6)
 
     private var k = -1; private var t = 0.0; private var wait = 0.0; private var fade = 0.0; private var head = 0.0
@@ -71,7 +71,7 @@ class DtmOpening(private val g: Game) : Opening {
             Shot.TEAM -> {}
             Shot.START -> { S.state = "lights"; S.stateT = 0.85 * 2; S.goDelay = 0.75 }
             Shot.BRAKE -> stage(brakeStart(corner) - m(40), doubleArrayOf(0.0, -13.0, -23.0, -34.0, -46.0, -58.0, -70.0, -82.0), 1.0)
-            Shot.ROLL -> if (corner >= 0) stage(corner - m(34), doubleArrayOf(0.0, 17.0, 29.0, -15.0, -27.0, -39.0, -51.0, -63.0), 0.98) else stage(fastest() - m(60), doubleArrayOf(0.0, 24.0, 44.0, -20.0, -38.0, -56.0, -74.0, -92.0), 0.98)
+            Shot.GRIP -> if (corner >= 0) stage(corner - m(34), doubleArrayOf(0.0, 17.0, 29.0, -15.0, -27.0, -39.0, -51.0, -63.0), 0.98) else stage(fastest() - m(60), doubleArrayOf(0.0, 24.0, 44.0, -20.0, -38.0, -56.0, -74.0, -92.0), 0.98)
             Shot.DRIFT -> { me.wearR = 0.89; stage(corner - m(40), doubleArrayOf(0.0, -34.0, -46.0, -58.0, -70.0, -82.0, -94.0, -106.0), 1.0) }
             Shot.FAST -> stage(m(150), doubleArrayOf(0.0, -13.0, -27.0, 18.0, -40.0, -54.0, 34.0, -68.0), 1.0)
             Shot.PACK -> stage(if (corner >= 0) corner - m(210) else fastest() - m(150), doubleArrayOf(0.0, 10.0, -9.0, 19.0, 28.0, -18.0, 38.0, -28.0), 0.97, 1.9)
@@ -149,7 +149,7 @@ class DtmOpening(private val g: Game) : Opening {
             Shot.START -> { val s = 1.0 + 4 * ease(u); val i = T.idx(s); val left = line.off[T.idx(70.0)] > 0; val w = if (left) max(-T.wl[i] - 1.0, 1.2 - T.wallL[i]) else min(T.wr[i] + 1.0, T.wallR[i] - 1.2); val q = T.pos(s, w, p); R.scene.ground(s / T.ds, w, gv)
                 val f = S.entries[0].car; val tx = lerp(T.x[i] - T.tx[i] * 24.0, f.x, ease((t - 3.2) / 1.0)); val ty = lerp(T.y[i] - T.ty[i] * 24.0, f.y, ease((t - 3.2) / 1.0)); look(q.x, q.y, gv.h + 0.95, tx, ty, hOf(f) + 0.75, 40.0) }
             Shot.BRAKE -> ride(2.9 - 0.6 * u, if (T.curv[corner] > 0) 5.2 else -5.2, 0.72, 0.1, 0.0, 0.50, 46.0)
-            Shot.ROLL -> { val o = if (line.curv[me.i] > 0) -1.0 else 1.0; ride(-7.2, 0.5 * o, 1.15, 1.5, 0.0, 0.62, 36.0) }
+            Shot.GRIP -> { val o = if (line.curv[me.i] > 0) -1.0 else 1.0; ride(-7.2, 0.5 * o, 1.15, 1.5, 0.0, 0.62, 36.0) }
             Shot.DRIFT -> { val o = if (T.curv[corner] > 0) -1.0 else 1.0; val i = (corner + m(52)) % T.N; trackside(corner * T.ds + 52, o * ((if (o > 0) T.wr[i] else T.wl[i]) + 7.0), 1.35, 8.0, 14.0, 44.0) }
             Shot.FAST -> if (u < 0.5) ride(-4.6, 2.7, 0.75, 2.2, 0.2, 0.7, 48.0) else ride(5.8, -2.4, 0.7, 0.0, 0.0, 0.6, 46.0)
             Shot.PACK -> { val a = 0.55 + u * 0.75; ride(-19.0 * cos(a), 19.0 * sin(a), 8.5 - u * 1.5, 3.0, 0.0, 0.6, 42.0) }

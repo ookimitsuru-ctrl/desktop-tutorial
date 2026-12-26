@@ -45,7 +45,7 @@ private fun flat() {
     check("前のめりの角度 (最大)", hard.maxOf { it[5] } * deg, 1.2, 3.0, "度"); check("減速", (hard.first()[10] - hard.last()[10]) / ((hard.size - 1) * .04) / G, 1.1, 1.7, "G")
     // 定常円: 少しずつ速く
     var top = 0.0; var roll = 0.0; run { var t0 = 0.0; val r = record(30.0, 18.0, { 1 / 60.0 }) { t, s -> t0 = t; s.throttle = ((18.0 + t * .5 - s.speed) * .5 + .12).coerceIn(0.0, 1.0); if (t > 1.5 && abs(driftOf(s)) < .15 && s.ay / G > top) { top = s.ay / G; roll = s.roll } } }
-    check("曲がる力の限界", top, 1.15, 1.6, "G"); check("そのときのロール", roll * deg, 2.5, 5.0, "度")
+    check("曲がる力の限界", top, 1.15, 1.6, "G"); check("そのときのロール", roll * deg, .3, 1.3, "度")
     val d = Demo.drift(); val mid = d.subList(62, 165); check("ドリフト中の横滑り角 (最小)", mid.minOf { it[11] } * deg, 8.0, 40.0, "度"); check("ドリフト中の横滑り角 (最大)", mid.maxOf { it[11] } * deg, 12.0, 42.0, "度"); check("戻したあとの横滑り角", abs(d.last()[11]) * deg, 0.0, 4.0, "度"); check("戻したあとの速さ", d.last()[10] * 3.6, 40.0, 200.0, "km/h")
     // 曲がりながらのブレーキで、後ろの荷重が抜けて向きが変わりやすくなる
     fun turn(b: Double) = record(2.2, 30.0, { 1 / 75.0 }) { t, s -> s.brake = if (t > 1.4) b else 0.0; s.throttle = if (t > 1.4) 0.0 else .25 }.subList(35, 55).maxOf { it[11] } * deg
