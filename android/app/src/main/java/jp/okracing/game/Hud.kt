@@ -307,9 +307,9 @@ class Hud {
         val ch = clamp(L.h * 0.15, 52.0, 66.0); val y0 = L.h - L.m - L.safe.b - ch
         panel(ctx, x0, y0, cw, ch, 12.0, 0.6)
         val n = 14; val lw2 = (cw - 20 - (n - 1) * 3) / n; val rpm = c.rpm
-        val lo = 6500.0; val hi = 13300.0
+        val lo = CAR.gaugeLo; val hi = CAR.revHigh
         val lit = jsRound(sat((rpm - lo) / (hi - lo)) * n)
-        val flashAll = rpm > 13150 && floor(t * 12).toInt() % 2 == 0
+        val flashAll = rpm > CAR.revShift && floor(t * 12).toInt() % 2 == 0
         for (k in 0 until n) {
             val on = k < lit
             val col = if (k < 6) "#35d07f" else if (k < 10) "#f2c230" else "#ff4030"

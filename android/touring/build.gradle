@@ -1,10 +1,29 @@
-// ツーリングカーの新しいゲーム。走り・コース・描画は Formula simulator の :core と :gfx を使い、ここには新しいゲームだけのものを置く。
+// DTM。Formula simulator と同じソース (レース進行・自動運転・コース・描画・画面・音) を使い、車ごとに違う部分だけを src/game のものに差し替える。
+//   gradle :touring:drive   … 走りの検証 (-Pargs="flat lap player race" で選ぶ)
+//   gradle :touring:cars    … 車の形を作り、ゲームが読むデータ (build/cars.bin) にする
+//   gradle :touring:viewer  … 車を見るための 1 枚の HTML (build/viewer.html)
+//   gradle :dtm:assembleRelease … Android のアプリ (../dtm)
+//   gradle :safari:dtm      … ブラウザで遊べる 1 枚の HTML (build/DTM.html)
 plugins { id 'org.jetbrains.kotlin.jvm' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
-dependencies { api project(':gfx') }
-// 車を見るための 1 枚の HTML を作る: gradle :touring:viewer → android/touring/build/viewer.html
+sourceSets.main.kotlin {
+    srcDir '../core/src/main/kotlin'; srcDir '../gfx/src/main/kotlin'; srcDir 'src/game/kotlin'
+    exclude '**/core/Physics.kt', '**/core/Teams.kt', '**/gfx/CarModel.kt', '**/gfx/CarDraw.kt', '**/game/**'
+}
 tasks.register('viewer', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.ExportKt'; workingDir = projectDir }
-// 走りの検証 (荷重移動・ロール・ドリフト): gradle :touring:drive
-tasks.register('drive', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.TouringPhysicsKt' }
+tasks.register('cars', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.BakeKt'; workingDir = projectDir; inputs.files(sourceSets.main.kotlin); outputs.file('build/cars.bin') }
+// コースのデータと、版ごとの設定。コースは Formula simulator と同じもので、データの出どころの説明も引き継ぐ (最初の段落だけ DTM の説明にする)
+tasks.register('data') {
+    def assets = file('../app/src/main/assets'); def out = file('build/data'); inputs.dir(assets); inputs.file('variant.json'); outputs.dir(out)
+    doLast {
+        def own = new groovy.json.JsonSlurper().parse(file('variant.json'))
+        ['main', 'original'].each { v ->
+            def dir = new File(out, v); dir.mkdirs(); new File(dir, 'tracks.json').bytes = new File(assets, "$v/tracks.json").bytes
+            def d = new groovy.json.JsonSlurper().parse(new File(assets, "$v/variant.json")); def rest = d.credits.substring(d.credits.indexOf('\n\n'))
+            new File(dir, 'variant.json').text = groovy.json.JsonOutput.toJson([id: v, tag: own[v].tag, storageKey: own[v].storageKey, teams: [:], credits: own.credits + rest])
+        }
+    }
+}
+tasks.register('drive', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.touring.CheckKt'; workingDir = rootProject.projectDir; args = (project.findProperty('args') ?: '').toString().split(' ').findAll { it } }
 tasks.withType(JavaExec).configureEach { jvmArgs '-Dstdout.encoding=UTF-8' }

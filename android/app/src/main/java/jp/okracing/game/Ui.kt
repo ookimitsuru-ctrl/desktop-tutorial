@@ -54,11 +54,11 @@ private fun fontStr(size: Double, weight: String, italic: Boolean): String {
     return s
 }
 
-/** タイトルロゴ: 「Formula」(オレンジの箱) +「simulator」 */
+/** タイトルロゴ: 色つきの箱の文字 + その右の文字 (右がなければ箱だけ) */
 fun drawLogo(ctx: Ctx2D, cx: Double, baseY: Double, size: Double, accent: String) {
     ctx.save(); ctx.translate(cx, baseY); ctx.setSkewX(-0.105)
     setFont(ctx, size, "900", true)
-    val w1 = ctx.measureText("Formula"); val w2 = ctx.measureText("simulator"); val gap = size * 0.18
+    val w1 = ctx.measureText(Brand.LOGO_BOX); val w2 = ctx.measureText(Brand.LOGO_REST); val gap = if (Brand.LOGO_REST.isEmpty()) 0.0 else size * 0.18
     val padL = size * 0.16; val padR = size * 0.22
     val total = w1 + padL + padR + gap + w2
     var x = -total / 2
@@ -66,10 +66,10 @@ fun drawLogo(ctx: Ctx2D, cx: Double, baseY: Double, size: Double, accent: String
     ctx.fillStyle = C_NAVY; ctx.beginPath(); ctx.roundRect(x + size * 0.09, boxTop + size * 0.09, w1 + padL + padR, boxH, size * 0.1); ctx.fill()
     ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(x, boxTop, w1 + padL + padR, boxH, size * 0.1); ctx.fill()
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
-    ctx.fillStyle = "#fff"; ctx.fillText("Formula", x + padL, 0.0)
+    ctx.fillStyle = "#fff"; ctx.fillText(Brand.LOGO_BOX, x + padL, 0.0)
     x += w1 + padL + padR + gap
-    ctx.fillStyle = C_NAVY; ctx.fillText("simulator", x + size * 0.05, size * 0.05)
-    ctx.fillStyle = "#fff"; ctx.fillText("simulator", x, 0.0)
+    ctx.fillStyle = C_NAVY; ctx.fillText(Brand.LOGO_REST, x + size * 0.05, size * 0.05)
+    ctx.fillStyle = "#fff"; ctx.fillText(Brand.LOGO_REST, x, 0.0)
     ctx.restore()
 }
 

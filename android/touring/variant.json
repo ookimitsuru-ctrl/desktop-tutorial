@@ -1,0 +1,12 @@
+{
+  "version": "0.1",
+  "main": {
+    "tag": "SUZUKA  ·  FUJI  ·  INDY  ·  4 TEAMS  ·  8 CARS",
+    "storageKey": "dtm.v1"
+  },
+  "original": {
+    "tag": "BAYSIDE  ·  MISTRAL  ·  HORIZON  ·  4 TEAMS  ·  8 CARS",
+    "storageKey": "dtm.original.v1"
+  },
+  "credits": "DTM — 1990年代のツーリングカーを題材にした、見下ろし型のレーシングシミュレーター。登場するチーム名・車名・ドライバー名はすべて架空のもので、実在のメーカー・チーム・選手とは関係ありません。"
+}

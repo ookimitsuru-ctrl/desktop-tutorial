@@ -67,13 +67,13 @@ fun speedProfile(T: Track, line: RacingLine, p: ProfileParams, out: FloatArray? 
             if (vi < v[i]) v[i] = vi.toFloat()
         }
     }
-    val pw = 507000 * CAR.eff * p.power
+    val pw = CAR.powerMax * CAR.eff * p.power
     for (pass in 0 until 2) {
         for (i in 0 until N) {
             val j = (i + 1) % N; val vi = v[i].toDouble()
             val amax = mu * (G + kdf * vi * vi)
             val alat = max(0.0, vi * vi * abs(line.curv[i]) - G * sb(i))
-            val atr = sqrt(max(0.0, amax * amax - alat * alat)) * 0.58
+            val atr = sqrt(max(0.0, amax * amax - alat * alat)) * CAR.driveShare
             val apw = pw / (p.mass * max(vi, 12.0))
             val acc = min(atr, apw) - kdr * vi * vi - G * T.slope[i]
             val vj = sqrt(max(4.0, vi * vi + 2 * acc * ds))
@@ -228,7 +228,7 @@ class Driver(val car: Car, val T: Track, val line: RacingLine, skill: Double = 0
         offset += clamp(offsetTarget - offset, -3.2 * dt, 3.2 * dt)
 
         // ---------- ステアリング (pure pursuit) ----------
-        val look = 6.5 + v * 0.26
+        val look = 6.5 + v * CAR.look
         val fi = c.fi + look / T.ds
         val li = floor(fi).toInt() % N; val li2 = (li + 1) % N; val lt = fi - floor(fi)
         val off = L.off[li] + (L.off[li2] - L.off[li]) * lt + offset
@@ -238,13 +238,8 @@ class Driver(val car: Car, val T: Track, val line: RacingLine, skill: Double = 0
         val lx = dx * cy + dy * sy; val ly = -dx * sy + dy * cy
         val curvCmd = 2 * ly / (lx * lx + ly * ly + 1e-6)
         val m = totalMass(c)
-        val ayReq = v * v * curvCmd
         val ayMax = profileMu * (G + 0.5 * RHO_AI * c.setup.cla * v * v / m)
-        var delta = atan(CAR.wheelbase * curvCmd) + 0.055 * clamp(ayReq / ayMax, -1.2, 1.2)
-        val beta = atan2(c.vy - CAR.b * c.r, max(v, 3.0))
-        val bTh = if (steerOnly) 0.10 else 0.15
-        if (abs(beta) > bTh) delta += (beta - sign(beta) * bTh) * (if (steerOnly) 2.2 else 1.6)
-        if (lx < 1.5) delta = (if (ly == 0.0) 1.0 else sign(ly)) * CAR.maxLock
+        var delta = aimSteer(c, curvCmd, lx, ly, v, ayMax, steerOnly)
         if (dSm.isNaN()) dSm = delta
         dSm += (delta - dSm) * min(1.0, dt * 14)
         delta = dSm
@@ -265,7 +260,7 @@ class Driver(val car: Car, val T: Track, val line: RacingLine, skill: Double = 0
         if (info != null && info.vmax > 0) vt = min(vt, info.vmax)
         val e = vt - v
         var thr = 0.0; var brk = 0.0
-        val pwr = engineTorque(max(c.rpm, 6000.0)) * c.ratios[max(1, c.gear)] * CAR.eff / CAR.rw
+        val pwr = engineTorque(max(c.rpm, CAR.revLow)) * c.ratios[max(1, c.gear)] * CAR.eff / CAR.rw
         val dragF = 0.5 * RHO_AI * c.setup.cda * v * v + 0.016 * m * G + m * G * T.slope[c.i]
         val hold = clamp(dragF / pwr, 0.0, 1.0)
         if (e > -1.5) {
@@ -287,11 +282,12 @@ class Driver(val car: Car, val T: Track, val line: RacingLine, skill: Double = 0
             if (cap < 900 && e < -0.3) need = max(need, -e * 0.22)
             if (need > 0.02) { brk = sat(need); thr = 0.0 }
         }
+        val beta = atan2(c.vy - CAR.b * c.r, max(v, 3.0))
         if (abs(beta) > 0.14 && v > 15) thr *= sat(1 - (abs(beta) - 0.14) * 8)
         if (!c.assistTC) {
             footT = clamp(footT + (if (c.kR > 0.085) dt * 9 * (1 + (c.kR - 0.085) * 12) else -dt * 1.6), 0.0, 0.9)
             thr *= 1 - footT
-            if (c.gear <= 2) thr = min(thr, 0.35 + 0.65 * sat((c.rpm - 6000) / 7000) + (c.gear - 1) * 0.2)
+            if (c.gear <= 2) thr = min(thr, 0.35 + 0.65 * sat((c.rpm - CAR.revLow) / 7000) + (c.gear - 1) * 0.2)
         }
         if (!c.assistABS) {
             footB = clamp(footB + (if (c.kF < -0.12 || c.kR < -0.14) dt * 10 else -dt * 2.5), 0.0, 0.85)

@@ -15,6 +15,9 @@ object CarModel {
     const val INK1 = 16; const val ACC1 = 17; const val INK2 = 18; const val ACC2 = 19
     /** 色の表の大きさ (シェーダーの u_pal と同じ) */
     const val PAL = 20
+    /** 後ろのライトと排気管の場所 (後ろは負)、車載カメラの場所 (前後・左右・高さ) */
+    const val LAMP_X = 1.98; const val LAMP_H = 0.31; const val PIPE_X = -1.84; const val PIPE_H = 0.36; fun pipeY(team: Int, side: Int) = 0.17 * side
+    const val EYE_X = -0.30; const val EYE_Y = 0.0; const val EYE_H = 1.16
     /** [前後位置, 左右位置, 半径, 幅, 操舵するか] 前左・前右・後左・後右 */
     val WHEELS = arrayOf(doubleArrayOf(CAR.a, -0.9, 0.315, 0.34, 1.0), doubleArrayOf(CAR.a, 0.9, 0.315, 0.34, 1.0), doubleArrayOf(-CAR.b, -0.86, 0.34, 0.48, 0.0), doubleArrayOf(-CAR.b, 0.86, 0.34, 0.48, 0.0))
 

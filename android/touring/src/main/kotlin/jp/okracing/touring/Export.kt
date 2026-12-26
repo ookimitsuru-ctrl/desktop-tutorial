@@ -1,5 +1,6 @@
 package jp.okracing.touring
 
+import jp.okracing.core.Demo
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -19,7 +20,6 @@ fun pack(s: Solid): Packed {
 private fun js(d: List<DoubleArray>) = d.joinToString(",", "[", "]") { it.joinToString(",", "[", "]") { v -> (Math.round(v * 1000) / 1000.0).toString() } }
 
 fun main() {
-    run { val l = jp.okracing.gfx.Sponsors.liveries[0]; val f = jp.okracing.gfx.CarModel; println("比べる相手: F1 の車 ${(f.body(l).nI + f.frontWing(l).nI + f.rearWing(l).nI + 4 * f.wheel(.33, .4).nI) / 3} 面") }
     val b64 = Base64.getEncoder(); fun js(p: Packed) = "{\"v\":\"${b64.encodeToString(p.verts.array())}\",\"i\":\"${b64.encodeToString(p.idx.array())}\",\"n\":[${p.counts.joinToString()}]}"
     val out = Makers.all.joinToString(",\n") { k ->
         val cars = (0..1).map { TouringCar(k, it).build() }; val c = pack(cars[0].body); val w = pack(cars[0].wheelF)

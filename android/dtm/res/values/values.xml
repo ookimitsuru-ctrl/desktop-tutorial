@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">DTM</string>
+    <style name="AppTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="bg">#0b1020</color>
+</resources>

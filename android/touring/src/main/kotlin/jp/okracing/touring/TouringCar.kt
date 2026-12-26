@@ -255,7 +255,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
     private fun wing() {
         m.part = WING; val from = m.t.size; val r = k.rear; fun strut(x: Double, y: Double, h: Double, dx: Double) { m.mat = Mat.PAINT; m.c = BLACK; val g = deck(x, y) - .01; m.box(x, y, (g + h) / 2, .16, .016, h - g, .7, 1.0, dx) }
         when (k.wing) {
-            Wing.DECK -> { val h = 1.075; foil(r + .27, h, .27, .13, .70, .035, .0, .0, k.c2); foil(r + .045, h + .045, .085, .55, .70, .018, .0, .0, BLACK); plate(r + .33, r - .06, h - .085, h + .10, .71, k.c1); strut(r + .20, .42, h, -.04) }
+            Wing.DECK -> { val h = 1.125; foil(r + .27, h, .27, .13, .70, .035, .0, .0, k.c2); foil(r + .045, h + .045, .085, .55, .70, .018, .0, .0, BLACK); plate(r + .33, r - .06, h - .085, h + .10, .71, k.c1); strut(r + .20, .42, h, -.04) }
             Wing.HIGH -> { val h = 1.235; foil(r + .24, h, .29, .10, .74, .038, -.0, .02, k.c1); foil(r - .01, h + .045, .08, .5, .72, .016, .0, .02, k.c3)
                 m.mat = Mat.PAINT; m.c = k.c1   // 端が曲がって車体へ下りる支え
                 val c0 = listOf(p(r + .24, .735, h - .012), p(r + .27, .775, h - .09), p(r + .30, .765, 1.05), p(r + .32, .70, .93)); for (i in 0 until 3) { val a = c0[i]; val b = c0[i + 1]; for (s in doubleArrayOf(.012, -.012)) m.quad(p(a[0], a[1] + s, a[2]), p(b[0], b[1] + s, b[2]), p(b[0] - .24, b[1] + s, b[2]), p(a[0] - .27, a[1] + s, a[2]), p(a[0] - .1, a[1], (a[2] + b[2]) / 2)); m.quad(p(a[0], a[1] + .012, a[2]), p(b[0], b[1] + .012, b[2]), p(b[0], b[1] - .012, b[2]), p(a[0], a[1] - .012, a[2]), p(a[0] - .1, a[1], a[2])) }

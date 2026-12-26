@@ -1,13 +1,16 @@
 // iPhone 版 (Safari で開いて遊ぶ版)。Android 版と同じ Kotlin のソース (走りの計算・3D・画面・音) を、そのまま JavaScript に変換して作る。
 // Android だけの部品 (画面の土台・Canvas・OpenGL・AudioTrack) は src/main に、Java と Android の標準ライブラリーの代わりは src/shim にある。
 //   gradle :safari:site     … リポジトリ直下の iphone/ に、置くだけで動くページ一式を作る
+//   gradle :safari:dtm      … DTM (touring/) を 1 枚の HTML にする
 //   gradle :safari:simcheck … 走りの計算の検証 (:core:sim test と同じ 41 項目) を、変換したコードのまま node で動かす
 plugins { id 'base' }
 configurations { kc; stdlibJs { transitive = false; attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'kotlin-runtime')) } } }
 dependencies { kc 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.0.21'; stdlibJs 'org.jetbrains.kotlin:kotlin-stdlib-js:2.0.21' }
 def core = fileTree('../core/src/main/kotlin') { include '**/*.kt' }
-def shared = ['Game', 'GameAudio', 'Hud', 'Input', 'Renderer', 'Store', 'Ui', 'AutoTest'].collect { file("../app/src/main/java/jp/okracing/game/${it}.kt") }
+def shared = ['Brand', 'Game', 'GameAudio', 'Hud', 'Input', 'Renderer', 'Store', 'Ui', 'AutoTest'].collect { file("../app/src/main/java/jp/okracing/game/${it}.kt") }
 def gameSrc = files(core.matching { exclude '**/SimCheck.kt' }, fileTree('../gfx/src/main/kotlin') { include '**/*.kt' }, shared, fileTree('src/shim'), fileTree('src/main'))
+// DTM (touring/): 同じソースのうち、車ごとに違うファイルだけを差し替える
+def dtmSrc = files(core.matching { exclude '**/SimCheck.kt', '**/core/Physics.kt', '**/core/Teams.kt' }, fileTree('../gfx/src/main/kotlin') { include '**/*.kt'; exclude '**/CarModel.kt', '**/CarDraw.kt' }, shared.findAll { it.name != 'Brand.kt' }, fileTree('src/shim'), fileTree('src/main'), fileTree('../touring/src/game/kotlin'), fileTree('../touring/src/js'))
 def simSrc = files(core, fileTree('src/shim') { include 'Java*.kt' }, fileTree('src/check'))
 
 /** Kotlin → klib → 1 つの JavaScript。nm はそのまま、ページの中で使う名前 (window.<nm>) になる */
@@ -23,7 +26,7 @@ def js = { String nm, FileCollection src, String kind ->
         doFirst { args = common() + ['-Xir-produce-js', '-Xir-dce', '-Xir-minimized-member-names', "-Xinclude=$dir/klib/${nm}.klib", '-main', 'noCall', '-module-kind', kind, '-ir-output-dir', "$dir/js", '-ir-output-name', nm] }
     }
 }
-def gameJs = js('fs', gameSrc, 'plain'); def simJs = js('sim', simSrc, 'commonjs')
+def gameJs = js('fs', gameSrc, 'plain'); def dtmJs = js('dtm', dtmSrc, 'plain'); def simJs = js('sim', simSrc, 'commonjs')
 
 tasks.register('site') {
     dependsOn gameJs; def out = file('../../iphone'); def assets = file('../app/src/main/assets'); def ver = (file('../app/build.gradle').text =~ /versionName '([^']+)'/)[0][1]
@@ -37,6 +40,25 @@ tasks.register('site') {
         def md = java.security.MessageDigest.getInstance('SHA-1')
         fileTree(out).matching { exclude 'sw.js' }.files.sort { it.path }.each { md.update(it.bytes) }; md.update(file('static/sw.js').bytes)
         new File(out, 'sw.js').text = file('static/sw.js').text.replace('@VERSION@', ver + '-' + md.digest().encodeHex().toString().substring(0, 10))
+    }
+}
+/** JavaScript の中に日本語などをそのまま書けるようにした JSON */
+def jsonText = { Object o -> groovy.json.JsonOutput.toJson(o).replaceAll(/\\u([0-9a-f]{4})/) { m, h -> def c = Integer.parseInt(h, 16); c > 127 ? String.valueOf((char) c) : m } }
+// DTM を、絵の計算・文字・音・コース・車のデータまで全部入れた 1 枚の HTML にする (touring/build/DTM.html)
+tasks.register('dtm') {
+    dependsOn dtmJs, ':touring:cars', ':touring:data'; def out = file('../touring/build/DTM.html')
+    inputs.dir('static'); inputs.dir('../touring/build/data'); inputs.file('../touring/variant.json'); inputs.dir(layout.buildDirectory.dir('dtm/js')); inputs.file('../touring/build/cars.bin'); outputs.file(out)
+    doLast {
+        def own = new groovy.json.JsonSlurper().parse(file('../touring/variant.json')); def data = [:]
+        ['main', 'original'].each { v -> ['tracks.json', 'variant.json'].each { f -> data["$v/$f".toString()] = file("../touring/build/data/$v/$f").text } }
+        def b64 = { File f -> f.bytes.encodeBase64().toString() }; def html = file('static/index.html').text
+        def swap = { String a, String b -> if (!html.contains(a)) throw new GradleException("index.html にない: $a"); html = html.replace(a, b) }
+        def app = new File(buildDir, 'dtm/js/dtm.js').text.replaceAll(/\n\/\/# sourceMappingURL.*/, ''); if (app.contains('</script')) throw new GradleException('</script を含んでいる')
+        swap('Formula sim"', 'DTM"'); swap('<title>Formula simulator</title>', '<title>DTM</title>'); swap('<link rel="manifest" href="manifest.webmanifest">\n', ''); swap('<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n', '')
+        swap('<link rel="icon" href="icons/icon-192.png" type="image/png">', '<link rel="icon" href="data:,">'); swap('fonts/roboto-condensed.woff2', 'data:font/woff2;base64,' + b64(file('static/fonts/roboto-condensed.woff2')))
+        swap("  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });\n", ''); swap("fs3.tip'", "dtm.tip'"); swap('window.fs.jp', 'window.dtm.jp')
+        swap('<script src="data.js"></script>', '<script>window.FS_VERSION="' + own.version + '";window.FS_AUDIO="data:text/javascript;base64,' + b64(file('static/audio.js')) + '";window.FS_DATA=' + jsonText(data) + ';window.DTM_CARS="' + b64(file('../touring/build/cars.bin')) + '";</script>')
+        swap('<script src="app.js"></script>', '<script>\n' + app + '\n</script>'); out.text = html
     }
 }
 tasks.register('simcheck', Exec) { dependsOn simJs; workingDir rootProject.projectDir; doFirst { commandLine 'node', '-e', "const m={exports:{}};new Function('module','exports','require',require('fs').readFileSync('safari/build/sim/js/sim.js','utf8'))(m,m.exports,require);m.exports.jp.okracing.core.simCheck(['test'])" } }

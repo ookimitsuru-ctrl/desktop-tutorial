@@ -39,7 +39,7 @@ private fun r(y: Double, h: Double, r: Double) = Spot(y - r, y + r, h - r, h + r
 object Makers {
     /** 角張った小さな 2 ドア。丸目 4 灯、箱形の張り出しフェンダー */
     val BRENNER = Maker("brenner", "BRENNER", "B3 Sport", "Team Brenner", "小さく角張った2ドア。丸目4灯と箱形フェンダー",
-        2.56, 2.08, -2.01, 0.825, Curve(-2.2, .895, -1.9, .915, -1.2, .90, .3, .865, .9, .845, 1.8, .735, 2.08, .70), Curve(-2.2, .015, -1.2, .02, .8, .05, 2.0, .025),
+        2.56, 2.08, -2.01, 0.825, Curve(-2.2, .945, -1.9, .965, -1.4, .955, -1.05, .897, .3, .865, .9, .845, 1.8, .735, 2.08, .70), Curve(-2.2, .015, -1.2, .02, .8, .05, 2.0, .025),
         .07, .10, .0, .02, .84, .22, -.76, -1.24, 1.34, .715, .56, 2, -.42, .20, .12, .055, 1.0,
         listOf(r(.635, .575, .073), r(.455, .575, .066)), listOf(s(.40, .80, .64, .79)), listOf(s(.03, .155, .49, .655, .012), s(.19, .37, .515, .635)), 5, true, Rim.MESH, 0xd9dce0, Wing.DECK,
         0xf3f4f2, 0x5a2ca0, 0x12b5a6, 0xf3f4f2, Sponsors.KAZENOX, Sponsors.KRONEVA, Sponsors.OLEVARN, intArrayOf(3, 4), intArrayOf(0xffd21f, 0xff5a1f))

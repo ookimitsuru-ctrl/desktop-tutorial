@@ -236,20 +236,32 @@ gradle :safari:simcheck   # 走りの計算の検証 41 項目を、変換後の
 
 ブラウザ版はスレッドが 1 つなので、コースの 3D モデルはメニューを出している間に少しずつ作り、走行中は作りません。
 
-## DTM (ツーリングカーの新しいゲーム、開発中)
+## DTM (ツーリングカーのゲーム)
 
-`android/touring/` は、Formula simulator の仕組み (コース・レース進行・描画など) を使って作る別のゲームです。いまあるのは車のモデルと走りの計算で、コースではまだ走れません。架空の 4 チーム (BRENNER / KRONBERG / RHEINER / ROSSANO) が 2 台ずつ参戦します。
+4 チーム 8 台のツーリングカーで、Formula simulator と同じ 6 コースを走る別のゲームです。チーム名・車名・ドライバー名は架空です。
+操作は Formula simulator と同じで、アクセル・ブレーキ・シフトだけ (ハンドルは自動)。車体はばねで傾き、ブレーキで前へ荷重が移り、滑ると自動でカウンターを当てます。
 
-| パス (`android/touring/src/main/kotlin/jp/okracing/touring/`) | 内容 |
-|---|---|
-| `Makers.kt` | 4 車種の寸法・灯火・羽根・色・番号 |
-| `TouringCar.kt` `Solid.kt` | 寸法から車体を組み立てるポリゴンモデル。近くの車用 (約 12,000〜17,000 面) と遠くの車用 (約 5,000〜6,000 面)。頂点の形と材質は `:gfx` と同じだが、法線をなめらかにつなぐシェーダーが要る |
-| `TouringPhysics.kt` | 4 輪の荷重移動 (ばねで遅れて移る)・ロール・前のめり・ドリフトを扱う走りの計算と、その検証 |
+- **Android**: `release/DTM-0.1.apk` (Android 7.0 以上・OpenGL ES 3.0)。Formula simulator とは別のアプリなので、並べて入れられます
+- **ブラウザ**: `gradle :safari:dtm` で、全部入りの 1 枚の HTML (`android/touring/build/DTM.html`) を作ります
+
+コース・レース進行・自動運転・描画・画面・音は Formula simulator と同じソースで、車ごとに違う次のファイルだけを差し替えて組み立てます。
+
+| Formula simulator | DTM (`android/touring/src/game/`) | 内容 |
+|---|---|---|
+| `core/Physics.kt` | `core/DtmPhysics.kt` | 走りの計算 (4 輪の荷重移動・ロール・前のめり・ドリフト) |
+| `core/Teams.kt` | `core/DtmTeams.kt` | チームとドライバー、遊ぶ人が選んだ車 |
+| `gfx/CarModel.kt` `CarDraw.kt` | `gfx/DtmCarModel.kt` `DtmCarDraw.kt` | 車の形と描き方 |
+| `game/Brand.kt` | `game/DtmBrand.kt` | ロゴ・説明文・車の選択肢 |
+
+車の形は `android/touring/src/main/` の `Makers.kt` (4 車種の寸法・色・番号) と `TouringCar.kt` `Solid.kt` (ポリゴンの組み立て) が作り、`Bake.kt` がゲーム用のデータ `cars.bin` に詰めます。端末では広げるだけです。
 
 ```
 cd android
-gradle :touring:viewer   # 車を回して見るページ touring/build/viewer.html を作る
-gradle :touring:drive    # 走りの検証
+gradle :dtm:assembleRelease   # Android のアプリ
+gradle :safari:dtm            # ブラウザで遊べる 1 枚の HTML
+gradle :touring:viewer        # 車を回して見るページ touring/build/viewer.html
+gradle :touring:drive         # 走りの検証 (-Pargs="flat lap player race" で選ぶ)
+gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の確認
 ```
 
 ## 富士スピードウェイのデータ

@@ -103,7 +103,7 @@ class AudioSink(private val render: () -> ShortArray) {
                 val w: dynamic = js("window"); val C = w.AudioContext ?: w.webkitAudioContext ?: return
                 val c = js("new C({sampleRate:44100,latencyHint:'interactive'})"); ctx = c; resume()
                 val ready = { val o: dynamic = js("({numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]})"); val n = js("new AudioWorkletNode(c,'fs-out',o)"); n.port.onmessage = { e: dynamic -> cur?.report(e.data) }; n.connect(c.destination); node = n }
-                c.audioWorklet.addModule("audio.js").then(ready, { e: dynamic -> js("console").warn("audio", e) })
+                c.audioWorklet.addModule(w.FS_AUDIO ?: "audio.js").then(ready, { e: dynamic -> js("console").warn("audio", e) })
             } catch (e: Throwable) { js("console").warn("audio", e) }
         }
         fun tick() { cur?.pump() }

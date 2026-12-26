@@ -185,8 +185,8 @@ class Scene(var T: Track, var line: RacingLine) {
                 val ax = c.x + ca * 9; val ay = c.y + sa * 9; k.dx = ax - k.ex; k.dy = ay - k.ey; k.dh = k.h + k.pitch * 9 + 0.55 - k.eh
             }
             "board" -> {
-                val cy = cos(c.yaw); val sy = sin(c.yaw); val b = -0.30; k.fov = (60 + u * 8) * PI / 180; k.near = 0.12
-                k.ex = c.x + cy * b; k.ey = c.y + sy * b; k.eh = v.h + 1.16 + slope * b; k.dx = cy; k.dy = sy; k.dh = slope * 0.6 + k.pitch * 0.4 - 0.12
+                val cy = cos(c.yaw); val sy = sin(c.yaw); val b = CarModel.EYE_X; k.fov = (60 + u * 8) * PI / 180; k.near = 0.12
+                k.ex = c.x + cy * b - sy * CarModel.EYE_Y; k.ey = c.y + sy * b + cy * CarModel.EYE_Y; k.eh = v.h + CarModel.EYE_H + slope * b; k.dx = cy; k.dy = sy; k.dh = slope * 0.6 + k.pitch * 0.4 - 0.12
                 val roll = -(v.gx * -sy + v.gy * cy) * 0.8; k.ux = sy * roll; k.uy = -cy * roll
             }
             "up", "right", "north" -> {
