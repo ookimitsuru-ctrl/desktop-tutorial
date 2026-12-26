@@ -1,5 +1,6 @@
 package jp.okracing.game
 
+import android.graphics.Bitmap
 import jp.okracing.core.*
 import kotlin.math.*
 
@@ -73,7 +74,7 @@ fun drawLogo(ctx: Ctx2D, cx: Double, baseY: Double, size: Double, accent: String
     ctx.restore()
 }
 
-class SegOpt(val v: Any, val label: String, val sub: String? = null, val dot: Int? = null, val short: String? = null)
+class SegOpt(val v: Any, val label: String, val sub: String? = null, val dot: Int? = null, val short: String? = null, val pic: Bitmap? = null)
 
 abstract class Item { abstract fun height(ctx: Ctx2D, w: Double): Double; abstract fun draw(ctx: Ctx2D, ui: UiRoot, x: Double, y: Double, w: Double) }
 
@@ -96,8 +97,9 @@ class Note(val text: String, val size: Double = 11.5, val color: String = C_DIM,
 class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val onPick: (Any) -> Unit) : Item() {
     private fun cols(w: Double): Int { val c = max(1, min(opts.size, floor((w + 6) / (minW + 6)).toInt())); return if (opts.size > c && opts.size == 12) (if (c >= 6) 6 else if (c >= 4) 4 else c) else c }   // 12 個 (2 台 × 6 チーム) は、段の長さをそろえる
     private fun rowsOf(w: Double): List<List<Int>> { val c = cols(w); return opts.indices.chunked(c) }
+    private fun picH(o: SegOpt, bw: Double) = o.pic?.let { min(bw - 6, 230.0) * 128 / 288 } ?: 0.0   // 絵 (車の選択) は、字の上に置く
     private fun bh(ctx: Ctx2D, o: SegOpt, bw: Double): Double {
-        var h = 8.0 + 17
+        var h = 8.0 + 17 + picH(o, bw)
         if (o.sub != null) { setFont(ctx, 10.5, "500"); h += wrapText(ctx, o.sub, bw - 20 - (if (o.dot != null) 26 else 0)).size * 13.7 }
         return h + 8
     }
@@ -110,9 +112,11 @@ class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val on
         var yy = y
         for (row in rowsOf(w)) {
             val bw = (w - 6 * (row.size - 1)) / row.size; val rh = row.maxOf { bh(ctx, opts[it], bw) }
+            val y0 = yy
             row.forEachIndexed { k, idx ->
-                val o = opts[idx]; val bx = x + k * (bw + 6); val sel = o.v == cur
-                ui.button(ctx, bx, yy, bw, rh, sel) { onPick(o.v) }
+                val o = opts[idx]; val bx = x + k * (bw + 6); val sel = o.v == cur; val ph = picH(o, bw); val yy = y0 + ph
+                ui.button(ctx, bx, y0, bw, rh, sel) { onPick(o.v) }
+                if (o.pic != null) { val pw = ph * 288 / 128; ctx.drawImage(o.pic, bx + (bw - pw) / 2, y0 + 3, pw, ph) }
                 setFont(ctx, 13.5, "700"); ctx.fillStyle = C_TXT; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"
                 val lw = bw - 20 - (if (o.dot != null) 26 else 0)
                 val tw = ctx.measureText(o.label); if (tw > lw) setFont(ctx, max(11.0, 13.5 * lw / tw - 0.05), "700")   // 狭い画面では、省略する前に字を小さくする

@@ -23,6 +23,9 @@ import java.io.FileOutputStream
         fun save(n: String) { val d = File(System.getProperty("shotDir")!!).also { it.mkdirs() }; FileOutputStream(File(d, "$n.png")).use { hud.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         assertEquals("title", g.screen)
         frames(5); save("title")
+        // 車の選択: 12 台とも絵があり、絵を押すとその車になる
+        assertEquals(12, Brand.cars.count { it.pic != null && it.pic!!.getPixel(144, 80) ushr 24 > 200 })
+        g.choose("main"); g.show("config", mapOf("mode" to "race")); frames(3); save("config")
         for ((k, p) in g.packs.withIndex()) for ((q, d) in p.defs.withIndex()) {
             val car = (k * 3 + q) * 2 + q % 2; g.choose(p.id); g.autoLoadTrack(d.id); Brand.pickCar(car); g.startSession("race"); val s = g.session!!; val c = s.player.car; c.autoShift = true; val drv = Driver(c, s.T, s.line, skill = 0.9)
             assertEquals(12, s.entries.size); assertTrue(s.timed); assertEquals(car / 2, s.player.d.team)

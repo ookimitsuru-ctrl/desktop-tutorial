@@ -68,7 +68,7 @@ tasks.register('dtm') {
 // 耐久レースも、全部入れた 1 枚の HTML にする (proto/build/EnduranceSix.html)
 tasks.register('endurance') {
     dependsOn endJs, ':proto:cars', ':proto:data'; def out = file('../proto/build/EnduranceSix.html')
-    inputs.dir('static'); inputs.dir('../proto/build/data'); inputs.file('../proto/variant.json'); inputs.dir(layout.buildDirectory.dir('endurance/js')); inputs.file('../proto/build/cars.bin'); outputs.file(out)
+    inputs.dir('static'); inputs.dir('../proto/build/data'); inputs.file('../proto/variant.json'); inputs.dir(layout.buildDirectory.dir('endurance/js')); inputs.file('../proto/build/cars.bin'); inputs.file('../proto/pics/cars.png'); outputs.file(out)
     doLast {
         def own = new groovy.json.JsonSlurper().parse(file('../proto/variant.json')); def data = [:]
         ['main', 'original'].each { v -> ['tracks.json', 'variant.json'].each { f -> data["$v/$f".toString()] = file("../proto/build/data/$v/$f").text } }
@@ -78,7 +78,7 @@ tasks.register('endurance') {
         swap('Formula sim"', 'ENDURANCE SIX"'); swap('<title>Formula simulator</title>', '<title>ENDURANCE SIX</title>'); swap('<link rel="manifest" href="manifest.webmanifest">\n', ''); swap('<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n', '')
         swap('<link rel="icon" href="icons/icon-192.png" type="image/png">', '<link rel="icon" href="data:,">'); swap('fonts/roboto-condensed.woff2', 'data:font/woff2;base64,' + b64(file('static/fonts/roboto-condensed.woff2')))
         swap("  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });\n", ''); swap("fs3.tip'", "endurance.tip'"); swap('window.fs.jp', 'window.endurance.jp')
-        swap('<script src="data.js"></script>', '<script>window.FS_VERSION="' + own.version + '";window.FS_AUDIO="data:text/javascript;base64,' + b64(file('static/audio.js')) + '";window.FS_DATA=' + jsonText(data) + ';window.PROTO_CARS="' + b64(file('../proto/build/cars.bin')) + '";</script>')
+        swap('<script src="data.js"></script>', '<script>window.FS_VERSION="' + own.version + '";window.FS_AUDIO="data:text/javascript;base64,' + b64(file('static/audio.js')) + '";window.FS_DATA=' + jsonText(data) + ';window.PROTO_CARS="' + b64(file('../proto/build/cars.bin')) + '";window.PROTO_PICS="data:image/png;base64,' + b64(file('../proto/pics/cars.png')) + '";</script>')
         swap('<script src="app.js"></script>', '<script>\n' + app + '\n</script>'); out.text = html
     }
 }

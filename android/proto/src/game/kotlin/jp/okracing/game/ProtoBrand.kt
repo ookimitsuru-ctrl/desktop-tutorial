@@ -14,7 +14,7 @@ object Brand {
         "給油" to "タンクは100Lで、ゴールまではもちません。「燃料が少ない」と出たら、その周で PIT を押します。燃料はゴールまでに足りる分だけ入れます。",
         "タイヤ" to "ピットではタイヤも選べます。まだ使えるときは「給油だけ」にすると、早く出られます。")
     /** 遊ぶ人が乗る車: 6 チーム × 2 台。lineup の順番と同じ */
-    val cars = List(12) { k -> val d = lineup(k)[0]; val s = Rules.specs[d.team]; SegOpt(k, "${TEAMS[d.team].name} ${d.no}", "${s.engine}  ${s.note}") }
+    val cars = carPics().mapIndexed { k, pic -> val d = lineup(k)[0]; val s = Rules.specs[d.team]; SegOpt(k, "${TEAMS[d.team].name} ${d.no}", "${s.engine}  ${s.note}", pic = pic) }
     fun pickCar(k: Int) { DRIVERS = lineup(k); CAR.fire = Rules.specs[DRIVERS[0].team].fire }
     const val HAS_OPENING = false
     fun opening(g: Game): Opening? = null

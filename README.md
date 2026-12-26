@@ -275,9 +275,9 @@ gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の
 - 決勝は 10 / 20 / 30 / 60 分の時間制。時間がきたあと、トップがラインを通るとゴールです
 - タンクは 100 L で、ゴールまではもちません。ピットで、ゴールまでに足りる分の燃料を入れ、タイヤも選びます (「給油だけ」なら早く出られます)
 - 時刻は 昼 / 夕方 / 夜 / 24 時間。「24 時間」では午後 4 時に始まり、レースの間に夜が来て朝になります。夜は前照灯で路面を照らします
-- 車ごとに、出力・燃費・タイヤのもちが少しずつ違います
+- 車ごとに、出力・燃費・タイヤのもちが少しずつ違います。走る前の画面で、車の絵を見て 12 台から選びます
 
-- **Android**: `release/EnduranceSix-0.1.apk` (Android 7.0 以上・OpenGL ES 3.0)
+- **Android**: `release/EnduranceSix-0.2.apk` (Android 7.0 以上・OpenGL ES 3.0)
 - **遊ぶ (公開版)**: https://ookimitsuru-ctrl.github.io/formula-simulator/endurance/ (`gradle :safari:enduranceSite` で作る `android/proto/build/site` の中身を、公開用リポジトリの `endurance/` に置く)
 - **ブラウザ**: `gradle :safari:endurance` で、全部入りの 1 枚の HTML (`android/proto/build/EnduranceSix.html`) を作ります
 
@@ -307,6 +307,7 @@ gradle :endurance:assembleRelease   # Android のアプリ
 gradle :safari:endurance            # ブラウザで遊べる 1 枚の HTML
 gradle :proto:rules                 # 車両規定の確認
 gradle :proto:drive                 # 走りとレースの検証 (-Pargs="rules board lap player race" で選ぶ)
+gradle :proto:pics                  # 車を選ぶ画面の絵を、ゲームの 3D から作り直す (車の形や塗りを変えたとき)
 gradle :proto:viewer                # 車を回して見るページ proto/build/viewer.html
 gradle :endurance:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の確認
 ```
