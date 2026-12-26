@@ -60,13 +60,13 @@ fun buildReference(T: Track, line: RacingLine, setup: String = "mid", tyre: Stri
     return ref
 }
 
-/** 速度 v[m/s] で回転数が約12,000rpm (パワーバンドの中心) になるギヤ */
+/** 速度 v[m/s] で回転数が力のよく出るところ (CAR.revBest) になるギヤ */
 fun optimalGear(ratios: DoubleArray, v: Double): Int {
     var best = 1; var bd = 1e9
     for (g in 1..6) {
         val rpm = v / CAR.rw * ratios[g] * 60 / TAU
-        if (rpm > 13300) continue
-        val d = abs(rpm - 11800)
+        if (rpm > CAR.revHigh) continue
+        val d = abs(rpm - CAR.revBest)
         if (d < bd) { bd = d; best = g }
     }
     return best

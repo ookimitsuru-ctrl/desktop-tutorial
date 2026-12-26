@@ -98,5 +98,5 @@ object Sponsors {
         "mrg" to Livery(OASIRA, MIZUKARA, OLEVARN), "tgr" to Livery(ZANTORO, OLEVARN, KRONEVA), "brs" to Livery(TIRAVOX, KRONEVA, MIZUKARA), "kmk" to Livery(KINZORA, MIZUKARA, KRONEVA), "rss" to Livery(CARMELTO, OLEVARN, MIZUKARA),
     )
     /** TEAMS と同じ順番 */
-    val liveries: List<Livery> = TEAMS.map { byTeam.getValue(it.id) }
+    val liveries: List<Livery> = TEAMS.mapNotNull { byTeam[it.id] }
 }

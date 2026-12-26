@@ -10,37 +10,11 @@ fun parseColor(hex: String): Int = (0xff000000L or hex.removePrefix("#").toLong(
 class Team(val id: String, val name: String, var c1: Int, var c2: Int, var c3: Int, val power: Double, val grip: Double)
 class DriverInfo(val no: Int, val name: String, val short: String, val team: Int, val skill: Double, val aggr: Double, val player: Boolean = false)
 
-// 架空のチームとドライバー (実在の名称は使用しない)
-val TEAMS = listOf(
-    Team("ok", "OK RACING", parseColor("#f47a1f"), parseColor("#14254f"), parseColor("#ffffff"), 1.0, 1.0),
-    Team("vlk", "ヴォルカ GP", parseColor("#d21f2b"), parseColor("#1b1b1b"), parseColor("#ffd23a"), 1.0, 0.998),
-    Team("ast", "アストラ", parseColor("#f4f4f0"), parseColor("#0f6b4a"), parseColor("#0f6b4a"), 0.995, 1.0),
-    Team("nrd", "ノルド・モータース", parseColor("#1c4fb8"), parseColor("#f5d400"), parseColor("#ffffff"), 0.99, 0.995),
-    Team("slv", "シルバーアロー技研", parseColor("#b9c0c8"), parseColor("#101418"), parseColor("#00b4c8"), 0.985, 0.992),
-    Team("mrg", "ミラージュ", parseColor("#18a6a0"), parseColor("#f2f2f2"), parseColor("#0d3a4a"), 0.975, 0.99),
-    Team("tgr", "ティグレ", parseColor("#f0c21a"), parseColor("#17361f"), parseColor("#17361f"), 0.97, 0.985),
-    Team("brs", "ボレアス", parseColor("#6a2aa6"), parseColor("#f0f0f0"), parseColor("#ff5aa0"), 0.965, 0.98),
-    Team("kmk", "カミカワ", parseColor("#101010"), parseColor("#c9a24a"), parseColor("#c9a24a"), 0.955, 0.978),
-    Team("rss", "ロッソ・ピッコロ", parseColor("#8c1d2f"), parseColor("#f3e9d2"), parseColor("#2b2b2b"), 0.95, 0.972),
-)
-private val BASE_COLORS = TEAMS.map { intArrayOf(it.c1, it.c2, it.c3) }
+private val BASE_COLORS by lazy { TEAMS.map { intArrayOf(it.c1, it.c2, it.c3) } }   // Teams.kt と読み込みの順番が輪にならないよう、使うときに作る
 /** 版ごとの全チームの色 [c1, c2, c3] (オリジナル版の自車は水色)。版に指定がないチームは元の色 */
 fun teamColors(v: Variant): List<IntArray> = TEAMS.mapIndexed { k, t -> val m = v.teams[t.id]; IntArray(3) { i -> m?.s("c${i + 1}")?.takeIf { it.isNotEmpty() }?.let { parseColor(it) } ?: BASE_COLORS[k][i] } }
 /** チームの色を版のものに切り替える (何度でも切り替えられる) */
 fun applyVariantTeams(v: Variant) { teamColors(v).forEachIndexed { k, c -> TEAMS[k].c1 = c[0]; TEAMS[k].c2 = c[1]; TEAMS[k].c3 = c[2] } }
-val DRIVERS = listOf(
-    DriverInfo(1, "YOU", "YOU", 0, 1.0, 0.5, true),
-    DriverInfo(2, "岡 健一", "OKA", 0, 0.80, 0.5), DriverInfo(5, "A. ヴェルナー", "VER", 1, 1.0, 0.8),
-    DriverInfo(6, "L. モレッティ", "MOR", 1, 0.88, 0.6), DriverInfo(7, "J. ハートレイ", "HAR", 2, 0.97, 0.5),
-    DriverInfo(8, "高見 涼", "TAK", 2, 0.84, 0.7), DriverInfo(11, "N. リンドグレン", "LIN", 3, 0.92, 0.4),
-    DriverInfo(12, "P. ドゥラン", "DUR", 3, 0.78, 0.6), DriverInfo(15, "M. シュタイナー", "STE", 4, 0.86, 0.7),
-    DriverInfo(16, "水野 駿", "MIZ", 4, 0.74, 0.5), DriverInfo(19, "R. カルヴァーリョ", "CAR", 5, 0.82, 0.9),
-    DriverInfo(20, "T. ベケット", "BEC", 5, 0.68, 0.4), DriverInfo(23, "E. サントーロ", "SAN", 6, 0.76, 0.6),
-    DriverInfo(24, "氷室 丈", "HIM", 6, 0.64, 0.5), DriverInfo(27, "D. オブライエン", "OBR", 7, 0.72, 0.7),
-    DriverInfo(28, "K. ヤンセン", "JAN", 7, 0.58, 0.5), DriverInfo(31, "神川 透", "KAM", 8, 0.66, 0.6),
-    DriverInfo(32, "F. マルシャン", "MAR", 8, 0.52, 0.4), DriverInfo(35, "G. ロッシーニ", "ROS", 9, 0.60, 0.8),
-    DriverInfo(36, "S. パーマー", "PAL", 9, 0.45, 0.5),
-)
 
 class Difficulty(val name: String, val skill: Double, val grip: Double, val power: Double)
 val DIFFICULTY = linkedMapOf("easy" to Difficulty("やさしい", -0.30, 0.97, 0.985), "normal" to Difficulty("ふつう", -0.05, 0.995, 0.997), "hard" to Difficulty("むずかしい", 0.0, 1.0, 1.0))
@@ -207,7 +181,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         } else {
             val e = player
             val s0 = T.length - 470
-            placeCar(e.car, T, s0, line.off[T.idx(s0)].toDouble(), 46.0)
+            placeCar(e.car, T, s0, line.off[T.idx(s0)].toDouble(), CAR.rollStart)
             e.dist = -470.0; e.prevS = e.car.s
             state = "countdown"; stateT = 0.0
         }

@@ -69,7 +69,7 @@ class Renderer(var T: Track, var line: RacingLine) {
     fun showroom(stands: List<Stand>, dim: Int) {
         val o = out ?: return; val g = o.begin() ?: return; val k = o.w / w
         g.shade(0, 0, o.w, o.h, dim, dim)
-        for (s in stands) { val x = (s.x * k).roundToInt(); val sw = (s.w * k).roundToInt(); val sh = (s.h * k).roundToInt(); val y = o.h - ((s.y) * k).roundToInt() - sh; g.shade(x, y, sw, sh, s.top, s.bottom); g.showroom(x, y, sw, sh, s.colors, 1, s.ang, scene.time) }
+        for ((q, s) in stands.withIndex()) { val d = Brand.standCar(q); val x = (s.x * k).roundToInt(); val sw = (s.w * k).roundToInt(); val sh = (s.h * k).roundToInt(); val y = o.h - ((s.y) * k).roundToInt() - sh; g.shade(x, y, sw, sh, s.top, s.bottom); g.showroom(x, y, sw, sh, s.colors, d.no, s.ang, scene.time, d.team) }
     }
 
     private fun buildMinimap() {

@@ -18,7 +18,7 @@ private const val ENGINE_CLEAN_K = 2.8; private const val MASTER_CLEAN_K = 1.5
 private const val SOFT_DRIVE = 2.4
 private const val POP_LEVEL = 0.85; private const val POP_DUCK = 0.9; private const val POP_RATE = 9.0   // アフターファイヤーの音量と、1 秒あたりの回数
 private fun smooth01(v0: Double): Double { val v = clamp(v0, 0.0, 1.0); return v * v * (3 - 2 * v) }
-private fun highBand(rpm: Double) = smooth01((rpm - 11000) / 1500)
+private fun highBand(rpm: Double) = smooth01((rpm * CAR.tone - 11000) / 1500)
 
 /** setTargetAtTime と同じ: 目標へ時定数 tc で近づく値 (ブロックごとに更新) */
 class Param(init: Double) {
@@ -280,7 +280,7 @@ class GameAudio {
     // アフターファイヤー (ゲーム側)。hot = 排気にたまった燃え残り (高い回転で踏み込むほど増える)、fire = 鳴りやすさ
     private var hot = 0.0; private var fire = 0.0; private var bang = 0; private var pressed = false
     private fun updateFire(session: Session, c: Car, dt: Double, downShift: Boolean) {
-        val thr = c.throttle; val rf = smooth01((c.rpm - 5500) / 4500)
+        val thr = c.throttle; val rf = smooth01((c.rpm * CAR.tone - 5500) / 4500)
         if (session.player.pit != null || session.state == "countdown") { hot = 0.0; fire = 0.0; pressed = false; return }
         val w = if (thr > 0.5) thr * rf else 0.0
         hot += (w - hot) * (1 - exp(-dt / (if (w > hot) 0.35 else 0.6)))
@@ -382,8 +382,8 @@ class GameAudio {
     val underruns: Int get() = sink?.underruns ?: 0
 
     /** エンジン 1 台の音の作りを決める。音声スレッドが 1 ブロックごとに呼ぶ */
-    private fun setEngine(e: Engine, rpm: Double, load: Double, gain: Double, pan: Double = 0.0) {
-        val f = clamp(rpm, 1500.0, 14500.0) / 60 * 5
+    private fun setEngine(e: Engine, rpm0: Double, load: Double, gain: Double, pan: Double = 0.0) {
+        val f = clamp(rpm0, 1500.0, 14500.0) / 60 * CAR.fire; val rpm = rpm0 * CAR.tone
         val a1 = smooth01((rpm - 4500) / 2500); val a2 = smooth01((rpm - 8000) / 2000); val a3 = smooth01((rpm - 11000) / 1500)
         val wLow = 1 - a1; val wMid = a1 * (1 - a2); val wMidHi = a2 * (1 - a3); val wHigh = a3
         val rough = wLow + wMid * 0.35
@@ -417,7 +417,7 @@ class GameAudio {
         if (!ready) return
         val pl = session.player; val c = pl.car
         val now = System.nanoTime(); val dt = if (dtFixed >= 0) dtFixed else if (fixedDt >= 0) fixedDt else if (lastT == 0L) 0.0 else clamp((now - lastT) / 1e9, 0.0, 0.1); lastT = now
-        val rf = clamp((c.rpm - 3000) / 9500, 0.0, 1.0)
+        val rf = clamp((c.rpm * CAR.tone - 3000) / 9500, 0.0, 1.0)
         val target = if (pl.pit != null) 0.25 else max(clamp(c.throttle, 0.0, 1.0), 0.15 + 0.5 * rf)
         if (loadSm.isNaN()) loadSm = target
         loadSm += (target - loadSm) * (1 - exp(-dt / (if (target > loadSm) 0.04 else if (fire > 0) 0.18 else 0.28)))   // 破裂音が鳴る間は、エンジン音を少し早く引かせる

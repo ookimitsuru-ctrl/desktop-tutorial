@@ -25,25 +25,26 @@ class DynMesh(private val gl: Gl, val maxV: Int) {
     fun free() { gl.deleteVao(vao); gl.deleteBuffer(vb) }
 }
 
-private class Prog(val gl: Gl, vs: String, fs: String) {
+internal class Prog(val gl: Gl, vs: String, fs: String) {
     val id = gl.program(vs, fs); private val loc = HashMap<String, Int>(); operator fun get(n: String): Int = loc.getOrPut(n) { gl.uniform(id, n) }
     val vp = this["u_vp"]; val model = this["u_model"]; val alpha = this["u_alpha"]
 }
 
 /** Scene を OpenGL ES 3.0 で描く。GL の文脈 (コンテキスト) が作り直されたら、このオブジェクトも作り直す */
 class GlWorld(private val gl: Gl) {
-    private val mesh = Prog(gl, Shaders.meshVs(false), Shaders.meshFs); private val car = Prog(gl, Shaders.meshVs(true), Shaders.meshFs); private val sky = Prog(gl, Shaders.skyVs, Shaders.skyFs)
+    private val mesh = Prog(gl, Shaders.meshVs(false), Shaders.meshFs); private val sky = Prog(gl, Shaders.skyVs, Shaders.skyFs)
     private val flat = Prog(gl, Shaders.flatVs, Shaders.flatFs); private val fx = Prog(gl, Shaders.fxVs, Shaders.fxFs)
     private val noise: Int; private val empty = gl.genVao()
     private var world: GpuMesh? = null; private var worldOf: WorldMesh? = null
-    private val carMesh: GpuMesh; private val propMesh: GpuMesh
+    private val cars = CarDraw(this, gl); private val propMesh: GpuMesh
     private val fxBuf: ByteBuffer = ByteBuffer.allocateDirect(FX_MAX * MeshBuilder.STRIDE).order(ByteOrder.nativeOrder()); private val fxM = DynMesh(gl, FX_MAX); private var fxN = 0
     private val skidM: DynMesh; private var skidVer = -1; private var skidOf: Scene? = null
     private var assistM: DynMesh? = null; private var assistN = 0; private var assistVer = -1; private var assistOf: Scene? = null
     val info = gl.info()
     // 使い回す入れ物
     private val vp = FloatArray(16); private val view = FloatArray(16); private val proj = FloatArray(16); private val planes = FloatArray(24); private val id4 = FloatArray(16).also { M4.identity(it) }
-    private val cm = FloatArray(16); private val bm = FloatArray(16); private val wm = FloatArray(16); private val tm = FloatArray(16); private val sm = FloatArray(16); private val ghostPal = FloatArray(CarModel.PAL * 4); private val ghostVis = CarVis()
+    /** 車の置き場所 (frame が作る) */
+    internal val cm = FloatArray(16); private val tm = FloatArray(16); private val ghostVis = CarVis()
     /** 直前のコマで描いた三角形と命令の数 */
     var tris = 0; var calls = 0
 
@@ -55,15 +56,10 @@ class GlWorld(private val gl: Gl) {
                 val g = 1.0 / (1 + k * 0.45); v += g * lerp(lerp(L[yi * m + xi], L[yi * m + x1], u), lerp(L[y1 * m + xi], L[y1 * m + x1], u), w); a += g }
             b.put(clamp((v / a - 0.5) * 1.9 * 255 + 128, 0.0, 255.0).toInt().toByte()) }
         b.position(0); noise = gl.textureR8(n, n, b)
-        val parts = ArrayList<List<MeshBuilder>>(); parts.add(listOf(CarModel.body())); parts.add(listOf(CarModel.frontWing())); parts.add(listOf(CarModel.rearWing()))
-        parts.add(listOf(CarModel.wheel(CarModel.WHEELS[0][2], CarModel.WHEELS[0][3]))); parts.add(listOf(CarModel.wheel(CarModel.WHEELS[2][2], CarModel.WHEELS[2][3])))
-        parts.add(listOf(CarModel.shadow())); parts.add(listOf(CarModel.shadowFront())); parts.add(listOf(CarModel.shadowRear())); parts.add(List(100) { CarModel.number(it) })
-        // ロゴ付きの車体と翼 (チームごと)。はじめから 1 つの形にしておき、描く命令の数を増やさない
-        parts.add(Sponsors.liveries.map { CarModel.body(it) }); parts.add(Sponsors.liveries.map { CarModel.frontWing(it) }); parts.add(Sponsors.liveries.map { CarModel.rearWing(it) })
-        carMesh = GpuMesh(gl, PackedMesh.pack(parts)); propMesh = GpuMesh(gl, PackedMesh.pack(listOf(listOf(PropMesh.wheel()), listOf(PropMesh.blades()))))
+        propMesh = GpuMesh(gl, PackedMesh.pack(listOf(listOf(PropMesh.wheel()), listOf(PropMesh.blades()))))
         skidM = DynMesh(gl, 1600 * 6)
     }
-    fun free() { world?.free(); carMesh.free(); propMesh.free(); fxM.free(); skidM.free(); assistM?.free() }
+    fun free() { world?.free(); cars.free(); propMesh.free(); fxM.free(); skidM.free(); assistM?.free() }
 
     /** コースの 3D モデルを GPU へ送る (重いので、読み込み中の画面のときに呼ぶ) */
     fun upload(w: WorldMesh) { if (worldOf === w) return; world?.free(); world = GpuMesh(gl, w.mesh); worldOf = w }
@@ -93,8 +89,8 @@ class GlWorld(private val gl: Gl) {
         }
         if (from >= 0) draw(n, from)
     }
-    private fun draw(n: Int, first: Int) { gl.drawElements(n, first * 4); tris += n / 3; calls++ }
-    private fun cell(m: GpuMesh, l: Int, k: Int = 0) { val q = m.layers[l][k]; draw(q.count, q.first) }
+    internal fun draw(n: Int, first: Int) { gl.drawElements(n, first * 4); tris += n / 3; calls++ }
+    internal fun cell(m: GpuMesh, l: Int, k: Int = 0) { val q = m.layers[l][k]; draw(q.count, q.first) }
 
     // ---------------------------------------------------------------- 描画
     fun render(S: Scene, session: Session, cfg: ViewCfg, w: Int, h: Int) {
@@ -120,11 +116,11 @@ class GlWorld(private val gl: Gl) {
         gl.use(flat.id); gl.uMat(flat.vp, vp); gl.uMat(flat.model, id4); gl.u4f(flat["u_col"], 0.012f, 0.02f, 0.045f, lerp(0.40, 0.13, 1.0 - clear).toFloat())
         gl.enable(Gl.STENCIL_TEST); gl.stencil(Gl.EQUAL, 0, Gl.INCR)
         if (wm3 != null) { gl.bindVao(wm3.vao); layer(wm3, WorldMesh.SHADOW, c, if (low) 260.0 else 700.0) }
-        gl.bindVao(carMesh.vao); for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 420.0)) carShadow(S, e.car) }
+        cars.bind(true); for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 420.0)) { val v = S.visOf(e.car); frame(e.car.x, e.car.y, e.car.yaw, v); cars.shadow(e, v, flat.model) } }
         gl.disable(Gl.STENCIL_TEST); gl.disable(Gl.POLYGON_OFFSET); gl.disable(Gl.BLEND); gl.depthMask(true)
         // 車
-        common(car, c, S.time, wet); gl.u3f(car["u_ambG"], ambG[0] * 1.2f, ambG[1] * 1.2f, ambG[2] * 1.2f); gl.bindVao(carMesh.vao); val wetLight = wet > 0.2 || rain > 0.1
-        for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 900.0)) carBody(S, e, wetLight) }
+        common(cars.prog, c, S.time, wet); gl.u3f(cars.prog["u_ambG"], ambG[0] * 1.2f, ambG[1] * 1.2f, ambG[2] * 1.2f); cars.bind(); val wetLight = wet > 0.2 || rain > 0.1
+        for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 900.0)) { val v = S.visOf(e.car); frame(e.car.x, e.car.y, e.car.yaw, v); cars.body(S, e, v, wetLight) } }
         // 建物・観客・木・遠景
         if (wm3 != null && W != null) {
             common(mesh, c, S.time, wet); gl.bindVao(wm3.vao)
@@ -137,6 +133,11 @@ class GlWorld(private val gl: Gl) {
         gl.u3f(sky["u_f"], -view[2], -view[6], -view[10]); gl.u3f(sky["u_r"], (view[0] * th * aspect).toFloat(), (view[4] * th * aspect).toFloat(), (view[8] * th * aspect).toFloat()); gl.u3f(sky["u_u"], (view[1] * th).toFloat(), (view[5] * th).toFloat(), (view[9] * th).toFloat())
         gl.bindVao(empty); gl.depthMask(false); gl.drawArrays(Gl.TRIANGLES, 0, 3); gl.depthMask(true)
         // 透けるもの
+        if (cars.glass) {
+            common(cars.prog, c, S.time, wet); gl.u3f(cars.prog["u_ambG"], ambG[0] * 1.2f, ambG[1] * 1.2f, ambG[2] * 1.2f); cars.bind(); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false)
+            for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 60.0)) { val v = S.visOf(e.car); frame(e.car.x, e.car.y, e.car.yaw, v); cars.window(S, e, v) } }
+            gl.disable(Gl.BLEND); gl.depthMask(true)
+        }
         val gp = session.ghostPose; if (gp != null && cfg.ghost) ghost(S, gp, pl, c, wet)
         if (wm3 != null && under) { common(mesh, c, S.time, wet); gl.u1f(mesh.alpha, 0.28f); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.bindVao(wm3.vao); layer(wm3, WorldMesh.BRIDGE, c, 2500.0) }
         effects(S, session, cfg, wetLight)
@@ -151,41 +152,13 @@ class GlWorld(private val gl: Gl) {
         cm[8] = (fy * uz - fz * uy).toFloat(); cm[9] = (fz * ux - fx * uz).toFloat(); cm[10] = (fx * uy - fy * ux).toFloat(); cm[11] = 0f; cm[12] = x.toFloat(); cm[13] = v.h.toFloat(); cm[14] = y.toFloat(); cm[15] = 1f
     }
     private fun carVisible(S: Scene, a: Car, c: Cam, maxD: Double): Boolean { val v = S.visOf(a); val dx = a.x - c.ex; val dy = a.y - c.ey; val dh = v.h - c.eh; return dx * dx + dy * dy + dh * dh < maxD * maxD && M4.visible(planes, a.x.toFloat(), (v.h + 0.5).toFloat(), a.y.toFloat(), 3.6f) }
-    private fun carShadow(S: Scene, a: Car) {
-        val v = S.visOf(a); frame(a.x, a.y, a.yaw, v); System.arraycopy(cm, 0, sm, 0, 16)
-        val kx = WorldMesh.SX * WorldMesh.SK; val ky = WorldMesh.SY * WorldMesh.SK; sm[4] = kx.toFloat(); sm[5] = (v.gx * kx + v.gy * ky).toFloat(); sm[6] = ky.toFloat(); sm[13] = (v.h + 0.05).toFloat()
-        gl.uMat(flat.model, sm); cell(carMesh, 5); if (a.dmgF <= FRONT_OFF) cell(carMesh, 6); if (a.dmgR <= REAR_OFF) cell(carMesh, 7)
-    }
-    private fun carBody(S: Scene, e: Entry, wetLight: Boolean) {
-        val a = e.car; val v = S.visOf(a); val away = hypot(a.x - S.cam.ex, a.y - S.cam.ey)
-        if (v.tyre !== a.tyre) { v.tyre = a.tyre; CarModel.palette(v.pal, e.team.c1, e.team.c2, e.team.c3, a.tyre.color, e.di) }
-        val hot = sat((v.heat - 0.08) * 1.5); val q = CarModel.DISC * 4; v.pal[q] = lerp(0.17, 1.0, hot).toFloat(); v.pal[q + 1] = lerp(0.15, 0.42, hot * hot).toFloat(); v.pal[q + 2] = lerp(0.14, 0.10, hot).toFloat(); v.pal[q + 3] = hot.toFloat()
-        // 雨のときは後ろの赤いライトを点滅させる (車ごとに少しずらす)
-        val on = wetLight && !e.retired && sin((S.time * 4 + e.di * 0.37) * TAU) > -0.2; val l = CarModel.LAMP * 4; v.pal[l] = if (on) 1f else 0.35f; v.pal[l + 1] = if (on) 0.25f else 0.07f; v.pal[l + 2] = if (on) 0.18f else 0.06f; v.pal[l + 3] = if (on) 1f else 0f
-        gl.u4fv(car["u_pal"], CarModel.PAL, v.pal); frame(a.x, a.y, a.yaw, v); parts(a.delta, v, a.dmgF, a.dmgR, if (away > 220) -1 else e.d.no, if (away > LOGO_FAR) -1 else e.d.team)
-    }
-    /** 車体・翼・4 輪。frame() で作った行列 cm を使う。no はゼッケン、team はロゴを付けるチームの番号 (どちらも -1 なら描かない) */
-    private fun parts(delta: Double, v: CarVis, dmgF: Double, dmgR: Double, no: Int, team: Int) {
-        // 車体は加減速で前後に、曲がると左右に少し傾く
-        val pi = clamp(v.ax * 0.00042, -0.02, 0.012); val ro = clamp(-v.ay * 0.0006, -0.022, 0.022)
-        java.util.Arrays.fill(tm, 0f); tm[0] = 1f; tm[1] = pi.toFloat(); tm[4] = -pi.toFloat(); tm[5] = 1f; tm[6] = ro.toFloat(); tm[9] = -ro.toFloat(); tm[10] = 1f; tm[15] = 1f; tm[13] = 0.012f
-        M4.mul(bm, cm, tm); gl.uMat(car.model, bm); val ad = team >= 0; val k = max(team, 0); cell(carMesh, if (ad) 9 else 0, k); if (dmgF <= FRONT_OFF) cell(carMesh, if (ad) 10 else 1, k); if (dmgR <= REAR_OFF) cell(carMesh, if (ad) 11 else 2, k); if (no in 0..99) cell(carMesh, 8, no)
-        for (k in 0 until 4) {
-            val wh = CarModel.WHEELS[k]; val s = if (wh[4] > 0) delta else 0.0; val cd = cos(s); val sd = sin(s); val th = if (k < 2) v.spinF else v.spinR; val ct = cos(th); val st = sin(th); val mir = if (wh[1] < 0) -1.0 else 1.0
-            // 回転 → 切れ角 → 位置。列は [前, 上, 右]
-            tm[0] = (ct * cd).toFloat(); tm[1] = -st.toFloat(); tm[2] = (ct * sd).toFloat(); tm[3] = 0f; tm[4] = (st * cd).toFloat(); tm[5] = ct.toFloat(); tm[6] = (st * sd).toFloat(); tm[7] = 0f
-            tm[8] = (-sd * mir).toFloat(); tm[9] = 0f; tm[10] = (cd * mir).toFloat(); tm[11] = 0f; tm[12] = wh[0].toFloat(); tm[13] = wh[2].toFloat(); tm[14] = wh[1].toFloat(); tm[15] = 1f
-            M4.mul(wm, cm, tm); gl.uMat(car.model, wm); cell(carMesh, if (k < 2) 3 else 4)
-        }
-    }
     private val ghostLoc = Loc()
     private fun ghost(S: Scene, g: Pose, pl: Entry, c: Cam, wet: Double) {
         val T = S.T; if (T.locate(g.x, g.y, ghostLoc.fi, ghostLoc).dist2 > 900) T.locateGlobal(g.x, g.y, ghostLoc); val v = ghostVis; S.ground(T.refine(g.x, g.y, ghostLoc.fi), ghostLoc.d, v); v.h += 0.01
         if (!M4.visible(planes, g.x.toFloat(), v.h.toFloat(), g.y.toFloat(), 4f)) return
-        common(car, c, S.time, wet); for (q in 0 until CarModel.PAL) { ghostPal[q * 4] = 0.55f; ghostPal[q * 4 + 1] = 0.88f; ghostPal[q * 4 + 2] = 1f; ghostPal[q * 4 + 3] = 0.35f }
-        gl.u4fv(car["u_pal"], CarModel.PAL, ghostPal); frame(g.x, g.y, g.h, v); gl.bindVao(carMesh.vao)
-        gl.colorMask(false); parts(0.0, v, 0.0, 0.0, -1, -1)   // 先に奥行きだけ描いて、内側が透けて重ならないようにする
-        gl.colorMask(true); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.u1f(car.alpha, 0.42f); parts(0.0, v, 0.0, 0.0, -1, -1); gl.disable(Gl.BLEND)
+        common(cars.prog, c, S.time, wet); frame(g.x, g.y, g.h, v); cars.bind(); cars.ghostColor()
+        gl.colorMask(false); cars.ghost(pl, v)   // 先に奥行きだけ描いて、内側が透けて重ならないようにする
+        gl.colorMask(true); gl.enable(Gl.BLEND); gl.blendFunc(Gl.SRC_ALPHA, Gl.ONE_MINUS_SRC_ALPHA); gl.u1f(cars.prog.alpha, 0.42f); cars.ghost(pl, v); gl.disable(Gl.BLEND)
     }
     private fun prop(p: Prop, time: Double, c: Cam) {
         if (!M4.visible(planes, p.x.toFloat(), p.h.toFloat(), p.y.toFloat(), p.scale.toFloat() * 1.1f)) return
@@ -212,7 +185,7 @@ class GlWorld(private val gl: Gl) {
         gl.bindTexture(noise); gl.enable(Gl.DEPTH_TEST); gl.depthFunc(Gl.LEQUAL); gl.depthMask(true); gl.clearDepth(); val v = ghostVis; v.h = 0.0; v.gx = 0.0; v.gy = 0.0; v.ax = 0.0; v.ay = 0.0; v.spinF = 0.0; v.spinR = 0.0; frame(0.0, 0.0, 0.0, v)
         // 影
         gl.enable(Gl.BLEND); gl.blendFunc(Gl.ONE, Gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.use(fx.id); gl.uMat(fx.vp, vp); gl.u1f(fx.alpha, 1f); fxN = 0; fxBuf.position(0); flatDisc(0.05, 0.0, 0.0, 3.1, 1.7, 0f, 0f, 0f, 0.75f); flush(); gl.disable(Gl.BLEND); gl.depthMask(true)
-        common(car, c, time, 0.0); gl.u3f(car["u_ambG"], 0.55f, 0.55f, 0.55f); gl.bindVao(carMesh.vao); CarModel.palette(ghostPal, colors[0], colors[1], colors[2], 0xffe066, 0); gl.u4fv(car["u_pal"], CarModel.PAL, ghostPal); parts(0.12, v, 0.0, 0.0, no, team); gl.bindVao(0)
+        common(cars.prog, c, time, 0.0); gl.u3f(cars.prog["u_ambG"], 0.55f, 0.55f, 0.55f); cars.bind(); cars.show(v, colors, no, team); gl.bindVao(0)
     }
     private val showCam = Cam()
 
@@ -259,8 +232,8 @@ class GlWorld(private val gl: Gl) {
         }
         for (q in session.entries.indices) {
             val e = session.entries[q]; if (e.out) continue; val a = e.car; val v = S.visOf(a); if (!carVisible(S, a, c, 500.0)) continue; val cs = cos(a.yaw); val sn = sin(a.yaw)
-            if (v.pal[CarModel.LAMP * 4 + 3] > 0.5f) disc(a.x - cs * 1.98, a.y - sn * 1.98, v.h + 0.31 - 1.98 * (v.gx * cs + v.gy * sn), 0.75, 0, rgba(1f, 0.15f, 0.1f, 0.8f, true))
-            if (v.flame > 0) { val len = 0.5 + rnd() * 0.6; for (sd in -1..1 step 2) { val ox = -1.84; val x0 = a.x + cs * ox - sn * 0.17 * sd; val y0 = a.y + sn * ox + cs * 0.17 * sd; val h0 = v.h + 0.36 + ox * (v.gx * cs + v.gy * sn); streak(x0, y0, h0, x0 - cs * len, y0 - sn * len, h0 + 0.02, 0.24, rgba(1f, 0.85f, 0.5f, 0.95f, true), rgba(1f, 0.35f, 0.05f, 0.25f, true), c); disc(x0 - cs * len * 0.35, y0 - sn * len * 0.35, h0, 0.34, 0, rgba(1f, 0.5f, 0.15f, 0.7f, true)) } }
+            if (v.pal[CarModel.LAMP * 4 + 3] > 0.5f) disc(a.x - cs * CarModel.LAMP_X, a.y - sn * CarModel.LAMP_X, v.h + CarModel.LAMP_H - CarModel.LAMP_X * (v.gx * cs + v.gy * sn), 0.75, 0, rgba(1f, 0.15f, 0.1f, 0.8f, true))
+            if (v.flame > 0) { val len = 0.5 + rnd() * 0.6; for (sd in -1..1 step 2) { val ox = CarModel.PIPE_X; val oy = CarModel.pipeY(e.d.team, sd); val x0 = a.x + cs * ox - sn * oy; val y0 = a.y + sn * ox + cs * oy; val h0 = v.h + CarModel.PIPE_H + ox * (v.gx * cs + v.gy * sn); streak(x0, y0, h0, x0 - cs * len, y0 - sn * len, h0 + 0.02, 0.24, rgba(1f, 0.85f, 0.5f, 0.95f, true), rgba(1f, 0.35f, 0.05f, 0.25f, true), c); disc(x0 - cs * len * 0.35, y0 - sn * len * 0.35, h0, 0.34, 0, rgba(1f, 0.5f, 0.15f, 0.7f, true)) } }
         }
         for (k in 0 until S.nPart) {
             val p = S.parts[k]; val a = (p.life / p.max).toFloat()
@@ -278,5 +251,5 @@ class GlWorld(private val gl: Gl) {
         flush()
     }
     private fun rnd() = Math.random()
-    companion object { private const val FX_MAX = 6000; /** これより壊れると翼が取れる */ const val FRONT_OFF = 0.55; const val REAR_OFF = 0.65; /** これより遠い車 [m] はロゴを省く (1 画素より細くなる) */ private const val LOGO_FAR = 130.0 }
+    companion object { private const val FX_MAX = 6000 }
 }

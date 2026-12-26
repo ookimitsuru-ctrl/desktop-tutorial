@@ -15,3 +15,5 @@ android/pcgl/build/
 android/.lwjgl/
 android/safari/build/
 android/proto/build/
+android/touring/build/
+android/dtm/build/

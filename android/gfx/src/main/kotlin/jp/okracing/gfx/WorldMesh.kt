@@ -429,7 +429,7 @@ class WorldMesh(val T: Track, val L: RacingLine, val colors: List<IntArray> = TE
         val a = at(s, dl); val b = at(s, dr); val h = hAt(s, 0.0); val m = mb(STRUCT, a.x, a.y)
         for (p in listOf(a, b)) { m.box(p.x, p.y, p.h, 0.7, 0.7, h - 1.5, h + 7.4, 0xd7dbe0); rectShadow(p.x, p.y, p.h, 0.6, 0.6, 7.2) }
         val c = at(s, (dl + dr) / 2); m.box(c.x, c.y, c.h, 0.9, dr - dl, h + 5.9, h + 7.6, 0x1a1d24, 0x2b303a, true); rectShadow(c.x, c.y, c.h, 0.9, dr - dl, 7.5, 6.0)
-        val word = "FORMULA SIMULATOR"; val px = min(0.13, (dr - dl - 2) / PolyFont.width(word)); val wd = PolyFont.width(word) * px
+        val word = GATE_TITLE; val px = min(0.13, (dr - dl - 2) / PolyFont.width(word)); val wd = PolyFont.width(word) * px
         m.mat = Mat.GLOW
         PolyFont.rects(word) { u0, v0, u1, v1 -> val x0 = at(s, (dl + dr) / 2 - wd / 2 + u0 * px); val x1 = at(s, (dl + dr) / 2 - wd / 2 + u1 * px); val bx = -cos(c.h) * 0.47; val by = -sin(c.h) * 0.47; m.quad(x0.x + bx, x0.y + by, h + 7.35 - v0 * px, x1.x + bx, x1.y + by, h + 7.35 - v0 * px, x1.x + bx, x1.y + by, h + 7.35 - v1 * px, x0.x + bx, x0.y + by, h + 7.35 - v1 * px, 0xf4f6fa) }
         m.mat = Mat.MATTE
@@ -495,7 +495,7 @@ class WorldMesh(val T: Track, val L: RacingLine, val colors: List<IntArray> = TE
             }
         }
     }
-    private val ads = arrayOf(Triple("OK RACING", 0x14254f, 0xffffff), Triple("OK-90", 0xf47a1f, 0xffffff), Triple("VOLKA GP", 0xd21f2b, 0xffd23a), Triple("NORD", 0x1c4fb8, 0xf5d400), Triple("BOREAS", 0x6a2aa6, 0xffffff), Triple("KAMIKAWA", 0x151515, 0xc9a24a), Triple(T.def.short, 0xf2f2f2, 0x14254f), Triple("FORMULA SIMULATOR", 0x2fb3e3, 0xffffff))
+    private val ads = arrayOf(Triple("OK RACING", 0x14254f, 0xffffff), Triple("OK-90", 0xf47a1f, 0xffffff), Triple("VOLKA GP", 0xd21f2b, 0xffd23a), Triple("NORD", 0x1c4fb8, 0xf5d400), Triple("BOREAS", 0x6a2aa6, 0xffffff), Triple("KAMIKAWA", 0x151515, 0xc9a24a), Triple(T.def.short, 0xf2f2f2, 0x14254f), Triple(GATE_TITLE, 0x2fb3e3, 0xffffff))
     /** コース側を向いた広告板 (壁のすぐ外側) */
     private fun board(s: Double, side: Double, k: Int) {
         val i = T.idx(s); val d = side * ((if (side < 0) T.wallL[i] else T.wallR[i]) + 1.25); val p = at(s, d); val (t, bg, fg) = ads[k % ads.size]; val h = hAt(s, d); val m = mb(STRUCT, p.x, p.y)

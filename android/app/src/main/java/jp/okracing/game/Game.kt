@@ -20,7 +20,7 @@ val MODES = linkedMapOf(
     "ta" to ModeInfo("タイムアタック", "TIME ATTACK", "ベストラップに挑戦。ゴーストと競えます。"),
     "train" to ModeInfo("トレーニング", "TRAINING", "お手本ゴーストと目標ギヤ・速度、トレーナーの助言で区間を繰り返し練習。"),
     "quali" to ModeInfo("予選", "QUALIFYING", "アタック3周のベストタイムで決勝グリッドを決定。"),
-    "race" to ModeInfo("決勝", "GRAND PRIX", "20台でのレース。タイヤ摩耗とピット戦略が鍵。"),
+    "race" to ModeInfo("決勝", Brand.RACE_EN, Brand.RACE_NOTE),
 )
 private val TYRE_IDS = listOf("soft", "medium", "hard", "rain")
 private fun f3(v: Double) = String.format(Locale.US, "%.3f", v)
@@ -87,16 +87,17 @@ class Game(context: Context) {
         wear()
         val tl = trackData(store.currentTrack); T = tl.first; line = tl.second
         R = Renderer(T, line)
-        input.onShift = { dir -> onShift(dir) }
-        input.onButton = { id2 -> onButton(id2) }
+        input.onShift = { dir -> if (screen == "opening") endOpening() else onShift(dir) }
+        input.onButton = { id2 -> if (screen == "opening") endOpening() else onButton(id2) }
         startDemo()
         preload()
+        if (Brand.HAS_OPENING) playOpening()
     }
     private fun curDef() = T.def
 
     // ---------------------------------------------------------------- 版 (標準版 / オリジナル版)
     /** 選んでいる版の色を、画面の部品とチームに反映する */
-    private fun wear() { applyVariantColors(pack.original); ui.accent = pack.accent; applyVariantTeams(pack.variant); hud = Hud() }
+    private fun wear() { applyVariantColors(pack.original); ui.accent = pack.accent; applyVariantTeams(pack.variant); Brand.pickCar(store.last().car); hud = Hud() }
     internal fun selectVariant(id: String) {
         val p = packs.first { it.id == id }; packs[0].store.variantId = id
         if (p === pack) return
@@ -166,7 +167,7 @@ class Game(context: Context) {
         val q = store.quali()
         if (mode == "quali" && q != null && q.grid.size == DRIVERS.size) return q.grid
         idx.sortBy { estimateQualiTime(DRIVERS[it], TEAMS[DRIVERS[it].team], cfg.difficulty, 0.0) }
-        val pos = if (mode == "pole") 0 else if (mode == "last") idx.size else 9
+        val pos = if (mode == "pole") 0 else if (mode == "last") idx.size else idx.size / 2
         idx.add(pos, 0)
         return idx
     }
@@ -223,6 +224,7 @@ class Game(context: Context) {
     fun onResumeApp() { audio.setMuted(false); if (audio.ready) audio.init() }
     /** 戻るキー。処理したら true */
     fun back(): Boolean {
+        if (screen == "opening") { endOpening(); return true }
         if (state == "drive") { pause(); return true }
         if (state == "review" && screen == "trainPick") { backToReview(); return true }
         if (state == "pause") { if (screen == "settings") { show("pause", mapOf("mode" to session!!.mode)); return true }; resume(); return true }
@@ -232,6 +234,22 @@ class Game(context: Context) {
         return false
     }
 
+    // ---------------------------------------------------------------- 起動したときの映像
+    internal var opening: Opening? = null; private var titleIdle = 0.0
+    internal fun playOpening() { audio.silence(); opening = null; state = "title"; show("opening") }
+    /** 終わったか、飛ばしたとき: 選択画面へ */
+    private fun endOpening() { opening = null; titleIdle = 0.0; audio.silence(); audio.setVolume(cfg.volume); startDemo(); toTitle() }
+    /** どのキーでも飛ばせる。飛ばしたら true */
+    fun skipOpening(): Boolean { if (screen != "opening") return false; endOpening(); return true }
+    private fun runOpening(ctx: Ctx2D, dt: Double) {
+        val o = opening ?: (Brand.opening(this) ?: return endOpening()).also { opening = it; audio.init() }
+        o.step(dt); if (o.done) { endOpening(); return }
+        if (!drawEnabled) return
+        if (R.ready) R.render(o.session, ViewCfg(effQuality(), false, false), dt) else R.blank()
+        ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0); o.draw(ctx)
+    }
+    /** 選択画面の右上のボタン: 映像をもう一度見る */
+    private fun replayBtn(): Rc { val bw = clamp(w * 0.15, 104.0, 150.0); return Rc(w - safe.r - bw - 12, 10 + safe.t, bw, 32.0) }
     private fun toTitle() { menuStack.clear(); state = "title"; show("title") }
     private fun click() { audio.init(); audio.click() }
     private fun setSetting(k: String, v: Any) {
@@ -243,7 +261,7 @@ class Game(context: Context) {
         session?.let { val c = it.player.car; c.assistTC = s.assist; c.assistABS = s.assist; c.autoShift = s.autoShift; it.env.noDamage = !s.damage }
     }
     private fun setOption(k: String, v: Any) {
-        val l = store.last(); l.set(k, v); store.saveLast(l); optionChanged(k, v)
+        val l = store.last(); l.set(k, v); store.saveLast(l); if (k == "car") Brand.pickCar(v as Int); optionChanged(k, v)
     }
     private fun optionChanged(k: String, v: Any) {
         val S = session ?: return
@@ -381,6 +399,7 @@ class Game(context: Context) {
     fun frame(ctx: Ctx2D, dt0: Double) {
         val dt = min(dt0, 0.1); if (dt <= 0) return
         if (state == "drive" && !R.ready) { waitWorld(ctx, dt); return }
+        if (screen == "opening") { runOpening(ctx, dt); return }
         autotest?.tick(dt)
         val S = session
         ui.pending?.let { ui.pending = null; click(); it() }
@@ -486,6 +505,7 @@ class Game(context: Context) {
 
     // ---------------------------------------------------------------- タッチ
     fun touchDown(id: Int, x: Double, y: Double) {
+        if (screen == "opening") { audio.init(); endOpening(); return }
         if (screen == "title") { titleTap(x, y); return }
         if (screen != null) { if (id == 0) ui.down(x, y); return }
         if (state == "drive") input.down(id, x, y)
@@ -495,7 +515,8 @@ class Game(context: Context) {
     fun touchCancel() { input.cancelAll() }
     /** オープニングのカードを押したら、その版でメニューへ */
     private fun titleTap(x: Double, y: Double) {
-        audio.init(); audio.setVolume(cfg.volume)
+        audio.init(); audio.setVolume(cfg.volume); titleIdle = 0.0
+        if (Brand.HAS_OPENING && replayBtn().has(x, y, 4.0)) { audio.click(); playOpening(); return }
         val k = titleCards().indexOfFirst { it.has(x, y, 6.0) }; if (k < 0) return
         audio.click(); choose(packs[k].id)
     }
@@ -509,7 +530,7 @@ class Game(context: Context) {
         return List(2) { k -> Rc(x + k * (cw + gap), y, cw, ch) }
     }
     private fun titleCars(dt: Double) {
-        titleT += dt
+        titleT += dt; if (Brand.HAS_OPENING) { titleIdle += dt; if (titleIdle > 60) { playOpening(); return } }   // しばらく触らないと、もう一度流す
         R.showroom(titleCards().mapIndexed { k, r ->
             val c = Ctx2D.color(packs[k].accent); val tint = (0xb4 shl 24) or (mixColor("#0b1430", packs[k].accent, 0.22) and 0xffffff)
             Renderer.Stand(r.x, r.y, r.w, r.h - 54, packs[k].colors[0], tint, (0x5c shl 24) or (c and 0xffffff), titleT * 0.42 + (if (k == 0) 0.75 else 2.1))
@@ -520,6 +541,7 @@ class Game(context: Context) {
         drawLogo(ctx, w / 2, h * 0.075 + logo * 0.72 + safe.t * 0.5, logo, accent)
         setFont(ctx, clamp(h * 0.034, 11.0, 17.0), "700"); ctx.fillStyle = "#d6dbe6"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
         ctx.fillText("どちらで走るかを選んでください", w / 2, h * 0.27 - 10)
+        if (Brand.HAS_OPENING) { val b = replayBtn(); ctx.fillStyle = "rgba(9,14,28,0.7)"; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 8.0); ctx.fill(); setFont(ctx, 12.0, "700"); ctx.fillStyle = "#d6dbe6"; ctx.textBaseline = "middle"; ctx.fillText("▶ オープニング", b.x + b.w / 2, b.y + b.h / 2 + 0.5); ctx.textBaseline = "alphabetic" }
         titleCards().forEachIndexed { k, r ->
             val p = packs[k]; val fy = r.y + r.h - 54; val col = Ctx2D.color(p.accent)
             ctx.fillStyle = "rgba(9,14,28,0.94)"; ctx.fillRect(r.x, fy, r.w, 54.0); ctx.fillStyle = col; ctx.fillRect(r.x, fy, r.w, 2.5)
@@ -568,15 +590,17 @@ class Game(context: Context) {
         val weathers = WEATHERS.entries.filter { mode != "train" || it.key != "change" }.map { SegOpt(it.key, it.value.name) }
         val trk = curDef(); val lapsList = listOf(5, 10, 20, trk.fullLaps)
         if (l.laps !in lapsList) { l.laps = 5; store.saveLast(l) }
-        val items = arrayListOf<Item>(Heading("セッティング"), seg("setup", l.setup, setups, "opt"), Heading("タイヤ"), seg("tyre", l.tyre, tyreOpts(true), "opt"), Heading("天候"), seg("weather", l.weather, weathers, "opt"))
+        val items = arrayListOf<Item>()
+        if (Brand.cars.isNotEmpty()) { items.add(Heading("車")); items.add(seg("car", l.car, Brand.cars, "opt")) }
+        items.addAll(listOf(Heading("セッティング"), seg("setup", l.setup, setups, "opt"), Heading("タイヤ"), seg("tyre", l.tyre, tyreOpts(true), "opt"), Heading("天候"), seg("weather", l.weather, weathers, "opt")))
         if (mode == "train") items.addAll(trainOptions(false))
         if (mode == "race") {
             items.add(Heading("周回数")); items.add(seg("laps", l.laps, lapsList.map { n -> SegOpt(n, "${n}周", if (n == trk.fullLaps) "フルディスタンス" else "約${jsRound(n * trk.baseLap * 1.03 / 60)}分") }, "opt"))
-            items.add(Heading("スターティンググリッド")); items.add(seg("gridMode", l.gridMode, listOf(SegOpt("quali", "予選結果", if (q != null) "P${q.pos} スタート" else "未実施 (10番手)"), SegOpt("pole", "ポール"), SegOpt("mid", "10番手"), SegOpt("last", "最後尾")), "opt"))
+            items.add(Heading("スターティンググリッド")); items.add(seg("gridMode", l.gridMode, listOf(SegOpt("quali", "予選結果", if (q != null) "P${q.pos} スタート" else "未実施 (${DRIVERS.size / 2}番手)"), SegOpt("pole", "ポール"), SegOpt("mid", "${DRIVERS.size / 2}番手"), SegOpt("last", "最後尾")), "opt"))
         }
         if (mode == "race" || mode == "quali") { items.add(Heading("ライバルの強さ")); items.add(seg("difficulty", s.difficulty, DIFFICULTY.entries.map { SegOpt(it.key, it.value.name) }, "set")) }
         items.add(Heading("ドライビングアシスト"))
-        items.add(seg("assist", s.assist, listOf(SegOpt(false, "なし (標準)", "ABS・TCS 無しの1990年仕様"), SegOpt(true, "あり", "ホイールロックと空転を抑える")), "set"))
+        items.add(seg("assist", s.assist, listOf(SegOpt(false, "なし (標準)", Brand.ASSIST_OFF), SegOpt(true, "あり", Brand.ASSIST_ON)), "set"))
         items.add(seg("autoShift", s.autoShift, listOf(SegOpt(false, "マニュアル (標準)", "パドルで6速を操作"), SegOpt(true, "オートマチック", "自動変速")), "set"))
         return Screen(MODES[mode]!!.name, "${MODES[mode]!!.en} · ${trk.short}", back = { backScreen() }, right = listOf(HeadBtn("スタート ›", true) { startSession(mode) }), items = items)
     }
@@ -599,10 +623,10 @@ class Game(context: Context) {
         )
         return Screen("設定", "SETTINGS", back = { if (inGame) show("pause", mapOf("mode" to session!!.mode)) else backScreen() }, items = items)
     }
-    private fun howtoScreen() = Screen("操作説明", "HOW TO DRIVE", back = { backScreen() }, items = listOf(
+    private fun howtoScreen() = Screen("操作説明", "HOW TO DRIVE", back = { backScreen() }, items = Brand.HOW_EXTRA.map { HowItem(it.first, C_OR, it.first, it.second) } + listOf(
         HowItem("AUTO", "rgba(255,255,255,0.1)", "ステアリングは自動", "ハンドル操作はありません。マシンは理想の走行ラインを自動でたどり、前の車に追いつくと空いている側へ自動で並びかけます。速く走れるか・抜けるかは、アクセルとブレーキのタイミング次第です。"),
-        HowItem("ACCEL", "#1f8f58", "アクセル (左下パッドの右半分)", "パッドの中央がニュートラル。中央から右へスライドするほど開度が上がります (0〜100%)。低いギアで全開にすると後輪が空転します。じわっと開けるのがコツ。"),
-        HowItem("BRAKE", "#c23a30", "ブレーキ (左下パッドの左半分)", "中央から左へスライドするほど強く効きます。ABSは無いので、速度が落ちてダウンフォースが減ったら踏力を抜かないとタイヤがロックします。速度が高すぎるとコーナーを曲がり切れません。"),
+        HowItem("ACCEL", "#1f8f58", "アクセル (左下パッドの右半分)", "パッドの中央がニュートラル。中央から右へスライドするほど開度が上がります (0〜100%)。" + Brand.HOW_ACCEL),
+        HowItem("BRAKE", "#c23a30", "ブレーキ (左下パッドの左半分)", "中央から左へスライドするほど強く効きます。" + Brand.HOW_BRAKE),
         HowItem("▼ ▲", "rgba(255,255,255,0.1)", "6速パドルシフト (右下)", "左が DOWN、右が UP。回転ランプが青く点滅したらシフトアップ。回転が高すぎるシフトダウンは受け付けません。停止中に1速から DOWN でリバース。"),
         HowItem("PASS", "rgba(255,255,255,0.1)", "追い越し", "コーナーの立ち上がりで早くアクセルを開けて直線で並ぶ、スリップストリームに入る、ブレーキングを遅らせてインに飛び込む — タイミングが良ければ抜けます。"),
         HowItem("TRAIN", "#e8761e", "トレーニングモード", "練習したい区間を選ぶと、その少し手前からお手本と同じ速度でスタート。半透明のお手本ゴーストが理想のラインと速度で先行し、左の目標パネルに、いまの位置でのお手本の速度と最適ギヤが大きく出ます。トレーナーがブレーキ開始点やアクセルのタイミングをその場で声かけし、区間を走り終えるとお手本との差(★1〜5)と改善点を講評。「自動リピート」で何度でも続けて挑戦できます。", "#111"),

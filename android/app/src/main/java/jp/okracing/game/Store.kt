@@ -39,11 +39,11 @@ class Settings(
     companion object { fun from(m: Map<String, Any?>?): Settings { val s = Settings(); m?.forEach { (k, v) -> try { s.set(k, v) } catch (e: Exception) { } }; return s } }
 }
 
-class Last(var track: String, var setup: String = "mid", var tyre: String = "soft", var weather: String = "dry", var laps: Int = 5, var gridMode: String = "quali", var trainSec: Int = 1) {
-    fun toMap(): Map<String, Any?> = linkedMapOf("track" to track, "setup" to setup, "tyre" to tyre, "weather" to weather, "laps" to laps, "gridMode" to gridMode, "trainSec" to trainSec)
+class Last(var track: String, var setup: String = "mid", var tyre: String = "soft", var weather: String = "dry", var laps: Int = 5, var gridMode: String = "quali", var trainSec: Int = 1, var car: Int = 0) {
+    fun toMap(): Map<String, Any?> = linkedMapOf("track" to track, "setup" to setup, "tyre" to tyre, "weather" to weather, "laps" to laps, "gridMode" to gridMode, "trainSec" to trainSec, "car" to car)
     fun set(k: String, v: Any?) {
         when (k) { "track" -> track = v as String; "setup" -> setup = v as String; "tyre" -> tyre = v as String; "weather" -> weather = v as String
-            "laps" -> laps = (v as Number).toInt(); "gridMode" -> gridMode = v as String; "trainSec" -> trainSec = (v as Number).toInt() }
+            "laps" -> laps = (v as Number).toInt(); "gridMode" -> gridMode = v as String; "trainSec" -> trainSec = (v as Number).toInt(); "car" -> car = (v as Number).toInt() }
     }
     fun get(k: String): Any? = toMap()[k]
 }

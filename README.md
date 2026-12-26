@@ -237,6 +237,37 @@ gradle :safari:simcheck   # 走りの計算の検証 41 項目を、変換後の
 
 ブラウザ版はスレッドが 1 つなので、コースの 3D モデルはメニューを出している間に少しずつ作り、走行中は作りません。
 
+## DTM (ツーリングカーのゲーム)
+
+4 チーム 8 台のツーリングカーで、Formula simulator と同じ 6 コースを走る別のゲームです。チーム名・車名・ドライバー名は架空です。
+操作は Formula simulator と同じで、アクセル・ブレーキ・シフトだけ (ハンドルは自動)。車体の横の傾きは小さく、ブレーキで前へ荷重が移って沈み、滑ると自動でカウンターを当てます。
+
+- **Android**: `release/DTM-0.4.apk` (Android 7.0 以上・OpenGL ES 3.0)。Formula simulator とは別のアプリなので、並べて入れられます
+- **ブラウザ**: `gradle :safari:dtm` で、全部入りの 1 枚の HTML (`android/touring/build/DTM.html`) を作ります
+
+起動すると約 40 秒のオープニング映像が流れます。録画ではなく、ゲームの車とコースをその場で走らせて撮っています。画面のタップかキーで飛ばせて、選択画面の「▶ オープニング」でもう一度見られます (60 秒触らないときも流れます)。
+
+コース・レース進行・自動運転・描画・画面・音は Formula simulator と同じソースで、車ごとに違う次のファイルだけを差し替えて組み立てます。
+
+| Formula simulator | DTM (`android/touring/src/game/`) | 内容 |
+|---|---|---|
+| `core/Physics.kt` | `core/DtmPhysics.kt` | 走りの計算 (4 輪の荷重移動・ロール・前のめり・ドリフト) |
+| `core/Teams.kt` | `core/DtmTeams.kt` | チームとドライバー、遊ぶ人が選んだ車 |
+| `gfx/CarModel.kt` `CarDraw.kt` | `gfx/DtmCarModel.kt` `DtmCarDraw.kt` | 車の形と描き方 |
+| `game/Brand.kt` | `game/DtmBrand.kt` | ロゴ・説明文・車の選択肢 |
+| (なし) | `game/DtmOpening.kt` | 起動したときに流れるオープニング映像 |
+
+車の形は `android/touring/src/main/` の `Makers.kt` (4 車種の寸法・色・番号) と `TouringCar.kt` `Solid.kt` (ポリゴンの組み立て) が作り、`Bake.kt` がゲーム用のデータ `cars.bin` に詰めます。端末では広げるだけです。
+
+```
+cd android
+gradle :dtm:assembleRelease   # Android のアプリ
+gradle :safari:dtm            # ブラウザで遊べる 1 枚の HTML
+gradle :touring:viewer        # 車を回して見るページ touring/build/viewer.html
+gradle :touring:drive         # 走りの検証 (-Pargs="flat lap player race" で選ぶ)
+gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の確認
+```
+
 ## 富士スピードウェイのデータ
 
 提供されたコース図(画像)から `tools/build-fuji.py` で生成しています。

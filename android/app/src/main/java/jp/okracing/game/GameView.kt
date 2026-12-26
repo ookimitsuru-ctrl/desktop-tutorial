@@ -169,8 +169,8 @@ class GameView(context: Context, private val game: Game) : FrameLayout(context) 
     // ---- 操作 ----
     // 画面のスレッドがゲームの 1 コマを待って止まらないように、操作は列に入れておき、次のコマの最初にまとめて渡す
     private val inbox = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
-    /** 戻るキー。オープニングでは false (アプリを閉じる) */
-    fun back(): Boolean { if (game.state == "title") return false; inbox.add { game.back() }; return true }
+    /** 戻るキー。タイトルでは false (アプリを閉じる) */
+    fun back(): Boolean { if (game.state == "title" && game.screen != "opening") return false; inbox.add { game.back() }; return true }
     private fun drainInput() { while (true) (inbox.poll() ?: return)() }
 
     // ---- タッチ (dp 座標に直してゲームへ) ----
@@ -196,8 +196,10 @@ class GameView(context: Context, private val game: Game) : FrameLayout(context) 
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_X -> if (first) inbox.add { inp.shiftKey(-1) }
             KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_BUTTON_Y -> if (first) inbox.add { inp.onButton?.invoke("cam") }
             KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START -> if (first) inbox.add { inp.onButton?.invoke("pause") }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {}
             else -> return false
         }
+        if (first) inbox.add { game.skipOpening() }
         return true
     }
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {

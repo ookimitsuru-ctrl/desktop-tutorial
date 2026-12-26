@@ -26,7 +26,7 @@ class TrackDef(val raw: Map<String, Any?>) {
     val park = raw.o("park")
     val boards: List<DoubleArray> = raw.a("boards")!!.map { p -> p.arr().map { it.num() }.toDoubleArray() }
     val train = raw.a("train")!!.map { val m = it.obj(); TrainSec(m.s("id"), m.s("name"), m.s("short"), m.d("n0", -1.0), m.d("n1", -1.0)) }
-    val fullLaps = raw.i("fullLaps"); val baseLap = raw.d("baseLap")
+    val fullLaps = raw.i("fullLaps"); val baseLap = baseLapOf(id, raw.d("baseLap"))
     val bumps: List<DoubleArray>? = raw.a("bumps")?.map { p -> p.arr().map { it.num() }.toDoubleArray() }
 
     companion object {
