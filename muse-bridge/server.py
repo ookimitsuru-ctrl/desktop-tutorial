@@ -25,14 +25,14 @@ PORT = int(os.environ.get("MUSE_BRIDGE_PORT", "8765"))
 TOKEN = os.environ.get("MUSE_BRIDGE_TOKEN", "")
 HOSTS = [h.strip() for h in os.environ.get("MUSE_BRIDGE_HOSTS", "").split(",") if h.strip()]
 MAX_PROMPT_CHARS = 100_000
-MAX_TOKENS = 8192
+MAX_TOKENS = 32768
 
 mcp = MCPServer("mac-local-llm")
 slot = asyncio.Semaphore(1)  # 他の用途と共有する LLM を占有しないよう、同時に 1 件
 
 
 @mcp.tool()
-async def ask_local_llm(prompt: str, system: str = "", max_tokens: int = 2048) -> str:
+async def ask_local_llm(prompt: str, system: str = "", max_tokens: int = 8192) -> str:
     """ユーザーの Mac で動いているローカル LLM に質問し、回答の文章を返す。"""
     if len(prompt) + len(system) > MAX_PROMPT_CHARS:
         raise ValueError(f"入力が長すぎます(上限 {MAX_PROMPT_CHARS} 文字)")
