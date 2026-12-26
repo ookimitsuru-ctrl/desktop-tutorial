@@ -7,7 +7,7 @@ plugins { id 'base' }
 configurations { kc; stdlibJs { transitive = false; attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'kotlin-runtime')) } } }
 dependencies { kc 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.0.21'; stdlibJs 'org.jetbrains.kotlin:kotlin-stdlib-js:2.0.21' }
 def core = fileTree('../core/src/main/kotlin') { include '**/*.kt' }
-def shared = ['Brand', 'Game', 'GameAudio', 'Hud', 'Input', 'Renderer', 'Store', 'Ui', 'AutoTest'].collect { file("../app/src/main/java/jp/okracing/game/${it}.kt") }
+def shared = ['Brand', 'Opening', 'Game', 'GameAudio', 'Hud', 'Input', 'Renderer', 'Store', 'Ui', 'AutoTest'].collect { file("../app/src/main/java/jp/okracing/game/${it}.kt") }
 def gameSrc = files(core.matching { exclude '**/SimCheck.kt' }, fileTree('../gfx/src/main/kotlin') { include '**/*.kt' }, shared, fileTree('src/shim'), fileTree('src/main'))
 // DTM (touring/): 同じソースのうち、車ごとに違うファイルだけを差し替える
 def dtmSrc = files(core.matching { exclude '**/SimCheck.kt', '**/core/Physics.kt', '**/core/Teams.kt' }, fileTree('../gfx/src/main/kotlin') { include '**/*.kt'; exclude '**/CarModel.kt', '**/CarDraw.kt' }, shared.findAll { it.name != 'Brand.kt' }, fileTree('src/shim'), fileTree('src/main'), fileTree('../touring/src/game/kotlin'), fileTree('../touring/src/js'))

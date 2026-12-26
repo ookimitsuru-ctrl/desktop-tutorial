@@ -62,7 +62,7 @@ internal class CarDraw(private val w: GlWorld, private val gl: Gl) {
         private fun String.swap(a: String, b: String): String { check(a in this) { "シェーダーの差し替え先がない: $a" }; return replace(a, b) }
         // コースと同じシェーダーを、法線をなめらかにつなぎ、ランプとブレーキディスクの色を変えられるようにして使う
         private val VS = Shaders.meshVs(false).swap("flat out vec3 v_n", "out vec3 v_n").swap("uniform mat4 u_model;", "uniform mat4 u_model; uniform vec4 u_tint; uniform float u_brake, u_hot;")
-            .swap("v_c = vec4(a_col.rgb, 0.0);", "v_c = vec4(a_col.rgb, 0.0); if (v_m == 9) { v_m = 7; v_c = mix(v_c, vec4(1.0, 0.14, 0.07, 0.9), u_brake); } else if (v_m == 10) { v_m = 0; v_c = mix(v_c, vec4(1.0, 0.42, 0.10, 1.0), u_hot); } v_c = mix(v_c, vec4(u_tint.rgb, 0.35), u_tint.a);")
+            .swap("v_c = vec4(a_col.rgb, 0.0);", "v_c = vec4(a_col.rgb, 0.0); if (v_m == 9) { v_m = 0; v_c = mix(v_c, vec4(1.0, 0.14, 0.07, 0.9), u_brake); } else if (v_m == 10) { v_m = 0; v_c = mix(v_c, vec4(1.0, 0.42, 0.10, 1.0), u_hot); } v_c = mix(v_c, vec4(u_tint.rgb, 0.35), u_tint.a);")
         private val FS = Shaders.meshFs.swap("flat in vec3 v_n", "in vec3 v_n").swap("u_alpha;", "u_alpha, u_side;").swap("if (dot(n, V) < 0.0) n = -n;", "if (gl_FrontFacing != (u_side > 0.0)) n = -n;")
     }
 }

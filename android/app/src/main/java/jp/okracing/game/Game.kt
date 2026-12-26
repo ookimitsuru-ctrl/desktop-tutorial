@@ -87,10 +87,11 @@ class Game(context: Context) {
         wear()
         val tl = trackData(store.currentTrack); T = tl.first; line = tl.second
         R = Renderer(T, line)
-        input.onShift = { dir -> onShift(dir) }
-        input.onButton = { id2 -> onButton(id2) }
+        input.onShift = { dir -> if (screen == "opening") endOpening() else onShift(dir) }
+        input.onButton = { id2 -> if (screen == "opening") endOpening() else onButton(id2) }
         startDemo()
         preload()
+        if (Brand.HAS_OPENING) playOpening()
     }
     private fun curDef() = T.def
 
@@ -223,6 +224,7 @@ class Game(context: Context) {
     fun onResumeApp() { audio.setMuted(false); if (audio.ready) audio.init() }
     /** 戻るキー。処理したら true */
     fun back(): Boolean {
+        if (screen == "opening") { endOpening(); return true }
         if (state == "drive") { pause(); return true }
         if (state == "review" && screen == "trainPick") { backToReview(); return true }
         if (state == "pause") { if (screen == "settings") { show("pause", mapOf("mode" to session!!.mode)); return true }; resume(); return true }
@@ -232,6 +234,22 @@ class Game(context: Context) {
         return false
     }
 
+    // ---------------------------------------------------------------- 起動したときの映像
+    internal var opening: Opening? = null; private var titleIdle = 0.0
+    internal fun playOpening() { audio.silence(); opening = null; state = "title"; show("opening") }
+    /** 終わったか、飛ばしたとき: 選択画面へ */
+    private fun endOpening() { opening = null; titleIdle = 0.0; audio.silence(); audio.setVolume(cfg.volume); startDemo(); toTitle() }
+    /** どのキーでも飛ばせる。飛ばしたら true */
+    fun skipOpening(): Boolean { if (screen != "opening") return false; endOpening(); return true }
+    private fun runOpening(ctx: Ctx2D, dt: Double) {
+        val o = opening ?: (Brand.opening(this) ?: return endOpening()).also { opening = it; audio.init() }
+        o.step(dt); if (o.done) { endOpening(); return }
+        if (!drawEnabled) return
+        if (R.ready) R.render(o.session, ViewCfg(effQuality(), false, false), dt) else R.blank()
+        ctx.setTransform(dpr, 0.0, 0.0, dpr, 0.0, 0.0); o.draw(ctx)
+    }
+    /** 選択画面の右上のボタン: 映像をもう一度見る */
+    private fun replayBtn(): Rc { val bw = clamp(w * 0.15, 104.0, 150.0); return Rc(w - safe.r - bw - 12, 10 + safe.t, bw, 32.0) }
     private fun toTitle() { menuStack.clear(); state = "title"; show("title") }
     private fun click() { audio.init(); audio.click() }
     private fun setSetting(k: String, v: Any) {
@@ -381,6 +399,7 @@ class Game(context: Context) {
     fun frame(ctx: Ctx2D, dt0: Double) {
         val dt = min(dt0, 0.1); if (dt <= 0) return
         if (state == "drive" && !R.ready) { waitWorld(ctx, dt); return }
+        if (screen == "opening") { runOpening(ctx, dt); return }
         autotest?.tick(dt)
         val S = session
         ui.pending?.let { ui.pending = null; click(); it() }
@@ -486,6 +505,7 @@ class Game(context: Context) {
 
     // ---------------------------------------------------------------- タッチ
     fun touchDown(id: Int, x: Double, y: Double) {
+        if (screen == "opening") { audio.init(); endOpening(); return }
         if (screen == "title") { titleTap(x, y); return }
         if (screen != null) { if (id == 0) ui.down(x, y); return }
         if (state == "drive") input.down(id, x, y)
@@ -495,7 +515,8 @@ class Game(context: Context) {
     fun touchCancel() { input.cancelAll() }
     /** オープニングのカードを押したら、その版でメニューへ */
     private fun titleTap(x: Double, y: Double) {
-        audio.init(); audio.setVolume(cfg.volume)
+        audio.init(); audio.setVolume(cfg.volume); titleIdle = 0.0
+        if (Brand.HAS_OPENING && replayBtn().has(x, y, 4.0)) { audio.click(); playOpening(); return }
         val k = titleCards().indexOfFirst { it.has(x, y, 6.0) }; if (k < 0) return
         audio.click(); choose(packs[k].id)
     }
@@ -509,7 +530,7 @@ class Game(context: Context) {
         return List(2) { k -> Rc(x + k * (cw + gap), y, cw, ch) }
     }
     private fun titleCars(dt: Double) {
-        titleT += dt
+        titleT += dt; if (Brand.HAS_OPENING) { titleIdle += dt; if (titleIdle > 60) { playOpening(); return } }   // しばらく触らないと、もう一度流す
         R.showroom(titleCards().mapIndexed { k, r ->
             val c = Ctx2D.color(packs[k].accent); val tint = (0xb4 shl 24) or (mixColor("#0b1430", packs[k].accent, 0.22) and 0xffffff)
             Renderer.Stand(r.x, r.y, r.w, r.h - 54, packs[k].colors[0], tint, (0x5c shl 24) or (c and 0xffffff), titleT * 0.42 + (if (k == 0) 0.75 else 2.1))
@@ -520,6 +541,7 @@ class Game(context: Context) {
         drawLogo(ctx, w / 2, h * 0.075 + logo * 0.72 + safe.t * 0.5, logo, accent)
         setFont(ctx, clamp(h * 0.034, 11.0, 17.0), "700"); ctx.fillStyle = "#d6dbe6"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
         ctx.fillText("どちらで走るかを選んでください", w / 2, h * 0.27 - 10)
+        if (Brand.HAS_OPENING) { val b = replayBtn(); ctx.fillStyle = "rgba(9,14,28,0.7)"; ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 8.0); ctx.fill(); setFont(ctx, 12.0, "700"); ctx.fillStyle = "#d6dbe6"; ctx.textBaseline = "middle"; ctx.fillText("▶ オープニング", b.x + b.w / 2, b.y + b.h / 2 + 0.5); ctx.textBaseline = "alphabetic" }
         titleCards().forEachIndexed { k, r ->
             val p = packs[k]; val fy = r.y + r.h - 54; val col = Ctx2D.color(p.accent)
             ctx.fillStyle = "rgba(9,14,28,0.94)"; ctx.fillRect(r.x, fy, r.w, 54.0); ctx.fillStyle = col; ctx.fillRect(r.x, fy, r.w, 2.5)

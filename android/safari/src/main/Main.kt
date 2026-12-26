@@ -89,6 +89,7 @@ class App(private val params: dynamic) {
         guard { if (on) { game.onResumeApp(); layout(); keepAwake() } else { game.touchCancel(); game.onPauseApp(); game.autotest?.flush(true) } }
     }
     private fun key(code: String, down: Boolean, repeat: Boolean): Boolean {
+        if (down && !repeat && game.skipOpening()) return true
         val i = game.input; val first = down && !repeat
         when (code) {
             "ArrowUp", "KeyW" -> i.kUp = down
@@ -160,6 +161,9 @@ private var app: App? = null
     fun go(track: String, mode: String, view: String) { val g = a.game; g.autoLoadTrack(track); g.store.saveSettings(g.store.settings().also { it.view = view }); g.startSession(mode) }
     fun quality(q: String) { val g = a.game; g.store.saveSettings(g.store.settings().also { it.quality = q }); g.cfg.quality = q; g.onResolution?.invoke() }
     fun choose(id: String) = a.game.choose(id)
+    /** 起動したときの映像を頭から流す / いまの様子 */
+    fun opening(track: String) { a.game.autoLoadTrack(track); a.game.playOpening() }
+    fun shot(): String = a.game.opening?.info ?: "-"
     fun open(name: String) = a.game.show(name)
     /** 自動運転で sec 秒ぶん、描かずに進める */
     fun skip(sec: Double) { val g = a.game; g.drawEnabled = false; var t = 0.0; while (t < sec) { drive(); g.frame(Ctx2D(OffCanvas(2, 2).ctx.c), 1.0 / 60); t += 1.0 / 60 }; g.drawEnabled = true }

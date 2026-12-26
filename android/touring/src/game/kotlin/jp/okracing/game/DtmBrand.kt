@@ -13,6 +13,8 @@ object Brand {
     /** 遊ぶ人が乗る車: 4 チーム × 2 台。左から lineup の順番と同じ */
     val cars = List(8) { k -> val d = lineup(k)[0]; SegOpt(k, TEAMS[d.team].name, "No.${d.no}") }
     fun pickCar(k: Int) { DRIVERS = lineup(k) }
+    const val HAS_OPENING = true
+    fun opening(g: Game): Opening? = DtmOpening(g)
     /** タイトルのカードで見せる車: 1 枚目は選んでいる車、2 枚目は 2 つ隣のチームの車 */
     fun standCar(k: Int): DriverInfo = if (k == 0) DRIVERS[0] else DRIVERS.first { it.team == (DRIVERS[0].team + 2) % 4 }
 }

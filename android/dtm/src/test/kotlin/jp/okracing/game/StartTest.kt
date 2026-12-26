@@ -21,6 +21,11 @@ import java.io.FileOutputStream
         val hud = Bitmap.createBitmap(1688, 780, Bitmap.Config.ARGB_8888); val ctx = Ctx2D(Canvas(hud)); val g = Game(RuntimeEnvironment.getApplication()).also { it.resize(844.0, 390.0, 2.0, Safe()) }
         fun frames(n: Int, f: () -> Unit = {}) { for (k in 0 until n) { f(); hud.eraseColor(0); g.frame(ctx, 1.0 / 60) } }
         fun save(n: String) { val d = File(System.getProperty("shotDir")!!).also { it.mkdirs() }; FileOutputStream(File(d, "$n.png")).use { hud.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        // 起動すると映像が流れ、最後まで見ると選択画面に出る。どのキーでも飛ばせる
+        assertEquals("opening", g.screen); var n = 0
+        while (g.screen == "opening" && n < 60 * 60) { frames(1); n++; if (n % 180 == 90) save("opening-%04d".format(n)) }
+        println("映像 ${n / 60.0} 秒"); assertEquals("title", g.screen); assertTrue(n in 60 * 30..60 * 45)
+        g.playOpening(); frames(30); assertTrue(g.skipOpening()); assertFalse(g.skipOpening()); assertEquals("title", g.screen)
         frames(5); save("title")
         for ((k, p) in g.packs.withIndex()) for ((q, d) in p.defs.withIndex()) {
             val car = k * 3 + q; g.choose(p.id); g.autoLoadTrack(d.id); Brand.pickCar(car); g.startSession("race"); val s = g.session!!; val c = s.player.car; c.autoShift = true; val drv = Driver(c, s.T, s.line, skill = 0.9)

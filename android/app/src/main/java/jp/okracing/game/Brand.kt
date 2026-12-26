@@ -15,6 +15,9 @@ object Brand {
     /** 走る前に選べる車 (選べないゲームでは空) */
     val cars = listOf<SegOpt>()
     fun pickCar(k: Int) { }
+    /** 起動したときの映像 (このゲームにはない) */
+    const val HAS_OPENING = false
+    fun opening(g: Game): Opening? = null
     /** タイトルの k 枚目のカードで見せる車 */
     fun standCar(k: Int) = DRIVERS[0]
 }
