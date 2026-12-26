@@ -237,7 +237,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         val mx = side0 - .16; val mh = k.shoulder(mx) + .075; m.mat = Mat.MATTE; m.c = TRIM; m.box(mx, k.cabW + .02, mh - .03, .06, .16, .035)
         m.mat = Mat.PAINT; m.c = mark; m.box(mx + .01, k.cabW + .165, mh + .015, .10, .19, .12, .75, .92, -.012); m.mat = Mat.GLASS; m.c = 0x9fb0bc; m.box(mx - .045, k.cabW + .165, mh + .01, .006, .165, .09)
         // ワイパー・牽引フック
-        m.mat = Mat.MATTE; m.c = BLACK; m.rod(p(k.ws0 - .01, .10, deck(k.ws0, .1) + .03), p(k.ws0 - .30, .16, mix(deck(k.ws0, .1), k.roof, .52)), .008, 4)
+        m.mat = Mat.MATTE; m.c = BLACK; run { val x = k.ws0 - .075; m.rod(p(k.ws0 + .01, .08, deck(k.ws0, .08) + .02), p(x, .56, deck(x, .56) + .03), .008, 4) }   // 窓の下に寝かせる (車載カメラの邪魔をしない)
         m.mat = Mat.PAINT; m.c = 0xe02020; m.box(k.front + .005 - k.bow * (.40 / (k.halfW * .78)).pow(2), .40, .30, .05, .022, .045); m.box(k.rear - .012 - BUMPER, .40, .43, .05, .022, .045)
         m.smooth(30.0, from)
     }
@@ -270,6 +270,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
     private fun interior() {
         m.part = IN; val from = m.t.size; m.mat = Mat.MATTE; m.c = 0x1c1e22; val b = k.shoulder(0.0)
         m.quad(p(k.ws0, 0.0, b - .10), p(k.ws0, k.cabW, b - .10), p(.52, k.cabW, b - .03), p(.52, 0.0, b - .03)); m.quad(p(.52, 0.0, b - .03), p(.52, k.cabW, b - .03), p(.50, k.cabW, .3), p(.50, 0.0, .3))   // 計器盤
+        for (i in 0 until 4) { val c = cab[i]; val d = cab[i + 1]; m.quad(p(c.x0 - .005, c.y0, b - .13), p(d.x0 - .005, d.y0, b - .13), p(d.x0 - .005, d.y0, deck(d.x0, d.y0) - .012), p(c.x0 - .005, c.y0, deck(c.x0, c.y0) - .012)) }   // 計器盤の奥の壁
         m.quad(p(.55, 0.0, .3), p(.55, k.cabW, .3), p(k.rw0, k.cabW, .3), p(k.rw0, 0.0, .3)); m.quad(p(k.rw1 + .05, 0.0, .3), p(k.rw1 + .05, k.cabW, .3), p(k.rw1 - .02, k.cabW, b - .05), p(k.rw1 - .02, 0.0, b - .05)); m.quad(p(k.rw1 - .02, 0.0, b - .05), p(k.rw1 - .02, k.cabW, b - .05), p(k.rw0, k.cabW, b - .02), p(k.rw0, 0.0, b - .02))
         for (h in listOf(.3)) m.quad(p(.55, k.cabW - .03, h), p(k.rw1, k.cabW - .03, h), p(k.rw1, k.cabW - .03, b + .01), p(.55, k.cabW - .03, b + .01))
         // ロールケージ

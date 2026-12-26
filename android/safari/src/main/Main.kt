@@ -164,6 +164,10 @@ private var app: App? = null
     /** 起動したときの映像を頭から流す / いまの様子 */
     fun opening(track: String) { a.game.autoLoadTrack(track); a.game.playOpening() }
     fun shot(): String = a.game.opening?.info ?: "-"
+    /** 車を選ぶ (0〜7) */
+    fun pick(k: Int) { val s = a.game.store; val l = s.last(); l.set("car", k); s.saveLast(l); Brand.pickCar(k) }
+    /** 踏み具合を直接入れて、描かずに進める */
+    fun press(thr: Double, brk: Double, sec: Double) { val g = a.game; g.drawEnabled = false; g.input.padThr = thr; g.input.padBrk = brk; for (i in 0 until (sec * 60).toInt()) g.frame(Ctx2D(OffCanvas(2, 2).ctx.c), 1.0 / 60); g.drawEnabled = true }
     fun open(name: String) = a.game.show(name)
     /** 自動運転で sec 秒ぶん、描かずに進める */
     fun skip(sec: Double) { val g = a.game; g.drawEnabled = false; var t = 0.0; while (t < sec) { drive(); g.frame(Ctx2D(OffCanvas(2, 2).ctx.c), 1.0 / 60); t += 1.0 / 60 }; g.drawEnabled = true }

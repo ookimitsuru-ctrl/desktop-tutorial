@@ -15,7 +15,8 @@ object CarModel {
     /** 排気管: BRENNER と KRONBERG は左に 2 本、ほかは左右に 1 本ずつ */
     fun pipeY(team: Int, side: Int) = if (team < 2) -0.45 + 0.05 * side else 0.47 * side
     /** 車載カメラ: 運転席 (左ハンドル) */
-    const val EYE_X = 0.16; const val EYE_Y = -0.33; const val EYE_H = 1.10
+    // 前の窓の上には車名の帯と屋根があるので、それが頭の後ろへ来るところまで前に出す (4 車種とも。ブレーキで前が沈んでも空と景色が隠れない)
+    const val EYE_X = OFF + 0.54; const val EYE_Y = -0.33; const val EYE_H = 1.04
     /** [前後位置, 左右位置, 半径, 幅, 操舵するか] 前左・前右・後左・後右 (タイヤ痕や煙の場所) */
     val WHEELS = arrayOf(doubleArrayOf(CAR.a, -0.77, CAR.rw, 0.25, 1.0), doubleArrayOf(CAR.a, 0.77, CAR.rw, 0.25, 1.0), doubleArrayOf(-CAR.b, -0.77, CAR.rw, 0.25, 0.0), doubleArrayOf(-CAR.b, 0.77, CAR.rw, 0.25, 0.0))
 

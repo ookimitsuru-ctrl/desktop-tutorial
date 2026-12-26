@@ -1,6 +1,7 @@
 package jp.okracing.touring
 
 import jp.okracing.core.*
+import jp.okracing.gfx.CarModel
 import kotlin.math.*
 
 /** コース名を入れると、大きく滑る前の動きを書き出す */
@@ -11,8 +12,31 @@ private fun check(n: String, v: Double, lo: Double, hi: Double, u: String) { val
 /** 走りの検証。引数: flat 平らな場所での荷重・ロール・ドリフト / lap 全コースを 1 周 / race 全コースで決勝 / player 遊ぶ人のようなアクセル操作 (いくつでも) */
 fun main(a: Array<String>) {
     val w = a.toSet().ifEmpty { setOf("flat", "lap", "race", "player") }; val defs = listOf("main", "original").flatMap { loadDefs(it) }
-    if ("flat" in w) flat(); if ("lap" in w) defs.parallelStream().forEach { lap(it) }; if ("player" in w) defs.parallelStream().forEach { player(it) }; if ("race" in w) defs.forEach { race(it) }
+    if ("flat" in w) { flat(); board() }; if ("lap" in w) defs.parallelStream().forEach { lap(it) }; if ("player" in w) defs.parallelStream().forEach { player(it) }; if ("race" in w) defs.forEach { race(it) }
     if (bad > 0) { println("不合格 $bad 項目"); kotlin.system.exitProcess(1) }; println("すべて合格")
+}
+
+/** 車載カメラの前と上 (左右 25 度、水平の少し上から 36 度) を、自分の車がふさいでいないか。前に大きく沈んだときも見る */
+private fun board() {
+    for (k in Makers.all) for (no in 0..1) {
+        val ts = TouringCar(k, no).build().body.t.filter { it.layer != Layer.GLASS }; var hit = 0
+        for (p in doubleArrayOf(-.05, 0.0, .06)) {
+            val x0 = CarModel.EYE_X - CarModel.OFF + .2 * p; val h = CarModel.EYE_H + p * x0; val x = x0 - p * h   // 傾いた車体から見た目の位置
+            for (yaw in -25..25 step 5) for (up in 2..36 step 2) {
+                val c = cos(up / deg); val d = doubleArrayOf(c * cos(yaw / deg) - p * sin(up / deg), c * sin(yaw / deg), sin(up / deg) + p * c * cos(yaw / deg))
+                if (ts.any { t -> ray(t.v, x, CarModel.EYE_Y, h, d) }) hit++
+            }
+        }
+        check("車載カメラをふさぐ向き ${k.name} ${k.no[no]}", hit.toDouble(), 0.0, 0.0, "本")
+    }
+}
+/** 目から向き d へ、近すぎて描かれない 0.12m より先で三角形に当たるか */
+private fun ray(v: DoubleArray, x: Double, y: Double, h: Double, d: DoubleArray): Boolean {
+    val a = doubleArrayOf(v[6] - v[0], v[7] - v[1], v[8] - v[2]); val b = doubleArrayOf(v[12] - v[0], v[13] - v[1], v[14] - v[2])
+    val q0 = d[1] * b[2] - d[2] * b[1]; val q1 = d[2] * b[0] - d[0] * b[2]; val q2 = d[0] * b[1] - d[1] * b[0]; val det = a[0] * q0 + a[1] * q1 + a[2] * q2; if (abs(det) < 1e-12) return false
+    val s0 = x - v[0]; val s1 = y - v[1]; val s2 = h - v[2]; val u = (s0 * q0 + s1 * q1 + s2 * q2) / det; if (u < 0 || u > 1) return false
+    val r0 = s1 * a[2] - s2 * a[1]; val r1 = s2 * a[0] - s0 * a[2]; val r2 = s0 * a[1] - s1 * a[0]; val w = (d[0] * r0 + d[1] * r1 + d[2] * r2) / det; if (w < 0 || u + w > 1) return false
+    return (b[0] * r0 + b[1] * r1 + b[2] * r2) / det * d[0] > .12
 }
 
 private fun flat() {

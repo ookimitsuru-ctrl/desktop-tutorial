@@ -37,39 +37,6 @@ if (typeof Array.prototype.fill === 'undefined') {
     Object.defineProperty(TypedArray.prototype, 'fill', {value: Array.prototype.fill});
   }
 });
-if (typeof Math.tanh === 'undefined') {
-  var epsilon = 2.220446049250313E-16;
-  var taylor_2_bound = Math.sqrt(epsilon);
-  var taylor_n_bound = Math.sqrt(taylor_2_bound);
-  Math.tanh = function (x) {
-    if (Math.abs(x) < taylor_n_bound) {
-      var result = x;
-      if (Math.abs(x) > taylor_2_bound) {
-        result -= x * x * x / 3;
-      }
-      return result;
-    } else {
-      var a = Math.exp(+x), b = Math.exp(-x);
-      return a === Infinity ? 1 : b === Infinity ? -1 : (a - b) / (a + b);
-    }
-  };
-}
-if (typeof Math.log10 === 'undefined') {
-  Math.log10 = function (x) {
-    return Math.log(x) * Math.LOG10E;
-  };
-}
-if (typeof Math.clz32 === 'undefined') {
-  Math.clz32 = function (log, LN2) {
-    return function (x) {
-      var asUint = x >>> 0;
-      if (asUint === 0) {
-        return 32;
-      }
-      return 31 - (log(asUint) / LN2 | 0) | 0; // the "| 0" acts like math.floor
-    };
-  }(Math.log, Math.LN2);
-}
 if (typeof Math.hypot === 'undefined') {
   Math.hypot = function () {
     var y = 0;
@@ -91,6 +58,39 @@ if (typeof Math.sign === 'undefined') {
     }
     return x > 0 ? 1 : -1;
   };
+}
+if (typeof Math.log10 === 'undefined') {
+  Math.log10 = function (x) {
+    return Math.log(x) * Math.LOG10E;
+  };
+}
+if (typeof Math.tanh === 'undefined') {
+  var epsilon = 2.220446049250313E-16;
+  var taylor_2_bound = Math.sqrt(epsilon);
+  var taylor_n_bound = Math.sqrt(taylor_2_bound);
+  Math.tanh = function (x) {
+    if (Math.abs(x) < taylor_n_bound) {
+      var result = x;
+      if (Math.abs(x) > taylor_2_bound) {
+        result -= x * x * x / 3;
+      }
+      return result;
+    } else {
+      var a = Math.exp(+x), b = Math.exp(-x);
+      return a === Infinity ? 1 : b === Infinity ? -1 : (a - b) / (a + b);
+    }
+  };
+}
+if (typeof Math.clz32 === 'undefined') {
+  Math.clz32 = function (log, LN2) {
+    return function (x) {
+      var asUint = x >>> 0;
+      if (asUint === 0) {
+        return 32;
+      }
+      return 31 - (log(asUint) / LN2 | 0) | 0; // the "| 0" acts like math.floor
+    };
+  }(Math.log, Math.LN2);
 }
 if (typeof String.prototype.startsWith === 'undefined') {
   Object.defineProperty(String.prototype, 'startsWith', {value: function (searchString, position) {
@@ -16736,6 +16736,29 @@ var fs = function (_) {
       var tmp0_safe_receiver = this.j2o_1.r2o_1.en_1;
       var tmp1_elvis_lhs = tmp0_safe_receiver == null ? null : tmp0_safe_receiver.g2p();
       return tmp1_elvis_lhs == null ? '-' : tmp1_elvis_lhs;
+    }
+    pick(k) {
+      var s = this.j2o_1.r2o_1.l18();
+      var l = s.e17();
+      l.x1b('car', k);
+      s.n18(l);
+      Brand_getInstance().l14(k);
+    }
+    press(thr, brk, sec) {
+      var g = this.j2o_1.r2o_1;
+      g.hn_1 = false;
+      g.sl_1.rw_1 = thr;
+      g.sl_1.sw_1 = brk;
+      var inductionVariable = 0;
+      var last = numberToInt(sec * 60);
+      if (inductionVariable < last)
+        do {
+          var i = inductionVariable;
+          inductionVariable = inductionVariable + 1 | 0;
+          g.u1k(new Ctx2D((new OffCanvas(2, 2)).v1x_1.m13_1), 1.0 / 60);
+        }
+         while (inductionVariable < last);
+      g.hn_1 = true;
     }
     open(name) {
       return this.j2o_1.r2o_1.e1b(name);
