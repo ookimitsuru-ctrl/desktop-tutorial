@@ -54,7 +54,11 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         Lev(.095, false, .05, .035, .10, .85), if (far) null else Lev(.17, false, .0, .012, .03, 1.0), Lev(.40, false, .0, .0, .0, 1.0), Lev(.44, false, .045, .003, .04, 1.0),
         Lev(.42, true, .05 + k.rake * .3, .0, .045 + k.tail * .3, mix(.75, 1.0, k.boxy)), if (far) null else Lev(.60, true, .055 + k.rake * .5, .003, .05 + k.tail * .5, mix(.45, .95, k.boxy)),
         Lev(.68, true, .06 + k.rake * .6, .006, .05 + k.tail * .6, mix(.32, .10, k.boxy)), if (far) null else Lev(.90, true, .075 + k.rake * .85, .018, .055 + k.tail * .9, .0), Lev(1.0, true, .11 + k.rake, .055, .085 + k.tail, .0))
-    private fun wall(o: Out, l: Lev): DoubleArray { val hs = k.shoulder(o.x); return p(o.x - l.f * o.f + l.r * o.r, max(0.0, o.y - (if (o.y > 0) l.s * o.s else 0.0) + flare(o.x) * l.fl * o.s), if (l.rel) mix(.44, hs, l.h) else l.h) }
+    /** 後ろのバンパーの線を上げる量。前のバンパーと同じ見え方 (顔の高さの 6 割ほど) になるよう、後輪の上で持ち上げる */
+    private fun bumperUp(x: Double): Double { val t = ((-ax + .25 - x) / .55).coerceIn(0.0, 1.0); return .135 * t * t * (3 - 2 * t) }
+    /** 後輪の後ろの下端を、斜めに切り上げる量 */
+    private fun kick(x: Double) = .07 * ((-ax + .3 - x) / .6).coerceIn(0.0, 1.0) + .135 * ((-ax - ARCH_R - x) / (-ax - ARCH_R - k.rear)).coerceIn(0.0, 1.0)
+    private fun wall(o: Out, l: Lev): DoubleArray { val hs = k.shoulder(o.x); return p(o.x - l.f * o.f + l.r * o.r, max(0.0, o.y - (if (o.y > 0) l.s * o.s else 0.0) + flare(o.x) * l.fl * o.s), if (l.rel) mix(.44 + bumperUp(o.x), hs, l.h) else l.h + (if (l.h > .3) bumperUp(o.x) else kick(o.x))) }
     private val rimLine = outline.map { wall(it, levels.last()) }
     private fun halfAt(x: Double): Double { for (i in 0 until rimLine.size - 1) { val a = rimLine[i]; val b = rimLine[i + 1]; if (x <= a[0] && x >= b[0] && a[0] - b[0] > 1e-6) return mix(a[1], b[1], (a[0] - x) / (a[0] - b[0])) }; return .7 }
     private fun deck(x: Double, y: Double): Double { val f = (y / halfAt(x)).coerceIn(0.0, 1.0); return k.shoulder(x) + k.crown(x) * (1 - f * f) }
@@ -116,7 +120,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
     /** タイヤの上の切り欠きと、その内側 */
     private fun arches() {
         for (cx in doubleArrayOf(ax, -ax)) {
-            val n = if (far) 6 else 14; val arc = (0..n).map { val a = PI * it / n; doubleArrayOf(cx + cos(a) * ARCH_R, WHEEL_R + sin(a) * ARCH_R) }; val line = listOf(doubleArrayOf(cx + ARCH_R, .095)) + arc + listOf(doubleArrayOf(cx - ARCH_R, .095))
+            val n = if (far) 6 else 14; val arc = (0..n).map { val a = PI * it / n; doubleArrayOf(cx + cos(a) * ARCH_R, WHEEL_R + sin(a) * ARCH_R) }; val line = listOf(doubleArrayOf(cx + ARCH_R, .095)) + arc + listOf(doubleArrayOf(cx - ARCH_R, .095 + kick(cx - ARCH_R)))
             val ys = line.map { q -> m.sideY(cx + (q[0] - cx) * 1.004, WHEEL_R + (q[1] - WHEEL_R) * (if (q[1] > WHEEL_R) 1.004 else 1.0), k.halfW) }
             m.cut(View.RIGHT, (line.flatMap { it.toList() } + listOf(cx - ARCH_R, .0, cx + ARCH_R, .0)).toDoubleArray(), -.2) { it.part == BODY && it.v[1] > .45 && it.v[7] > .45 && it.v[13] > .45 }
             m.part = KIT; val from = m.t.size
@@ -145,9 +149,10 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
             if (l.round) m.stick(F, poly(Spot(l.y0 + .035, l.y1 - .035, l.h0 + .035, l.h1 - .035, 0.0, true)), 0xffffff, Mat.GLASS, sel = isBody)
             else { val c = mix(l.y0, l.y1, .42); m.stick(F, doubleArrayOf(-(c - .003), l.h0 + .015, -(c + .003), l.h0 + .015, -(c + .003), l.h1 - .01, -(c - .003), l.h1 - .01), STEEL, sel = isBody) } }
         // 後ろまわり
-        for (l in k.tails) { if (!far) m.paint(B, neg(poly(l, .012)), BLACK, sel = isBody); m.paint(B, neg(poly(l)), BRAKE, Mat.GLASS, sel = isBody)
+        val isTail = { t: Tri -> isBody(t) && maxOf(t.v[0], t.v[6], t.v[12]) < k.rear + .19 }   // 張り出したフェンダーの後ろ向きの面には塗らない
+        for (l in k.tails) { if (!far) m.paint(B, neg(poly(l, .012)), BLACK, sel = isTail); m.paint(B, neg(poly(l)), BRAKE, Mat.GLASS, sel = isTail)
             m.paint(B, doubleArrayOf(l.y1 - (l.y1 - l.y0) * .30, l.h0, l.y1 + .05, l.h0, l.y1 + .05, mix(l.h0, l.h1, .5), l.y1 - (l.y1 - l.y0) * .30, mix(l.h0, l.h1, .5)), 0xf08a1c, Mat.GLASS, sel = { isBody(it) && it.c == BRAKE }) }
-        m.paint(B, doubleArrayOf(-.02, .09, .62, .09, .54, .235, -.02, .235), BLACK, Mat.MATTE, sel = isBody)
+        m.paint(B, doubleArrayOf(-.02, .2, .62, .2, .55, .375, -.02, .375), BLACK, Mat.MATTE, sel = isTail)
         // 窓
         val hb = k.shoulder(0.0) + .035; val ht = k.roof - .105
         val base = k.shoulder(0.0); fun sx(c: Double, d: Double, h: Double) = mix(c, d, ((h - base) / (k.roof - .035 - base)).coerceIn(0.0, 1.0))
@@ -185,18 +190,20 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         fun bodyTop(xa: Double, xb: Double, y0: Double, y1: Double, c: Int, sl: Double = 0.0) = m.paint(View.TOP, doubleArrayOf(y0, xa, y1, xa + sl, y1, xb + sl, y0, xb), c, face = .45, sel = isBody)
         when (k.id) {
             "brenner" -> { // 白地に、後ろへ流れる斜めの帯 3 本
-                band(-1.80, -2.05, .80, k.c2); band(-.97, -1.22, .12, k.c3); band(-.82, -1.07, .07, 0xff5a1f)
+                band(-2.40, -2.65, 1.40, k.c2); band(-.97, -1.22, .12, k.c3); band(-.82, -1.07, .07, 0xff5a1f)
                 bodyTop(k.ws0 - .3, x1, .20, .34, k.c2); bodyTop(k.ws0 - .3, x1, .36, .43, k.c3)
                 m.paint(View.TOP, doubleArrayOf(.18, -2.0, .30, -2.0, .30, 1.0, .18, 1.0), k.c2, face = .75, sel = isCab); m.paint(View.TOP, doubleArrayOf(.32, -2.0, .38, -2.0, .38, 1.0, .32, 1.0), k.c3, face = .75, sel = isCab)
             }
             "kronberg" -> { // 濃い灰色に銀の腰帯
                 m.paint(R, doubleArrayOf(x0, .0, x1, .0, x1, .30, x0, .30), k.low, face = -1.0, sel = all)
+                m.paint(R, doubleArrayOf(-ax, .0, x0, .0, x0, .42, -ax - ARCH_R, .27, -ax, .27), k.low, face = -1.0, sel = all)
                 m.paint(R, doubleArrayOf(x0, .52, .9, .44, x1, .44, x1, .465, .9, .465, x0, .60), k.c2, face = -1.0) { all(it) && it.v[0] < 9 }
                 m.paint(R, doubleArrayOf(x0, .60, .9, .465, x1, .465, x1, .475, .9, .48, x0, .625), k.c3, face = -1.0, sel = all)
                 bodyTop(k.ws0 - .3, x1, -.01, .17, k.c2); m.paint(View.TOP, doubleArrayOf(-.01, -2.0, .17, -2.0, .17, 1.0, -.01, 1.0), k.c2, face = .75, sel = isCab); bodyTop(k.ws0 - .3, x1, .19, .215, k.c3); bodyTop(x0, k.rw0 + .1, -.01, .17, k.c2)
             }
             "rheiner" -> { // 黄色から後ろの白へ、間に黒い線
                 m.paint(R, doubleArrayOf(x0, .0, x1, .0, x1, .19, x0, .25), k.low, face = -1.0, sel = all)
+                m.paint(R, doubleArrayOf(-ax, .0, x0, .0, x0, .42, -ax - ARCH_R, .27, -ax, .27), k.low, face = -1.0, sel = all)
                 m.paint(R, doubleArrayOf(x0, .22, -.88, .22, -1.33, 1.6, x0, 1.6), k.c2, face = -1.0) { all(it) && it.c == k.c1 }
                 m.paint(R, doubleArrayOf(-.88, .22, -.79, .22, -1.24, 1.6, -1.33, 1.6), k.c3, face = -1.0) { all(it) && it.c == k.c1 }
                 bodyTop(1.0, x1, -.01, .10, k.c3, -.0); bodyTop(1.0, x1, .10, .22, k.c2)
@@ -212,7 +219,8 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
     private fun trim() {
         m.part = KIT; val from = m.t.size
         // 床、前の張り出し板、横の板、後ろの整流板
-        m.mat = Mat.MATTE; m.c = TRIM; m.box((k.front + k.rear) / 2, .28, .105, k.front - k.rear - .3, .58, .03)
+        m.mat = Mat.MATTE; m.c = TRIM; val fe = -ax - ARCH_R; m.box((k.front - .15 + fe) / 2, .28, .105, k.front - .15 - fe, .58, .03)
+        m.quad(p(fe, 0.0, .13), p(fe, .74, .165), p(k.rear + .04, .66, .295), p(k.rear + .04, 0.0, .295), p(fe, 0.0, .6))
         val low = outline.map { wall(it, levels[0]) }; val nose = low.takeWhile { it[0] > ax + ARCH_R + .02 } + listOf(p(ax + ARCH_R + .012, k.halfW + k.flare * .6 - .02, 0.0)); m.c = BLACK
         val lip = nose.mapIndexed { i, e -> val o = outline[i]; p(e[0] + .115 * o.f.coerceAtMost(1.0), e[1] + (if (i == 0) 0.0 else .035 * o.s), 0.0) }
         for (i in 0 until nose.size - 1) { val a = lip[i]; val b = lip[i + 1]; val c = p(b[0] - .3, b[1] * .8, 0.0); val d = p(a[0] - .3, a[1] * .8, 0.0); val o = p(k.front - .6, 0.0, .08)
@@ -220,7 +228,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
             m.quad(up(a, .098), up(b, .098), up(c, .098), up(d, .098), o); m.quad(up(a, .078), up(b, .078), up(c, .078), up(d, .078), p(o[0], 0.0, .09)); m.quad(up(a, .078), up(b, .078), up(b, .098), up(a, .098), o) }
         val sx0 = -ax + ARCH_R + .02; val sx1 = ax - ARCH_R - .02
         m.box((sx0 + sx1) / 2, k.halfW - .01, .095, sx1 - sx0, .09, .04)
-        for (y in doubleArrayOf(.12, .36, .56)) m.box(k.rear + .10, y, .15, .30, .014, .14)
+        for (y in doubleArrayOf(.12, .36, .56)) { val f = -ax - ARCH_R - .08; m.quad(p(f, y, .12), p(k.rear + .03, y, .20), p(k.rear + .03, y, .31), p(f, y, .15)) }
         // 排気管 (右の後ろ、もしくは真ん中寄り)
         m.mat = Mat.PAINT; m.c = STEEL
         // ミラー
@@ -228,7 +236,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         m.mat = Mat.PAINT; m.c = mark; m.box(mx + .01, k.cabW + .165, mh + .015, .10, .19, .12, .75, .92, -.012); m.mat = Mat.GLASS; m.c = 0x9fb0bc; m.box(mx - .045, k.cabW + .165, mh + .01, .006, .165, .09)
         // ワイパー・牽引フック
         m.mat = Mat.MATTE; m.c = BLACK; m.rod(p(k.ws0 - .01, .10, deck(k.ws0, .1) + .03), p(k.ws0 - .30, .16, mix(deck(k.ws0, .1), k.roof, .52)), .008, 4)
-        m.mat = Mat.PAINT; m.c = 0xe02020; m.box(k.front + .005, .40, .30, .05, .022, .045); m.box(k.rear - .012, .40, .28, .05, .022, .045)
+        m.mat = Mat.PAINT; m.c = 0xe02020; m.box(k.front + .005, .40, .30, .05, .022, .045); m.box(k.rear - .012, .40, .43, .05, .022, .045)
         m.smooth(30.0, from)
     }
 
@@ -279,8 +287,8 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         m.mat = Mat.MATTE; m.c = BLACK; for (i in 0 until 10) { val a = i * PI / 5; val c = (i + 1) * PI / 5; m.rod(p(.30 - sin(a) * .06, dy + cos(a) * .16, b - .02 + sin(a) * .15), p(.30 - sin(c) * .06, dy + cos(c) * .16, b - .02 + sin(c) * .15), .013, 4) }
         m.smooth(60.0, from)
         m.part = KIT; from = m.t.size; m.mat = Mat.PAINT; m.c = STEEL
-        if (k.id == "brenner" || k.id == "kronberg") { for (d in doubleArrayOf(.0, .10)) { m.c = STEEL; m.rod(p(k.rear + .2, -.50 + d, .20), p(k.rear - .03, -.50 + d, .20), .038, 10); m.c = BLACK; m.rod(p(k.rear, -.50 + d, .20), p(k.rear - .031, -.50 + d, .20), .030, 10, true) } }
-        else for (s in doubleArrayOf(1.0, -1.0)) { m.c = STEEL; m.rod(p(k.rear + .2, .47 * s, .20), p(k.rear - .03, .47 * s, .20), .045, 10); m.c = BLACK; m.rod(p(k.rear, .47 * s, .20), p(k.rear - .031, .47 * s, .20), .036, 10, true) }
+        if (k.id == "brenner" || k.id == "kronberg") { for (d in doubleArrayOf(.0, .10)) { m.c = STEEL; m.rod(p(k.rear + .2, -.50 + d, .315), p(k.rear - .03, -.50 + d, .315), .038, 10); m.c = BLACK; m.rod(p(k.rear, -.50 + d, .315), p(k.rear - .031, -.50 + d, .315), .030, 10, true) } }
+        else for (s in doubleArrayOf(1.0, -1.0)) { m.c = STEEL; m.rod(p(k.rear + .2, .47 * s, .315), p(k.rear - .03, .47 * s, .315), .045, 10); m.c = BLACK; m.rod(p(k.rear, .47 * s, .315), p(k.rear - .031, .47 * s, .315), .036, 10, true) }
         m.mat = Mat.MATTE; m.c = BLACK; m.rod(p(-.55, .1, k.roof), p(-.66, .1, k.roof + .22), .006, 4)
         m.smooth(40.0, from)
 
@@ -301,7 +309,7 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
             val a = dcx - pw - .05; val e = -ax + ARCH_R + .06
             sponsor(v, k.main, (a + e) / 2 * s, .335, .115, a - e, ink[0], ink[1], sel = sideAny)
             val q = if (k.id == "brenner") 0xffffff else ink[0]
-            sponsor(v, k.third, (-ax - (if (k.id == "brenner") .29 else .02)) * s, k.shoulder(-ax) - .085, .065, .62, q, if (k.id == "brenner") 0xffd21f else ink[1], sel = sideAny)
+            sponsor(v, k.third, (-ax - (if (k.id == "brenner") .20 else .02)) * s, k.shoulder(-ax) - .085, .065, if (k.id == "brenner") .50 else .60, q, if (k.id == "brenner") 0xffd21f else ink[1], sel = sideAny)
         }
         // 前の窓の帯: メーカー名。ボンネット: メイン (前から読む向き)
         val top = k.roof - .075
@@ -310,9 +318,9 @@ class TouringCar(private val k: Maker, private val car: Int, private val far: Bo
         word(View.FRONT, k.name, 0.0, top - .053, .066, if (lum > 140) BLACK else 0xffffff) { it.part == CAB }
         val hc = mix(k.ws0, k.front, .28); hoodLogo(k.sub, hc, ink[0], ink[1])
         // 後ろ: トランクの面に車名、羽根の上に大きくメイン
-        val th = mix(.44, k.shoulder(k.rear), if (k.id == "rossano") .30 else .52)
-        word(View.REAR, k.name, .0, if (k.id == "rossano") .60 else th, .055, if (k.id == "kronberg") 0xc8ccd2 else if (k.id == "rossano") 0xffffff else ink[0]) { it.part == BODY }
-        m.stick(View.REAR, doubleArrayOf(-.26, .262, .26, .262, .26, .342, -.26, .342), 0xffffff, Mat.PAINT, .004, .3, sideAny); word(View.REAR, k.id.uppercase().take(3), -.10, .302, .05, BLACK, .008, sideAny); digits(View.REAR, no, .13, .302, .05, BLACK, sideAny)
+        val th = mix(.575, k.shoulder(k.rear), .42)
+        word(View.REAR, k.name, .0, if (k.id == "rossano") .655 else th, .055, if (k.id == "kronberg") 0xc8ccd2 else if (k.id == "rheiner") ink[0] else 0xffffff) { it.part == BODY }
+        m.stick(View.REAR, doubleArrayOf(-.26, .42, .26, .42, .26, .50, -.26, .50), 0xffffff, Mat.PAINT, .004, .3, sideAny); word(View.REAR, k.id.uppercase().take(3), -.10, .46, .05, BLACK, .008, sideAny); digits(View.REAR, no, .13, .46, .05, BLACK, sideAny)
         val wx = k.rear + when (k.wing) { Wing.DECK -> .13; Wing.HIGH -> .11; Wing.SWEPT -> .15; Wing.BIPLANE -> .08 }
         val wc = when (k.id) { "brenner" -> 0xffffff to 0xffd21f; "kronberg" -> 0xf4f5f6 to 0xd8f01e; "rheiner" -> 0x16181c to 0xd8202a; else -> 0xffffff to 0xffc81e }
         sponsor(View.TOP, k.main, 0.0, wx, .125, 1.2, wc.first, wc.second) { it.part == WING }
