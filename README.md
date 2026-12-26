@@ -115,7 +115,7 @@ cd android && gradle assembleRelease   # APK (Kotlin のネイティブ版。要
 | `tools/build-fuji.py` | 富士のコースデータをコース図の画像から生成 (Python: numpy, pillow, scipy, scikit-image) |
 | `android/` | Android アプリ (Kotlin のネイティブ版。下記) と、iPhone 版の変換 (`android/safari/`) |
 | `iphone/` | iPhone 版のページ一式 (下記) |
-| `android/proto/` | 1990 年代初めの耐久プロトタイプを参考にした、架空の 6 台のポリゴンモデル (ゲームにはまだ入っていない)。`gradle :proto:viewer` で、回して見られる 1 枚の HTML を `build/viewer.html` に作る |
+| `android/proto/` | 1990 年代初めの耐久プロトタイプを参考にした、架空の 6 台のポリゴンモデルと、それで走る耐久レースのゲーム ENDURANCE SIX (下記)。`gradle :proto:viewer` で、回して見られる 1 枚の HTML を `build/viewer.html` に作る |
 
 ## Android ネイティブ版 (Kotlin)
 
@@ -266,6 +266,48 @@ gradle :safari:dtm            # ブラウザで遊べる 1 枚の HTML
 gradle :touring:viewer        # 車を回して見るページ touring/build/viewer.html
 gradle :touring:drive         # 走りの検証 (-Pargs="flat lap player race" で選ぶ)
 gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の確認
+```
+
+## ENDURANCE SIX (耐久レースのゲーム)
+
+架空の耐久プロトタイプ 6 チーム 12 台で、Formula simulator と同じ 6 コースを走る別のゲームです。操作は同じで、アクセル・ブレーキ・シフトだけ (ハンドルは自動)。
+
+- 決勝は 10 / 20 / 30 / 60 分の時間制。時間がきたあと、トップがラインを通るとゴールです
+- タンクは 100 L で、ゴールまではもちません。ピットで、ゴールまでに足りる分の燃料を入れ、タイヤも選びます (「給油だけ」なら早く出られます)
+- 時刻は 昼 / 夕方 / 夜 / 24 時間。「24 時間」では午後 4 時に始まり、レースの間に夜が来て朝になります。夜は前照灯で路面を照らします
+- 車ごとに、出力・燃費・タイヤのもちが少しずつ違います
+
+- **Android**: `release/EnduranceSix-0.1.apk` (Android 7.0 以上・OpenGL ES 3.0)
+- **ブラウザ**: `gradle :safari:endurance` で、全部入りの 1 枚の HTML (`android/proto/build/EnduranceSix.html`) を作ります
+
+### 車両規定
+
+6 台は次の規定に合わせて作ってあり、`gradle :proto:rules` が、できあがったポリゴンの寸法を測って確かめます (`Regulation.kt`)。
+
+| 項目 | 規定 | 作り |
+|---|---|---|
+| 全長 / 全幅 | 4,800 mm 以下 / 2,000 mm 以下 | 4,750〜4,797 mm / 2,000 mm 以下 |
+| 全高 | 1,000 mm 超・1,100 mm 以下 | 1,030〜1,090 mm |
+| 最低地上高 | 60 mm 超 | 66 mm |
+| 最低重量 | 800 kg 超 | 810 kg (運転手と燃料を除く) |
+| ドア | 2 枚 | 2 枚 |
+| リム幅 | 16 インチ (410 mm) 以下 | 前 300 mm / 後 345 mm |
+| 燃料タンク | 100 L 以下 | 100 L |
+| 平らな床 | 前輪の後端から後輪の前端までの間 | 幅 1,000 mm × 長さ 800 mm 以上 |
+| 前後のはみ出し | 合計が軸距の 80% 以下、差が 15% 以下 | 66〜78%、0〜14% |
+
+### 作り
+
+コース・レース進行・自動運転・描画・画面・音は Formula simulator と同じソースで、`android/proto/src/game/` の `ProtoPhysics.kt` `ProtoTeams.kt` `ProtoRules.kt` `ProtoCarModel.kt` `ProtoCarDraw.kt` `ProtoBrand.kt` だけを差し替えます。時間制・給油・夜は共通のソースにあり、`Rules.ENDURANCE` のときだけ働きます (Formula simulator と DTM の動きは変わりません)。
+
+```
+cd android
+gradle :endurance:assembleRelease   # Android のアプリ
+gradle :safari:endurance            # ブラウザで遊べる 1 枚の HTML
+gradle :proto:rules                 # 車両規定の確認
+gradle :proto:drive                 # 走りとレースの検証 (-Pargs="rules board lap player race" で選ぶ)
+gradle :proto:viewer                # 車を回して見るページ proto/build/viewer.html
+gradle :endurance:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の確認
 ```
 
 ## 富士スピードウェイのデータ

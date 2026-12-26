@@ -8,7 +8,7 @@ import kotlin.math.*
 object Layer { const val BASE = 0; const val DETAIL = 1; const val GLASS = 2 }
 
 /** 三角形 1 枚。v は頂点ごとに x(前) y(右) h(上) と法線の 6 つ × 3 */
-class Tri(val v: DoubleArray, val part: Int, var c: Int, var mat: Int, var layer: Int = Layer.BASE)
+class Tri(val v: DoubleArray, var part: Int, var c: Int, var mat: Int, var layer: Int = Layer.BASE)
 
 /** 車を横・前・後ろ・上から見た投影。u は見ている人の右、v は上 (TOP は後ろから見下ろす向き) */
 enum class View(val nx: Double, val ny: Double, val nh: Double) {

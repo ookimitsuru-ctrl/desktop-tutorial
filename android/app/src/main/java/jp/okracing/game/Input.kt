@@ -32,7 +32,7 @@ class Layout(val w: Double, val h: Double, val safe: Safe) {
     val reset = Rc(ml + bs * 2.7 + 16, mt, bs * 1.5, bs)
     val retry = Rc(ml + bs + 8, mt, bs * 1.7, bs)
     val cam = Rc(ml, mt + bs + 8, bs, bs * 0.82)      // 視点の切り替え
-    val tyreBtns = List(4) { k -> Rc(ml + (k + 1) * (bs + 6), mt + bs + 8, bs, bs) }
+    val tyreBtns = List(if (Rules.ENDURANCE) 5 else 4) { k -> Rc(ml + (k + 1) * (bs + 6), mt + bs + 8, bs, bs) }
     val trRow: List<Rc>
     val centre = Rc(pedal.x + padW + 10, 0.0, shiftDown.x - (pedal.x + padW) - 20, 0.0)
     init { val tw = clamp(w * 0.094, 66.0, 104.0); trRow = List(3) { k -> Rc(ml + bs + 6 + k * (tw + 6), mt + bs + 8, tw, bs * 0.82) } }
@@ -63,7 +63,7 @@ class Input {
         if (showReset && L.reset.has(x, y, 4.0)) { onButton?.invoke("reset"); return }
         if (showRetry && L.retry.has(x, y, 4.0)) { onButton?.invoke("retry"); return }
         if (showTrain) for (k in 0 until 3) if (L.trRow[k].has(x, y, 3.0)) { onButton?.invoke("tr$k"); return }
-        if (showTyres) for (k in 0 until 4) if (L.tyreBtns[k].has(x, y, 3.0)) { onButton?.invoke("tyre$k"); return }
+        if (showTyres) for (k in L.tyreBtns.indices) if (L.tyreBtns[k].has(x, y, 3.0)) { onButton?.invoke("tyre$k"); return }
         val role = if (L.shiftUp.has(x, y, 6.0)) { flashUp = 0.18; onShift?.invoke(1); "up" }
         else if (L.shiftDown.has(x, y, 6.0)) { flashDown = 0.18; onShift?.invoke(-1); "down" }
         else if (L.pedalZone.has(x, y)) "pedal" else return

@@ -1,7 +1,36 @@
-// 1990 年代初めのプロトタイプ レーシングカー (屋根つき・2 座の耐久レース用) を参考にした、架空の 6 台のポリゴンモデル。ゲームにはまだ入っていない。
-//   gradle :proto:viewer  … 車を回して見るための 1 枚の HTML (build/viewer.html)
+// 耐久レースのゲーム ENDURANCE SIX。Formula simulator と同じソース (レース進行・自動運転・コース・描画・画面・音) を使い、車とレースの決まりごとだけを src/game のものに差し替える。
+//   gradle :proto:rules    … 6 台が車両規定の寸法に収まっているかを測る
+//   gradle :proto:drive    … 走りとレースの検証 (-Pargs="lap player race" で選ぶ)
+//   gradle :proto:cars     … 車の形を作り、ゲームが読むデータ (build/cars.bin) にする
+//   gradle :proto:viewer   … 車を見るための 1 枚の HTML (build/viewer.html)
+//   gradle :proto:shots    … ゲームの画面 (3D) を PC で描いて確かめる
+//   gradle :endurance:assembleRelease … Android のアプリ (../endurance)
+//   gradle :safari:endurance          … ブラウザで遊べる 1 枚の HTML (build/EnduranceSix.html)
 plugins { id 'org.jetbrains.kotlin.jvm' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
-dependencies { implementation project(':gfx') }
-tasks.register('viewer', JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = 'jp.okracing.proto.ExportKt'; workingDir = projectDir; jvmArgs '-Dstdout.encoding=UTF-8' }
+sourceSets.main.kotlin {
+    srcDir '../core/src/main/kotlin'; srcDir '../gfx/src/main/kotlin'; srcDir 'src/game/kotlin'; srcDir '../pcgl/src/main/kotlin'
+    exclude '**/core/Physics.kt', '**/core/Teams.kt', '**/core/Rules.kt', '**/gfx/CarModel.kt', '**/gfx/CarDraw.kt', '**/pcgl/Shots.kt', '**/game/**'
+}
+dependencies {
+    def V = '3.3.4'
+    ['lwjgl', 'lwjgl-egl', 'lwjgl-opengles'].each { implementation "org.lwjgl:$it:$V" }
+    ['lwjgl', 'lwjgl-opengles'].each { runtimeOnly "org.lwjgl:$it:$V:natives-linux" }
+}
+def run = { String nm, String cls, File dir -> tasks.register(nm, JavaExec) { classpath = sourceSets.main.runtimeClasspath; mainClass = "jp.okracing.proto.$cls"; workingDir = dir; jvmArgs '-Dstdout.encoding=UTF-8'; args = nm in ['drive', 'shots'] ? (project.findProperty('args') ?: '').toString().split(' ').findAll { it } : [] } }
+run('viewer', 'ExportKt', projectDir); run('rules', 'RegulationKt', projectDir); run('drive', 'CheckKt', rootProject.projectDir)
+def cars = run('cars', 'BakeKt', projectDir); cars.configure { inputs.files(sourceSets.main.kotlin); outputs.file('build/cars.bin') }
+run('shots', 'ShotsKt', rootProject.projectDir).configure { dependsOn cars; environment 'EGL_PLATFORM', 'surfaceless'; maxHeapSize = '2g' }
+// コースのデータと、版ごとの設定。コースは Formula simulator と同じもので、データの出どころの説明も引き継ぐ (最初の段落だけ、このゲームの説明にする)
+tasks.register('data') {
+    def assets = file('../app/src/main/assets'); def out = file('build/data'); inputs.dir(assets); inputs.file('variant.json'); outputs.dir(out)
+    doLast {
+        def own = new groovy.json.JsonSlurper().parse(file('variant.json'))
+        ['main', 'original'].each { v ->
+            def dir = new File(out, v); dir.mkdirs(); new File(dir, 'tracks.json').bytes = new File(assets, "$v/tracks.json").bytes
+            def d = new groovy.json.JsonSlurper().parse(new File(assets, "$v/variant.json")); def rest = d.credits.substring(d.credits.indexOf('\n\n'))
+            new File(dir, 'variant.json').text = groovy.json.JsonOutput.toJson([id: v, tag: own[v].tag, storageKey: own[v].storageKey, teams: [:], credits: own.credits + rest])
+        }
+    }
+}

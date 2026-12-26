@@ -419,8 +419,8 @@ class WorldMesh(val T: Track, val L: RacingLine, val colors: List<IntArray> = TE
         // (本コースと重なる所には引かない。出入り口で走行ラインを横切ってしまうため)
         along(P.sEntry + 20, P.sExit - 20, 5.0) { a, b, _ -> val f = { s: Double -> P.dAt(T.wrapS(s)) - ps * 3.2 }; if (abs(f(a)) > pwS(a) + 0.25 && abs(f(b)) > pwS(b) + 0.25) dq(a, b, f(a) - 0.1, f(a) + 0.1, 0xf4f4ee, f(b) - 0.1, f(b) + 0.1) }
         along(P.sEntryEnd, P.sExitStart, 5.0) { a, b, _ -> val f = { s: Double -> P.dAt(T.wrapS(s)) + ps * 3.2 }; dq(a, b, f(a) - 0.1, f(a) + 0.1, 0xf5cf3c, f(b) - 0.1, f(b) + 0.1) }
-        for (t in TEAMS.indices) {
-            val s = P.boxS[t]; val d = P.dAt(s) + P.boxOffset; val w = 0xf4f4ee; val c = colors[t][0] and 0xffffff
+        for (t in TEAMS.indices) for (n in 0..(if (Rules.ENDURANCE) 1 else 0)) {
+            val s = P.boxS[t] + n * BOX_GAP; val d = P.dAt(T.wrapS(s)) + P.boxOffset; val w = 0xf4f4ee; val c = colors[t][0] and 0xffffff
             dq(s - 3.2, s + 3.4, d - 1.7, d - 1.55, w); dq(s - 3.2, s + 3.4, d + 1.55, d + 1.7, w); dq(s - 3.2, s - 3.05, d - 1.7, d + 1.7, w); dq(s + 3.25, s + 3.4, d - 1.7, d + 1.7, w)
             dq(s - 3.2, s + 3.4, d + ps * 1.75, d + ps * 2.5, c)
         }

@@ -68,15 +68,36 @@ class GlWorld(private val gl: Gl) {
     private val hor = FloatArray(3); private val zen = FloatArray(3); private val sunC = FloatArray(3); private val ambT = FloatArray(3); private val ambG = FloatArray(3); private var clear = 1f; private var fog = 0f
     private val sunX = (-WorldMesh.SX * cos(WorldMesh.SUN_E * PI / 180)).toFloat(); private val sunY = sin(WorldMesh.SUN_E * PI / 180).toFloat(); private val sunZ = (-WorldMesh.SY * cos(WorldMesh.SUN_E * PI / 180)).toFloat()
     private fun mix3(o: FloatArray, a: Int, b: Int, t: Double) { val c = rgbMix(a, b, t); o[0] = (c shr 16 and 255) / 255f; o[1] = (c shr 8 and 255) / 255f; o[2] = (c and 255) / 255f }
+    /** 夜の深さ 0〜1 と、夕焼け・朝焼けの強さ (耐久レースだけ。ほかでは 0) */
+    var night = 0.0; private set
+    private var glow = 0.0; private val beams = FloatArray(24)
+    private fun clock(h: Double) {
+        fun s(x: Double): Double { val u = sat(x); return u * u * (3 - 2 * u) }
+        night = if (h < 12) 1 - s((h - 4.9) / 1.6) else s((h - 18.4) / 1.8); val m = (if (h < 12) h - 5.9 else h - 18.8) / 1.0; glow = exp(-m * m)
+    }
+    /** 前照灯: 自車と、カメラに近い 2 台 */
+    private fun headlights(S: Scene, session: Session, c: Cam) {
+        java.util.Arrays.fill(beams, 0f); if (night < 0.01) return; var a: Entry? = null; var b: Entry? = null; var da = 1e18; var db = 1e18; val pl = session.player
+        for (q in session.entries.indices) { val e = session.entries[q]; if (e === pl || e.out || e.retired) continue; val d = (e.car.x - c.ex).pow(2) + (e.car.y - c.ey).pow(2); if (d < da) { b = a; db = da; a = e; da = d } else if (d < db) { b = e; db = d } }
+        fun put(k: Int, e: Entry?) { if (e == null || e.out || e.retired) return; val v = S.visOf(e.car); val cs = cos(e.car.yaw); val sn = sin(e.car.yaw); val sl = v.gx * cs + v.gy * sn; val o = k * 8; val l = 1 / sqrt(1 + (sl - 0.012).pow(2))
+            beams[o] = (e.car.x + cs * 2.2).toFloat(); beams[o + 1] = (v.h + 0.55 + sl * 2.2).toFloat(); beams[o + 2] = (e.car.y + sn * 2.2).toFloat(); beams[o + 3] = 1.7f; beams[o + 4] = (cs * l).toFloat(); beams[o + 5] = ((sl - 0.012) * l).toFloat(); beams[o + 6] = (sn * l).toFloat() }
+        put(0, pl); put(1, a); put(2, b)
+    }
     private fun env(th: Theme?, wet: Double, rain: Double) {
         val o = sat(max(wet, rain) * 1.3)
         mix3(hor, th?.horizon ?: 0xd5e6f2, 0xa9b3bb, o); mix3(zen, th?.zenith ?: 0x3f8fe0, 0x78848f, o); clear = (1 - o).toFloat()
         fun s(a: FloatArray, x: Double, y: Double, z: Double, x2: Double, y2: Double, z2: Double) { a[0] = lerp(x, x2, o).toFloat(); a[1] = lerp(y, y2, o).toFloat(); a[2] = lerp(z, z2, o).toFloat() }
         s(sunC, 0.70, 0.64, 0.52, 0.12, 0.12, 0.12); s(ambT, 0.53, 0.57, 0.63, 0.70, 0.73, 0.76); s(ambG, 0.42, 0.42, 0.40, 0.42, 0.44, 0.44); fog = lerp(0.00020, 0.0011, o).toFloat()
+        if (Rules.ENDURANCE) {
+            fun to(a: FloatArray, x: Double, y: Double, z: Double, t: Double) { a[0] = lerp(a[0].toDouble(), x, t).toFloat(); a[1] = lerp(a[1].toDouble(), y, t).toFloat(); a[2] = lerp(a[2].toDouble(), z, t).toFloat() }
+            val g = glow * (1 - 0.6 * o); to(hor, 0.96, 0.56, 0.34, g * 0.85); to(zen, 0.30, 0.34, 0.56, g * 0.7); to(sunC, 0.72, 0.40, 0.20, g * 0.8); to(ambT, 0.42, 0.40, 0.48, g * 0.7); to(ambG, 0.34, 0.29, 0.28, g * 0.6)
+            val n = night; to(hor, 0.055, 0.075, 0.13, n); to(zen, 0.012, 0.018, 0.045, n); to(sunC, 0.045, 0.055, 0.080, n); to(ambT, 0.150, 0.175, 0.240, n); to(ambG, 0.105, 0.115, 0.150, n)
+        }
     }
     private fun common(p: Prog, c: Cam, time: Double, wet: Double) {
         gl.use(p.id); gl.uMat(p.vp, vp); gl.u3f(p["u_eye"], c.ex.toFloat(), c.eh.toFloat(), c.ey.toFloat()); skyU(p); gl.u3f(p["u_ambT"], ambT[0], ambT[1], ambT[2]); gl.u3f(p["u_ambG"], ambG[0], ambG[1], ambG[2])
         gl.u1f(p["u_fog"], fog); gl.u1f(p["u_wet"], wet.toFloat()); gl.u1f(p["u_time"], (time % 3600).toFloat()); gl.u1f(p.alpha, 1f); gl.u1i(p["u_noise"], 0); gl.uMat(p.model, id4)
+        if (Rules.ENDURANCE) { gl.u1f(p["u_night"], night.toFloat()); gl.u4fv(p["u_hl"], 6, beams) }
     }
     private fun skyU(p: Prog) { gl.u3f(p["u_sun"], sunX, sunY, sunZ); gl.u3f(p["u_sunC"], sunC[0], sunC[1], sunC[2]); gl.u3f(p["u_hor"], hor[0], hor[1], hor[2]); gl.u3f(p["u_zen"], zen[0], zen[1], zen[2]); gl.u1f(p["u_clear"], clear) }
 
@@ -96,6 +117,7 @@ class GlWorld(private val gl: Gl) {
     fun render(S: Scene, session: Session, cfg: ViewCfg, w: Int, h: Int) {
         val c = S.cam; val wet = session.wet; val rain = session.rain; val W = S.world; tris = 0; calls = 0
         if (W != null) upload(W)
+        if (Rules.ENDURANCE) { clock(session.hour); headlights(S, session, c) }
         env(W?.theme, wet, rain)
         val aspect = w.toDouble() / h; M4.perspective(proj, c.fov, aspect, c.near, 11000.0); M4.look(view, c.ex, c.eh, c.ey, c.dx, c.dh, c.dy, c.ux, c.uh, c.uy); M4.mul(vp, proj, view); M4.planes(vp, planes)
         gl.viewport(0, 0, w, h); gl.depthMask(true); gl.colorMask(true); gl.clear(hor[0], hor[1], hor[2]); gl.enable(Gl.DEPTH_TEST); gl.depthFunc(Gl.LEQUAL); gl.disable(Gl.BLEND); gl.disable(Gl.CULL); gl.disable(Gl.STENCIL_TEST); gl.disable(Gl.POLYGON_OFFSET)
@@ -113,7 +135,7 @@ class GlWorld(private val gl: Gl) {
         }
         // 影 (ステンシルで、重なっても 1 回ぶんの暗さにする)
         gl.enable(Gl.POLYGON_OFFSET); gl.polygonOffset(-2f, -4f); gl.enable(Gl.BLEND); gl.blendFunc(Gl.ONE, Gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false)
-        gl.use(flat.id); gl.uMat(flat.vp, vp); gl.uMat(flat.model, id4); gl.u4f(flat["u_col"], 0.012f, 0.02f, 0.045f, lerp(0.40, 0.13, 1.0 - clear).toFloat())
+        gl.use(flat.id); gl.uMat(flat.vp, vp); gl.uMat(flat.model, id4); gl.u4f(flat["u_col"], 0.012f, 0.02f, 0.045f, (lerp(0.40, 0.13, 1.0 - clear) * (1 - 0.75 * night)).toFloat())
         gl.enable(Gl.STENCIL_TEST); gl.stencil(Gl.EQUAL, 0, Gl.INCR)
         if (wm3 != null) { gl.bindVao(wm3.vao); layer(wm3, WorldMesh.SHADOW, c, if (low) 260.0 else 700.0) }
         cars.bind(true); for (q in session.entries.indices) { val e = session.entries[q]; if (!e.out && carVisible(S, e.car, c, 420.0)) { val v = S.visOf(e.car); frame(e.car.x, e.car.y, e.car.yaw, v); cars.shadow(e, v, flat.model) } }
@@ -129,7 +151,7 @@ class GlWorld(private val gl: Gl) {
             gl.bindVao(wm3.vao); layer(wm3, WorldMesh.FAR, c, 1e5)
         }
         // 空
-        gl.use(sky.id); skyU(sky); val th = tan(c.fov / 2)
+        gl.use(sky.id); skyU(sky); if (Rules.ENDURANCE) gl.u1f(sky["u_night"], night.toFloat()); val th = tan(c.fov / 2)
         gl.u3f(sky["u_f"], -view[2], -view[6], -view[10]); gl.u3f(sky["u_r"], (view[0] * th * aspect).toFloat(), (view[4] * th * aspect).toFloat(), (view[8] * th * aspect).toFloat()); gl.u3f(sky["u_u"], (view[1] * th).toFloat(), (view[5] * th).toFloat(), (view[9] * th).toFloat())
         gl.bindVao(empty); gl.depthMask(false); gl.drawArrays(Gl.TRIANGLES, 0, 3); gl.depthMask(true)
         // 透けるもの
@@ -180,7 +202,7 @@ class GlWorld(private val gl: Gl) {
     }
     /** オープニングの車 (回る台の上)。背景は消さず、与えた枠 (左下が原点の px) の中だけに描く。colors = [c1, c2, c3] */
     fun showroom(x: Int, y: Int, w: Int, h: Int, colors: IntArray, no: Int, ang: Double, time: Double, team: Int = 0) {
-        gl.viewport(x, y, w, h); val c = showCam; env(null, 0.0, 0.0); c.fov = 26 * PI / 180; val el = 0.24; val th = tan(c.fov / 2); val R = max(3.05 / (th * w / h), 1.35 / th); c.ex = cos(ang) * R * cos(el); c.ey = sin(ang) * R * cos(el); c.eh = 0.35 + R * sin(el); c.dx = -c.ex; c.dy = -c.ey; c.dh = 0.42 - c.eh
+        gl.viewport(x, y, w, h); val c = showCam; night = 0.0; glow = 0.0; java.util.Arrays.fill(beams, 0f); env(null, 0.0, 0.0); c.fov = 26 * PI / 180; val el = 0.24; val th = tan(c.fov / 2); val R = max(3.05 / (th * w / h), 1.35 / th); c.ex = cos(ang) * R * cos(el); c.ey = sin(ang) * R * cos(el); c.eh = 0.35 + R * sin(el); c.dx = -c.ex; c.dy = -c.ey; c.dh = 0.42 - c.eh
         M4.perspective(proj, c.fov, w.toDouble() / h, 2.0, 40.0); M4.look(view, c.ex, c.eh, c.ey, c.dx, c.dh, c.dy, 0.0, 1.0, 0.0); M4.mul(vp, proj, view)
         gl.bindTexture(noise); gl.enable(Gl.DEPTH_TEST); gl.depthFunc(Gl.LEQUAL); gl.depthMask(true); gl.clearDepth(); val v = ghostVis; v.h = 0.0; v.gx = 0.0; v.gy = 0.0; v.ax = 0.0; v.ay = 0.0; v.spinF = 0.0; v.spinR = 0.0; frame(0.0, 0.0, 0.0, v)
         // 影
@@ -224,7 +246,7 @@ class GlWorld(private val gl: Gl) {
     private fun flush() { if (fxN == 0) return; fxM.stream(fxBuf, fxN); gl.bindVao(fxM.vao); gl.drawArrays(Gl.TRIANGLES, 0, fxN); calls++; fxN = 0; fxBuf.position(0) }
 
     private fun effects(S: Scene, session: Session, cfg: ViewCfg, wetLight: Boolean) {
-        val c = S.cam; fxN = 0; fxBuf.position(0); val W = S.world; val br = (1 - 0.45 * (1 - clear)).toFloat()
+        val c = S.cam; fxN = 0; fxBuf.position(0); val W = S.world; val br = ((1 - 0.45 * (1 - clear)) * (1 - 0.72 * night)).toFloat()
         gl.enable(Gl.BLEND); gl.blendFunc(Gl.ONE, Gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.use(fx.id); gl.uMat(fx.vp, vp); gl.u1f(fx.alpha, 1f)
         if (W != null) {   // スタートの信号
             val on = if (session.state == "lights") session.lights else 0; val go = session.lightsOut && session.stateT < 2.5
@@ -232,7 +254,12 @@ class GlWorld(private val gl: Gl) {
         }
         for (q in session.entries.indices) {
             val e = session.entries[q]; if (e.out) continue; val a = e.car; val v = S.visOf(a); if (!carVisible(S, a, c, 500.0)) continue; val cs = cos(a.yaw); val sn = sin(a.yaw)
-            if (v.pal[CarModel.LAMP * 4 + 3] > 0.5f) disc(a.x - cs * CarModel.LAMP_X, a.y - sn * CarModel.LAMP_X, v.h + CarModel.LAMP_H - CarModel.LAMP_X * (v.gx * cs + v.gy * sn), 0.75, 0, rgba(1f, 0.15f, 0.1f, 0.8f, true))
+            if (Rules.ENDURANCE && night > 0.05 && !e.retired && e.pit?.state != "service") {   // 夜: 前照灯と尾灯のにじみ。灯が向いている側から見たときだけ
+                val dx = c.ex - a.x - cs * 2.12; val dy = c.ey - a.y - sn * 2.12; val dl = max(1.0, sqrt(dx * dx + dy * dy + (c.eh - v.h) * (c.eh - v.h))); val f = (dx * cs + dy * sn) / dl; val sl = v.gx * cs + v.gy * sn
+                if (f > 0.05) { val i = (sat((f - 0.05) * 1.6) * night).toFloat(); val r = 0.32 + dl * 0.006; for (sd in -1..1 step 2) { val hx = a.x + cs * 2.12 - sn * 0.76 * sd; val hy = a.y + sn * 2.12 + cs * 0.76 * sd; val hh = v.h + 0.50 + sl * 2.12; disc(hx, hy, hh, r * 2.1, 0, rgba(1f, 0.92f, 0.72f, 0.42f * i, true)); disc(hx, hy, hh, r * 0.7, 0, rgba(1f, 0.98f, 0.9f, 0.95f * i, true)) } }
+            }
+            if (v.pal[CarModel.LAMP * 4 + 3] > 0.5f) if (Rules.ENDURANCE) { val i = if (a.brake > 0.04) 0.85f else 0.45f; val z = v.h + CarModel.LAMP_H - CarModel.LAMP_X * (v.gx * cs + v.gy * sn); for (sd in -1..1 step 2) disc(a.x - cs * CarModel.LAMP_X - sn * 0.70 * sd, a.y - sn * CarModel.LAMP_X + cs * 0.70 * sd, z, 0.34, 0, rgba(1f, 0.12f, 0.08f, i, true)) }
+            else disc(a.x - cs * CarModel.LAMP_X, a.y - sn * CarModel.LAMP_X, v.h + CarModel.LAMP_H - CarModel.LAMP_X * (v.gx * cs + v.gy * sn), 0.75, 0, rgba(1f, 0.15f, 0.1f, 0.8f, true))
             if (v.flame > 0) { val len = 0.5 + rnd() * 0.6; for (sd in -1..1 step 2) { val ox = CarModel.PIPE_X; val oy = CarModel.pipeY(e.d.team, sd); val x0 = a.x + cs * ox - sn * oy; val y0 = a.y + sn * ox + cs * oy; val h0 = v.h + CarModel.PIPE_H + ox * (v.gx * cs + v.gy * sn); streak(x0, y0, h0, x0 - cs * len, y0 - sn * len, h0 + 0.02, 0.24, rgba(1f, 0.85f, 0.5f, 0.95f, true), rgba(1f, 0.35f, 0.05f, 0.25f, true), c); disc(x0 - cs * len * 0.35, y0 - sn * len * 0.35, h0, 0.34, 0, rgba(1f, 0.5f, 0.15f, 0.7f, true)) } }
         }
         for (k in 0 until S.nPart) {

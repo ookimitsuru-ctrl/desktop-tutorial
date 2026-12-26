@@ -1,0 +1,12 @@
+{
+  "version": "0.1",
+  "main": {
+    "tag": "SUZUKA  ·  FUJI  ·  INDY  ·  6 TEAMS  ·  12 CARS",
+    "storageKey": "endurance.v1"
+  },
+  "original": {
+    "tag": "BAYSIDE  ·  MISTRAL  ·  HORIZON  ·  6 TEAMS  ·  12 CARS",
+    "storageKey": "endurance.original.v1"
+  },
+  "credits": "ENDURANCE SIX — 1990年代初めの耐久レース用プロトタイプを題材にした、見下ろし型のレーシングシミュレーター。登場するチーム名・車名・ドライバー名・スポンサー名はすべて架空のもので、実在のメーカー・チーム・選手とは関係ありません。"
+}

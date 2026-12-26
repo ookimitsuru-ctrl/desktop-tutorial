@@ -40,6 +40,8 @@ class Car(var id: Int = 0, setupId: String = "mid", tyreId: String = "medium", t
     var wF = 0.0; var wR = 0.0; var gear = 1; var shiftT = 0.0; var nextGear = 1; var rpm = CAR.idle
     var throttle = 0.0; var brake = 0.0; var steerIn = 0.0; var delta = 0.0
     var fuel = 10.0
+    // 燃料とタイヤの減る速さの倍率 (耐久レースでは、レースの長さと車の性格で変わる)
+    var fuelK = 1.0; var wearK = 1.0
     var setup: Setup = trimSetup(SETUPS[setupId]!!, trim)
     var tyre: Tyre = TYRES[tyreId]!!
     var tempF = 75.0; var tempR = 75.0; var wearF = 0.0; var wearR = 0.0
@@ -156,12 +158,12 @@ fun heatAndWear(car: Car, pF: Double, pR: Double, v: Double, fzF: Double, fzR: D
     car.tempF += (hF - cool * (car.tempF - amb)) / CAP * dt
     car.tempR += (hR - cool * 1.5 * (car.tempR - amb)) / (CAP * 1.3) * dt
     if (!env.noWear) {
-        val wk = ty.wear * (if (ty.id == "rain") (1.6 - 1.25 * wetK) else 1.0) * 1e-6
+        val wk = ty.wear * (if (ty.id == "rain") (1.6 - 1.25 * wetK) else 1.0) * 1e-6 * car.wearK
         fun oh(t: Double) = 1 + max(0.0, t - ty.opt - 12) * 0.035
         car.wearF = min(1.0, car.wearF + wk * min(pF, 60000.0) * oh(car.tempF) * dt * (if (car.lockedF) 1.3 else 1.0))
         car.wearR = min(1.0, car.wearR + wk * 0.75 * min(pR, 60000.0) * oh(car.tempR) * dt)
     }
-    if (!env.noFuel && thr > 0 && car.fuel > 0) car.fuel = max(0.0, car.fuel - CAR.fuelRate * thr * sat(rpm / CAR.revPower) * dt)
+    if (!env.noFuel && thr > 0 && car.fuel > 0) car.fuel = max(0.0, car.fuel - CAR.fuelRate * car.fuelK * thr * sat(rpm / CAR.revPower) * dt)
 }
 
 // 車同士の衝突 (各車 3 円で近似)。衝撃の強さを返す。

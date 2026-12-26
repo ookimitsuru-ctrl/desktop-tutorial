@@ -60,6 +60,9 @@ class Hud {
     fun skip(dt: Double) { t += dt; for (k in msgs.size - 1 downTo 0) { val m = msgs[k]; m.t += dt; if (m.t > m.dur) msgs.removeAt(k) }; if (cornerT > 0) cornerT -= dt }
     fun reset() { msgs.clear(); secFlash = arrayOfNulls(3); lapFlash = null; cornerName = ""; lastSection = null; lastPos = 0; posT = 0.0; blueT = 0.0; resumeIn = 0.0 }
 
+    private var clockN = -1; private var clockS = ""
+    /** 残り時間 (分:秒)。秒が変わったときだけ文字を作り直す */
+    private fun clock(t: Double): String { val n = ceil(t).toInt(); if (n != clockN) { clockN = n; val s = n % 60; clockS = "${n / 60}:${if (s < 10) "0" else ""}$s" }; return clockS }
     fun draw(ctx: Ctx2D, L: Layout, S: Session, input: Input, cfg: Settings, R: Renderer, dt: Double) {
         t += dt
         val w = L.w; val h = L.h; val pl = S.player; val c = pl.car
@@ -87,12 +90,16 @@ class Hud {
             lx = L.pit.x + L.pit.w + 8
             if (input.showTyres) {
                 L.tyreBtns.forEachIndexed { k, b ->
-                    val ty = TYRES[TYRE_IDS[k]]!!; val sel = pl.nextTyre == ty.id
+                    if (k >= TYRE_IDS.size) {   // 耐久レース: タイヤは替えず、給油だけ
+                        rr(ctx, b.x, b.y, b.w, b.h, 8.0); ctx.fillStyle = if (pl.keepTyre) "rgba(255,255,255,0.92)" else "rgba(8,12,22,0.7)"; ctx.fill()
+                        ctx.textBaseline = "middle"; text(ctx, "給油", b.x + b.w / 2, b.y + b.h * 0.34, 11 * u, if (pl.keepTyre) "#111" else "#fff", "center", "800"); text(ctx, "だけ", b.x + b.w / 2, b.y + b.h * 0.68, 11 * u, if (pl.keepTyre) "#111" else "#fff", "center", "800"); ctx.textBaseline = "alphabetic"; return@forEachIndexed
+                    }
+                    val ty = TYRES[TYRE_IDS[k]]!!; val sel = pl.nextTyre == ty.id && !pl.keepTyre
                     rr(ctx, b.x, b.y, b.w, b.h, 8.0); ctx.fillStyle = if (sel) "rgba(255,255,255,0.92)" else "rgba(8,12,22,0.7)"; ctx.fill()
                     ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.h * 0.33, 0.0, 6.3); ctx.fillStyle = "#111"; ctx.fill(); ctx.strokeStyle = ty.color; ctx.lineWidth = 3.5; ctx.stroke()
                     ctx.textBaseline = "middle"; text(ctx, ty.short, b.x + b.w / 2, b.y + b.h / 2 + 1, 13 * u, "#fff", "center", "800"); ctx.textBaseline = "alphabetic"
                 }
-                text(ctx, "次に履くタイヤ", L.tyreBtns[3].x + L.tyreBtns[3].w + 8, L.tyreBtns[0].y + L.tyreBtns[0].h * 0.62, 11 * u, "rgba(255,255,255,0.85)", "left", "600")
+                text(ctx, "次に履くタイヤ", L.tyreBtns.last().x + L.tyreBtns.last().w + 8, L.tyreBtns[0].y + L.tyreBtns[0].h * 0.62, 11 * u, "rgba(255,255,255,0.85)", "left", "600")
             }
         }
         if (input.showReset) { drawButton(ctx, L.reset, "復帰", false, u, 12.0); lx = L.reset.x + L.reset.w + 8 }
@@ -119,7 +126,7 @@ class Hud {
             if (S.mode == "race") { s1 = "P${pl.pos}"; s2 = "/${S.entries.size}" } else { s1 = MODE_NAME[S.mode] ?: ""; s2 = "" }
             setFont(ctx, 22 * u, "800", true); val w1 = ctx.measureText(s1)
             setFont(ctx, 12 * u, "700"); val w2 = ctx.measureText(s2)
-            val lapStr = if (S.mode == "train") "${S.trainer!!.sec.short}  ${S.trainer!!.runs}回目" else if (S.mode == "race") "LAP ${min(max(pl.lap, 1), S.laps)}/${S.laps}" else if (S.mode == "quali") "LAP ${max(0, min(pl.lap, S.laps))}/${S.laps}" else "LAP ${max(0, pl.lap)}"
+            val lapStr = if (S.mode == "train") "${S.trainer!!.sec.short}  ${S.trainer!!.runs}回目" else if (S.timed) "LAP ${max(pl.lap, 1)}  残り ${clock(S.timeLeft)}" else if (S.mode == "race") "LAP ${min(max(pl.lap, 1), S.laps)}/${S.laps}" else if (S.mode == "quali") "LAP ${max(0, min(pl.lap, S.laps))}/${S.laps}" else "LAP ${max(0, pl.lap)}"
             setFont(ctx, 13 * u, "700"); val w3 = ctx.measureText(lapStr)
             val pw = w1 + w2 + w3 + 34
             panel(ctx, bx, by, pw, bh, 8.0, 0.62); posRight = bx + pw
@@ -208,10 +215,10 @@ class Hud {
         var warn: String? = null; var wcol = "#ff5040"
         val pit = pl.pit
         if (pl.blue && S.mode == "race" && !pl.finished) blueT = 1.2 else if (blueT > 0) blueT -= dt   // (すぐ点いたり消えたりしないよう少し残す)
-        if (pit != null) { warn = if (pit.state == "service") "ピット作業中  ${f1(max(0.0, pit.timer))}s" else if (pit.state == "in") "ピットイン (自動走行)" else "ピットアウト (自動走行)"; wcol = "#ffb347" }
+        if (pit != null) { warn = if (pit.state == "service") (if (S.timed && pit.timer <= 0) "発進待ち — 後ろから車" else "ピット作業中  ${f1(max(0.0, pit.timer))}s") else if (pit.state == "in") "ピットイン (自動走行)" else "ピットアウト (自動走行)"; wcol = "#ffb347" }
         else if (abs(c.relH) > 2.0 && c.speed > 3 && S.state == "green") warn = "逆走しています"
         else if (c.retired && !pl.finished) warn = "マシン破損 — リタイア"
-        else if (c.fuel <= 0) warn = "燃料切れ"
+        else if (c.fuel <= 0) warn = if (S.timed) "燃料切れ — ゆっくりピットへ" else "燃料切れ"
         else if (pl.pitRequest) { warn = "ピット予約中 — ${if (S.T.pit.side > 0) "右" else "左"}のピットレーンへ" + (if (c.speed > 75) " (270km/h以下で)" else ""); wcol = "#ffb347" }
         else if (blueT > 0) { warn = "青旗 — 周回の早い車が後ろにいます"; wcol = "#6fb4ff" }
         else if (!pl.lapValid && S.mode != "race" && S.mode != "train" && pl.lap >= 1) { warn = "このラップは無効 (コースアウト)"; wcol = "#ffd23a" }
@@ -220,7 +227,7 @@ class Hud {
             val y = max(h * 0.2, L.pause.y + 58 * u + 19 * u)   // タイム表示の枠に重ならない高さ
             setFont(ctx, 14 * u, "800"); val tw = ctx.measureText(warn)
             // タイヤを選ぶボタンと見出しが出ているときは、その右へずらす
-            val cx = if (input.showPit && input.showTyres) max(w / 2, L.tyreBtns[3].x + L.tyreBtns[3].w + 8 + 80 * u + 18 + tw / 2) else w / 2
+            val cx = if (input.showPit && input.showTyres) max(w / 2, L.tyreBtns.last().x + L.tyreBtns.last().w + 8 + 80 * u + 18 + tw / 2) else w / 2
             rr(ctx, cx - tw / 2 - 14, y - 16 * u, tw + 28, 24 * u, 6.0); ctx.fillStyle = "rgba(8,12,22,0.72)"; ctx.fill()
             text(ctx, warn, cx, y + 1 * u, 14 * u, wcol, "center", "800")
         }
@@ -345,8 +352,9 @@ class Hud {
         var y = y0 + 6
         bar("F", 1 - c.wearF, tempColor(ty, c.tempF), istr(jsRound((1 - c.wearF) * 100)), c.wearF > 0.72, y); y += rh
         bar("R", 1 - c.wearR, tempColor(ty, c.tempR), istr(jsRound((1 - c.wearR) * 100)), c.wearR > 0.72, y); y += rh
-        val cap = if (S.mode == "race") S.laps * S.T.fuelPerLap * 1.04 + 4 else 40.0; val low = c.fuel < S.T.fuelPerLap * 1.2
-        bar("燃", sat(c.fuel / cap), if (low) "#ff5040" else "#7fb6ff", "${f1(c.fuel / S.T.fuelPerLap)}周", low, y); y += rh
+        val per = if (S.timed) S.player.fuelLap else S.T.fuelPerLap
+        val cap = if (S.timed) Rules.TANK else if (S.mode == "race") S.laps * S.T.fuelPerLap * 1.04 + 4 else 40.0; val low = c.fuel < per * 1.2
+        bar("燃", sat(c.fuel / cap), if (low) "#ff5040" else "#7fb6ff", "${f1(c.fuel / per)}周", low, y); y += rh
         val dmg = c.dmgF + c.dmgR + c.dmgS; val sy = y + 9.5 * u
         if (dmg > 0.03) {
             val parts = ArrayList<String>(); if (c.dmgF > 0.03) parts.add("前${jsRound(c.dmgF * 100)}"); if (c.dmgR > 0.03) parts.add("後${jsRound(c.dmgR * 100)}"); if (c.dmgS > 0.03) parts.add("足${jsRound(c.dmgS * 100)}")

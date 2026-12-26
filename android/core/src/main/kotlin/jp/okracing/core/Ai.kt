@@ -95,7 +95,7 @@ object AiRand {
 class DriveInfo(var caution: Boolean = false, var blue: Boolean = false, var keepRight: Boolean = false, var vmax: Double = 0.0)
 
 class Driver(val car: Car, val T: Track, val line: RacingLine, skill: Double = 0.8, aggr: Double = 0.5, val steerOnly: Boolean = false) {
-    companion object { var DF_USE = 0.98; var G_USE = 1.0 }
+    companion object { var DF_USE = Rules.AI_DF; var G_USE = 1.0 }
     var skill = skill
     var use = 0.95 + 0.05 * skill
     var aggr = aggr

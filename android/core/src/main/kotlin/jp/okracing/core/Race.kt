@@ -45,6 +45,8 @@ const val GHOST_DT = 0.1
 const val PIT_LIMIT = 100 / 3.6
 /** 天候が変わる何秒前に予告を出すか */
 const val FORECAST_S = 30.0
+/** 耐久レース: 同じチームの 2 台目の停止位置は、1 台目からこれだけ先 [m] */
+const val BOX_GAP = 10.5
 class Ghost(val dt: Double, val lap: Double, val x: ArrayList<Double>, val y: ArrayList<Double>, val h: ArrayList<Double>, val trace: List<Double>?) {
     fun toJson(): Map<String, Any?> = mapOf("dt" to dt, "lap" to lap, "x" to x.map { Math.round(it * 100) / 100.0 }, "y" to y.map { Math.round(it * 100) / 100.0 }, "h" to h.map { Math.round(it * 1000) / 1000.0 }, "trace" to trace)
     companion object {
@@ -54,6 +56,8 @@ class Ghost(val dt: Double, val lap: Double, val x: ArrayList<Double>, val y: Ar
 class Pose(val x: Double, val y: Double, val h: Double)
 
 class PitState(var state: String, var s: Double, var v: Double, val d0: Double, var lat: Double, var timer: Double, val box: Double, var total: Double, var serviceTotal: Double = 0.0) {
+    /** 足す燃料 [kg] (耐久レース) */
+    var fill = 0.0
     /** 入った場所と、そのときの車の向きと通り道の向きの差 (少しずつなくしていく) */
     val sIn = s; var turn = 0.0
 }
@@ -71,6 +75,8 @@ class Entry(val di: Int, val d: DriverInfo, val team: Team, val car: Car, val is
     var totalTime = 0.0; var finished = false; var finishTime: Double? = null; var finishWall = 0.0; var finishOrder = 0; var lapsDone = 0
     var pos = slot + 1; var gap = 0.0
     var pit: PitState? = null; var pitRequest = false; var nextTyre = "medium"; var pitStops = 0
+    /** 耐久レース: 次のピットでタイヤを替えずに給油だけするか、1 周に使う燃料 [kg] の見込み、この周の初めの燃料と摩耗、早めに入る癖 [周] */
+    var keepTyre = false; var fuelLap = 0.0; var lapFuel = -1.0; var lapWear = 0.0; var wearLap = 0.0; var early = 0.0; var fuelTold = 0
     var retired = false; var retireT = 0.0; var out = false; var stuckT = 0.0; var wrongT = 0.0; var penalty = 0.0; var jump = false
     var topSpeed = 0.0; var startTyre = "medium"; var blue = false; var prevS = 0.0; var started = false; var cool = false; var nextInvalid = false
 }
@@ -85,6 +91,8 @@ class SessionOpts(
     var difficulty: String = "normal", var damage: Boolean = true, var assist: Boolean = false, var autoShift: Boolean = false,
     var grid: List<Int>? = null, var qualiLaps: Int = 3, var ghost: Ghost? = null, var bestTrace: List<Double>? = null,
     var reference: Reference? = null, var trainSection: Int = 0, var solo: Boolean = false,
+    /** 耐久レース: レースの長さ [分] (0 = 周回数で決まる) と時刻 (day / dusk / night / cycle = レースの間に 24 時間がたつ) */
+    var minutes: Int = 0, var hour: String = "day",
 )
 
 class ResultRow(val di: Int, val pos0: Int, val name: String, val team: String, val no: Int, val laps: Int, val time: Double?, val best: Double?, val stops: Int, val dnf: Boolean, val player: Boolean, val penalty: Double,
@@ -94,7 +102,18 @@ class PlayerInput { var throttle = 0.0; var brake = 0.0; var steer = 0.0 }
 
 class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
     val mode = opts.mode
-    val laps = if (opts.mode == "race") opts.laps else if (opts.mode == "quali") opts.qualiLaps else 0
+    /** 時間で終わるレースか、その長さ [s]、1 周の時間の目安 [s] */
+    val timed = Rules.ENDURANCE && opts.mode == "race" && opts.minutes > 0; val limit = if (timed) opts.minutes * 60.0 else 0.0
+    private val lapBase = (T.def.baseLap.takeIf { it > 0 } ?: 102.3) * 1.04
+    init { if (timed) opts.laps = ceil(limit / lapBase).toInt() }
+    /** 周回数。時間で終わるレースでは、先頭がゴールするまでの周回の見込み */
+    var laps = if (opts.mode == "race") opts.laps else if (opts.mode == "quali") opts.qualiLaps else 0; private set
+    /** 満タンで走れる周回数 (耐久レース) */
+    val tankLaps = if (timed) max(2.0, jsRound(limit / Rules.stints(opts.minutes) / lapBase).toDouble()) + 0.5 else 0.0
+    /** 残り時間 [s] */
+    val timeLeft: Double get() = max(0.0, limit - raceTime)
+    /** いまの時刻 [時]。cycle では午後 4 時に始まり、レースの間に 24 時間がたつ */
+    val hour: Double get() = when (opts.hour) { "dusk" -> 18.7; "night" -> 23.0; "cycle" -> (16 + 24 * raceTime / (if (timed) limit else 600.0)) % 24; else -> 13.0 }
     var time = 0.0; var raceTime = 0.0; var state = "pre"; var stateT = 0.0
     val events = ArrayList<GameEvent>()
     var lights = 0; var lightsOut = false; var goDelay = 0.0
@@ -133,7 +152,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         if (opts.weather == "change") {
             val startWet = AiRand.next() < 0.4
             wet = if (startWet) 0.8 else 0.0; rain = if (startWet) 0.7 else 0.0; rainTarget = rain
-            val dur = if (opts.mode == "race") opts.laps * (T.def.baseLap.takeIf { it > 0 } ?: 102.3) * 1.056 else 600.0
+            val dur = if (timed) limit else if (opts.mode == "race") opts.laps * (T.def.baseLap.takeIf { it > 0 } ?: 102.3) * 1.056 else 600.0
             val plan = arrayListOf(WPlan(dur * (0.2 + AiRand.next() * 0.3), if (startWet) 0.0 else 0.5 + AiRand.next() * 0.5))
             if (dur > 900) plan.add(WPlan(dur * (0.65 + AiRand.next() * 0.2), if (startWet) 0.6 else 0.0))
             weatherPlan = plan
@@ -155,6 +174,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 val sk = clamp(d.skill + diff.skill, 0.0, 1.0)
                 var ty = "medium"
                 if (wet > 0.42) ty = "rain"
+                else if (timed) ty = if (AiRand.next() < 0.35) "soft" else "medium"
                 else if (opts.laps <= 6) ty = "soft"
                 else if (opts.laps >= 30) ty = if (AiRand.next() < 0.6) "hard" else "medium"
                 else if (opts.laps <= 12) ty = if (AiRand.next() < 0.5) "soft" else "medium"
@@ -168,6 +188,10 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         for (e in entries) cars.add(e.car)
         for (e in entries) {
             e.car.fuel = if (mode == "race") opts.laps * T.fuelPerLap * 1.04 + 4 else if (mode == "free") 40.0 else 12.0
+            if (Rules.ENDURANCE) {
+                val k = if (timed) Rules.TANK / (tankLaps * T.fuelPerLap) else 1.0; e.car.fuelK = k; e.car.wearK = if (timed) Rules.stintWear(tankLaps, T.length) else 1.0; Rules.fit(e.car, e.d.team)
+                e.fuelLap = T.fuelPerLap * e.car.fuelK; if (timed) { e.car.fuel = Rules.TANK; if (!e.isPlayer && tankLaps > 4) e.early = AiRand.next() * 1.3 }
+            }
         }
         if (mode != "race") env.noFuel = mode != "free"
         if (mode == "race") {
@@ -316,6 +340,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
             if (c.speed * 3.6 > e.topSpeed) e.topSpeed = c.speed * 3.6
         }
         if (mode == "race" && state == "green") {
+            if (timed) endurance()
             for (e in entries) {
                 if (e.ai == null || e.cool || e.out || e.pit != null || e.finished || e.retired) continue
                 val c = e.car; val left = laps - e.lap
@@ -326,6 +351,10 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 else if (!slick && wet < 0.22 && rain < 0.2) { want = left > 1; ty = if (left > 22) "hard" else if (left > 9) "medium" else "soft" }
                 else if (worn > 0.7 && left > 2) { want = true; ty = if (wet > 0.42) "rain" else (if (left > 24) "hard" else if (left > 10) "medium" else "soft") }
                 else if ((c.dmgF > 0.35 || c.dmgR > 0.45) && left > 2) { want = true; ty = if (wet > 0.42) "rain" else (if (worn > 0.35) (if (left > 12) "medium" else "soft") else c.tyre.id) }
+                if (timed) {   // 燃料がもたない周の終わりに入る。タイヤは、次の給油までもつなら替えない
+                    val dry = needsFuel(e, 0.16 + e.early); e.keepTyre = !want && worn + e.wearLap * min(tankLaps, lapsLeft(e)) < 0.74 && c.dmgF + c.dmgR < 0.1; if (want && left <= 1) want = false
+                    if (dry) { if (!want && !e.keepTyre) ty = if (wet > 0.42) "rain" else "medium"; want = true }
+                }
                 e.pitRequest = want; if (want) e.nextTyre = ty
             }
         }
@@ -334,7 +363,7 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
             if (e.out || e.pit != null || !e.pitRequest || e.retired) continue
             val c = e.car
             val ds = T.sDiff(c.s, P.sEntry)
-            if (ds >= 0 && ds < 14 && c.d * P.side > -2.5 && c.vx > 3 && c.speed < 75) enterPit(e)
+            if (ds >= 0 && ds < 14 && c.d * P.side > (if (timed && !e.isPlayer) -5.0 else -2.5) && c.vx > 3 && c.speed < (if (timed && !e.isPlayer) 92.0 else 75.0)) enterPit(e)
         }
         sortPositions()
         if (mode == "race") {
@@ -427,10 +456,14 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
             }
             e.lap = lapsA + 1
             e.lapStart = if (mode == "race" && lapsA == 0) 0.0 else tc
+            if (timed) {   // 燃料とタイヤの減り方を、走った実績から見積もる
+                val w = max(c.wearF, c.wearR); if (e.lapFuel > c.fuel && lapsA >= 2) { e.fuelLap += (e.lapFuel - c.fuel - e.fuelLap) * (if (lapsA == 2) 0.8 else 0.4) }; if (e.lapFuel >= 0 && w > e.lapWear) e.wearLap = w - e.lapWear
+                e.lapFuel = c.fuel; e.lapWear = w
+            }
             e.secStart = e.lapStart; e.sector = 0; e.curSec = arrayOfNulls(3); e.lapValid = true
             if (e.isPlayer) startGhostLap()
             if (mode == "race") {
-                if (lapsA >= laps && !leaderFinished) { leaderFinished = true; emit("flag") { this.e = e } }
+                if ((if (timed) raceTime >= limit else lapsA >= laps) && !leaderFinished) { leaderFinished = true; emit("flag") { this.e = e } }
                 if (leaderFinished && lapsA >= 1) {
                     e.finished = true; e.finishTime = tc + e.penalty; e.finishWall = time; e.finishOrder = finishedCount++
                     e.lapsDone = lapsA
@@ -465,16 +498,53 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
         order = ArrayList(orderBuf)
     }
 
+    // ---------- 耐久レース ----------
+    /** ゴールまでに、あと何周走るか (いまの周の残りを含む) */
+    fun lapsLeft(e: Entry): Double {
+        if (!timed) return max(0.0, laps - e.dist / T.length)
+        if (leaderFinished) return 1 - mod(e.dist, T.length) / T.length
+        val f = mod(max(0.0, e.dist), T.length) / T.length; return ceil(f + timeLeft / paceOf(e) + 1e-9) - f
+    }
+    /** 燃料の計算に使う周回数。時間の見込みがわずかに外れて 1 周増えそうなときは、増えるものとして数える */
+    private fun lapsFuel(e: Entry): Double {
+        if (!timed || leaderFinished) return lapsLeft(e)
+        val f = mod(max(0.0, e.dist), T.length) / T.length; val n = timeLeft / paceOf(e); return ceil(f + n * 1.02 + 0.05) - f
+    }
+    private fun paceOf(e: Entry) = e.bestLap?.let { it * 1.015 } ?: lapBase
+    /** この周の終わりでピットに入らないと、次の周の終わりまで燃料がもたないか。spare は余裕 [周] */
+    private fun needsFuel(e: Entry, spare: Double): Boolean {
+        val can = e.car.fuel / max(1e-6, e.fuelLap); val all = lapsFuel(e); if (can >= all + 0.03) return false
+        val r = 1 - mod(max(0.0, e.dist), T.length) / T.length; return all > r + 0.01 && can - r < 1 + spare
+    }
+    /** ゴールまでに足りる分だけ入れる (多くて満タン) */
+    private fun refuel(e: Entry): Double = clamp(min(Rules.TANK, (lapsFuel(e) + 0.35) * e.fuelLap * 1.04) - e.car.fuel, 0.0, Rules.TANK)
+    /** 作業のあと、通る車がいないすきに出る */
+    private fun laneClear(e: Entry): Boolean {
+        if (!Rules.ENDURANCE) return true; val p = e.pit!!; val L = T.length
+        for (o in entries) { val q = o.pit ?: continue; if (o === e || q.state == "service") continue; val gap = T.sDiff(q.s % L, p.s % L); if (gap > -max(13.0, q.v * 1.9) && gap < 7 && (q.state == "out" || T.sDiff(q.box, p.s % L) > -7)) return false }
+        return true
+    }
+    private var minuteTold = Int.MAX_VALUE
+    /** 周回数の見込み、残り時間と燃料の知らせ */
+    private fun endurance() {
+        val lead = order.firstOrNull() ?: return
+        if (!leaderFinished) laps = max(1, jsRound(lead.dist / T.length + lapsLeft(lead)))
+        val m = ceil(timeLeft / 60).toInt(); if (minuteTold == Int.MAX_VALUE) minuteTold = m
+        if (m < minuteTold) { minuteTold = m; if (m == 0 || m == 1 || m == 5 || (m % 10 == 0)) emit("clock") { n = m } }
+        val pl = player; if (pl.pit == null && !pl.finished && !pl.pitRequest && pl.fuelTold != pl.lap && needsFuel(pl, 0.2)) { pl.fuelTold = pl.lap; emit("fuel") }
+    }
+
     // ---------- ピット ----------
     private fun enterPit(e: Entry) {
         val c = e.car; val f = T.refine(c.x, c.y, c.fi); val s = f * T.ds; T.pos(s, 0.0, pTmp)
-        e.pit = PitState("in", s, max(8.0, c.speed), (c.x - pTmp.x) * T.lerpArr(T.nx, f) + (c.y - pTmp.y) * T.lerpArr(T.ny, f), 0.0, 0.0, T.pit.boxS[e.d.team], 0.0)
+        e.pit = PitState("in", s, max(8.0, c.speed), (c.x - pTmp.x) * T.lerpArr(T.nx, f) + (c.y - pTmp.y) * T.lerpArr(T.ny, f), 0.0, 0.0, T.wrapS(T.pit.boxS[e.d.team] + (if (Rules.ENDURANCE && DRIVERS.indexOfFirst { it.team == e.d.team } != e.di) BOX_GAP else 0.0)), 0.0)
+        e.lapFuel = -1.0
         e.pit!!.let { val h = pitHeading(it, it.s); it.turn = atan2(sin(c.yaw - h), cos(c.yaw - h)) }
         c.inPit = true; e.pitRequest = false
         if (e.isPlayer) emit("pitin")
     }
     /** 停止位置へ寄る分の横ずれ */
-    private fun pitLat(p: PitState, s: Double): Double = smoothStep(1 - abs(T.sDiff(p.box, T.wrapS(s))) / 22) * T.pit.boxOffset
+    private fun pitLat(p: PitState, s: Double): Double = smoothStep(1 - abs(T.sDiff(p.box, T.wrapS(s))) / (if (Rules.ENDURANCE) 10.0 else 22.0)) * T.pit.boxOffset
     /** ピットの中の通り道の横位置。入った場所の横位置から 60 m かけてピットの通路へ移り、停止位置では横へ寄る */
     private fun pitD(p: PitState, s: Double): Double {
         val w = T.wrapS(s); val P = T.pit; val lane = P.dAt(if (P.contains(w)) w else if (p.state == "in") P.sEntry else P.sExit)   // 出入口の外は端の値のまま
@@ -501,20 +571,24 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
                 p.state = "service"; p.v = 0.0
                 val dmg = c.dmgF + c.dmgR + c.dmgS
                 p.timer = 6.2 + AiRand.next() * 2.2 + dmg * 9
+                if (timed) { p.fill = refuel(e); p.timer = 3.0 + AiRand.next() * 1.2 + dmg * 9 + (if (e.keepTyre) 0.0 else 4.5) + p.fill / Rules.TANK * Rules.FILL_TIME }
                 p.serviceTotal = p.timer
                 if (e.isPlayer) { val tm = p.timer; emit("pitstop") { time = tm } }
             }
         } else if (p.state == "service") {
-            vt = 0.0; p.timer -= dt
-            if (p.timer <= 0) {
-                fitTyres(c, e.nextTyre); c.dmgF = 0.0; c.dmgR = 0.0; c.dmgS *= 0.25; c.pull = 0.0
+            vt = 0.0; p.timer -= dt; if (timed && p.serviceTotal > 0) c.fuel = min(Rules.TANK, c.fuel + p.fill * min(dt, max(0.0, p.timer + dt)) / p.serviceTotal)
+            if (p.timer <= 0 && laneClear(e)) {
+                if (!timed || !e.keepTyre) fitTyres(c, e.nextTyre); e.keepTyre = false; c.dmgF = 0.0; c.dmgR = 0.0; c.dmgS *= 0.25; c.pull = 0.0
                 if (mode != "race") c.fuel = max(c.fuel, 30.0)
                 e.pitStops++; p.state = "out"
                 e.ai?.refresh(wet)
                 if (e.isPlayer) emit("pitout")
             }
         } else vt = if (inExitRamp) 46.0 else limit
-        val acc = if (p.v < vt) 7.5 else -14.0; val v0 = p.v
+        if (Rules.ENDURANCE && p.state != "service") for (o in entries) {   // 前の車に追いついたら、合わせて走る
+            val q = o.pit ?: continue; if (o === e || q.state == "service") continue; val gap = T.sDiff(q.s % L, p.s % L); if (gap > 0 && gap < 11 && abs(o.car.d - c.d) < 1.9) vt = min(vt, max(0.0, q.v + (gap - 6.5) * 1.6))
+        }
+        val acc = if (p.v < vt) 7.5 else if (Rules.ENDURANCE && p.state == "in") -max(14.0, p.v * p.v / (2 * max(toBox - 12, 3.0))) else -14.0; val v0 = p.v   // 速すぎる入り方をしても、停止位置を行き過ぎない
         p.v = max(0.0, min(if (vt > p.v) vt else 1e9, p.v + acc * dt))
         if (p.v < vt && acc < 0) p.v = vt
         p.s += p.v * dt

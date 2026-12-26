@@ -94,7 +94,7 @@ class Note(val text: String, val size: Double = 11.5, val color: String = C_DIM,
 }
 /** 選択ボタンの並び (.seg)。幅に応じて折り返す */
 class Seg(val opts: List<SegOpt>, val cur: Any?, val minW: Double = 92.0, val onPick: (Any) -> Unit) : Item() {
-    private fun cols(w: Double) = max(1, min(opts.size, floor((w + 6) / (minW + 6)).toInt()))
+    private fun cols(w: Double): Int { val c = max(1, min(opts.size, floor((w + 6) / (minW + 6)).toInt())); return if (opts.size > c && opts.size == 12) (if (c >= 6) 6 else if (c >= 4) 4 else c) else c }   // 12 個 (2 台 × 6 チーム) は、段の長さをそろえる
     private fun rowsOf(w: Double): List<List<Int>> { val c = cols(w); return opts.indices.chunked(c) }
     private fun bh(ctx: Ctx2D, o: SegOpt, bw: Double): Double {
         var h = 8.0 + 17

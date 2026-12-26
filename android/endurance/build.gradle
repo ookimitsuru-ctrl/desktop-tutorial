@@ -1,0 +1,35 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+
+// 耐久レース ENDURANCE SIX の Android 版。画面・計器・音・入力・コース・描画は Formula simulator (:app :core :gfx) と同じソースで、車ごとに違うファイルだけを ../proto のものに差し替える。
+//   gradle :endurance:assembleRelease
+// Formula simulator とは別のアプリなので、並べて入れられる
+def differs = ['**/core/SimCheck.kt', '**/core/Physics.kt', '**/core/Teams.kt', '**/core/Rules.kt', '**/gfx/CarModel.kt', '**/gfx/CarDraw.kt', '**/game/Brand.kt']
+android {
+    namespace 'jp.okracing.game'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'jp.okracing.endurance'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName new groovy.json.JsonSlurper().parse(file('../proto/variant.json')).version
+        buildConfigField 'boolean', 'AUTOTEST', 'false'
+        manifestPlaceholders = [appLabel: '@string/app_name']
+    }
+    buildFeatures { buildConfig true }
+    lint { checkReleaseBuilds false }
+    signingConfigs { debug { storeFile rootProject.file('debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    // 起動の確認 (Robolectric):  gradle :endurance:testReleaseUnitTest -ProbolectricDir=<dir>
+    testOptions { unitTests { includeAndroidResources = true; all { it.maxHeapSize = '2g'; it.systemProperty 'shotDir', "${buildDir}/shots"; def d = project.findProperty('robolectricDir'); if (d) { it.systemProperty 'robolectric.offline', 'true'; it.systemProperty 'robolectric.dependency.dir', d } } } }
+    sourceSets.main {
+        manifest.srcFile '../app/src/main/AndroidManifest.xml'; res.srcDirs = ['res']; assets.srcDirs = ['../proto/build/data']; resources.srcDirs = [layout.buildDirectory.dir('cars').get().asFile]
+        kotlin.srcDirs = ['src/kotlin', '../app/src/main/java', '../core/src/main/kotlin', '../gfx/src/main/kotlin', '../proto/src/game/kotlin']; java.srcDirs = []
+    }
+}
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { exclude(differs) }
+def cars = tasks.register('cars', Copy) { dependsOn ':proto:cars'; from '../proto/build/cars.bin'; into layout.buildDirectory.dir('cars') }
+tasks.named('preBuild') { dependsOn cars, ':proto:data' }
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1' }

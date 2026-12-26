@@ -146,7 +146,7 @@ class Game(context: Context) {
 
     // ---------------------------------------------------------------- デモ走行 (メニュー背景)
     private fun startDemo() {
-        val d = Session(T, line, SessionOpts(mode = "race", laps = 99, weather = "dry", setup = "mid", tyre = "medium", difficulty = "hard", damage = false, grid = DRIVERS.indices.toList()))
+        val d = Session(T, line, SessionOpts(mode = "race", laps = 99, weather = "dry", setup = "mid", tyre = "medium", difficulty = "hard", damage = false, grid = DRIVERS.indices.toList(), hour = if (Rules.ENDURANCE) "cycle" else "day"))
         d.env.noWear = true; d.env.noFuel = true
         d.state = "green"; d.stateT = 10.0; d.lightsOut = false
         d.entries.forEach { it.started = true }
@@ -175,8 +175,9 @@ class Game(context: Context) {
         val l = store.last()
         cfg = store.settings(); applyInputCfg()
         val prev = lastOpts
-        val opts = if (keep && prev != null) SessionOpts(prev.mode, prev.laps, prev.weather, prev.setup, prev.tyre, prev.difficulty, prev.damage, prev.assist, prev.autoShift, prev.grid, prev.qualiLaps, null, null, null, prev.trainSection)
-        else SessionOpts(mode = mode, laps = l.laps, weather = l.weather, setup = l.setup, tyre = l.tyre, difficulty = cfg.difficulty, damage = cfg.damage, assist = cfg.assist, autoShift = cfg.autoShift, qualiLaps = 3, grid = if (mode == "race") buildGrid(l.gridMode) else null)
+        val opts = if (keep && prev != null) SessionOpts(prev.mode, prev.laps, prev.weather, prev.setup, prev.tyre, prev.difficulty, prev.damage, prev.assist, prev.autoShift, prev.grid, prev.qualiLaps, null, null, null, prev.trainSection, minutes = prev.minutes, hour = prev.hour)
+        else SessionOpts(mode = mode, laps = l.laps, weather = l.weather, setup = l.setup, tyre = l.tyre, difficulty = cfg.difficulty, damage = cfg.damage, assist = cfg.assist, autoShift = cfg.autoShift, qualiLaps = 3, grid = if (mode == "race") buildGrid(l.gridMode) else null,
+            minutes = if (Rules.ENDURANCE && mode == "race") l.minutes else 0, hour = if (!Rules.ENDURANCE) "day" else if (mode != "race" && l.hour == "cycle") "day" else l.hour)
         if (opts.mode == "train") {
             val W = WEATHERS[opts.weather] ?: WEATHERS["dry"]!!
             opts.damage = false; opts.trainSection = store.last().trainSec
@@ -324,7 +325,7 @@ class Game(context: Context) {
             pl.pitRequest = !pl.pitRequest; audio.click()
             if (pl.pitRequest) hud.message("ピットイン予約", "#ffb347", 1.6)
         } else if (id.startsWith("tyre")) {
-            if (input.showPit && (pl.pitRequest || pl.pit != null)) { pl.nextTyre = TYRE_IDS[id.substring(4).toInt()]; audio.click() }
+            if (input.showPit && (pl.pitRequest || pl.pit != null)) { val k = id.substring(4).toInt(); if (k >= TYRE_IDS.size) pl.keepTyre = true else { pl.nextTyre = TYRE_IDS[k]; pl.keepTyre = false }; audio.click() }
         } else if (id == "reset") {
             if (pl.pit != null || pl.finished || S.state != "green") return
             if (pl.car.speed > 14) { hud.message("減速してから復帰できます", "#ffd23a", 1.4); return }
@@ -354,7 +355,7 @@ class Game(context: Context) {
                         val ng = S.newGhost
                         if (ng != null && S.mode == "ta") { val g = store.loadGhost(wetClass); if (g == null || ng.lap < g.lap) store.saveGhost(ng, wetClass); S.newGhost = null }
                     } else hud.message("${fmtTime(ev.time)} (無効)", "#ffd23a", 2.2)
-                    if (S.mode == "race" && S.laps - pl.lap == 0 && !S.leaderFinished) hud.message("ファイナルラップ", "#fff", 2.5, true)
+                    if (S.mode == "race" && !S.timed && S.laps - pl.lap == 0 && !S.leaderFinished) hud.message("ファイナルラップ", "#fff", 2.5, true)
                 }
                 "sector" -> {
                     if (S.mode == "train") continue
@@ -368,7 +369,9 @@ class Game(context: Context) {
                 "penalty" -> { hud.message(ev.text, "#ff5a4a", 3.0); audio.bad() }
                 "pitin" -> hud.message("ピットイン", "#ffb347", 2.0)
                 "pitstop" -> audio.shift()
-                "pitout" -> { hud.message("タイヤ交換完了: ${pl.car.tyre.name}", "#3fe07f", 2.4); audio.good(); assistKey = "" }
+                "clock" -> hud.message(if (ev.n == 0) "時間いっぱい — トップがラインを通るとゴール" else "残り ${ev.n} 分", "#fff", 3.0, ev.n <= 1)
+                "fuel" -> { hud.message("燃料が少ない — この周でピットへ", "#ffb347", 4.0); audio.bad() }
+                "pitout" -> { hud.message(if (S.timed) "給油完了  タイヤ: ${pl.car.tyre.name}" else "タイヤ交換完了: ${pl.car.tyre.name}", "#3fe07f", 2.4); audio.good(); assistKey = "" }
                 "retire" -> if (ev.e!!.finished) { } else if (ev.e === pl) { hud.message("リタイア", "#ff5a4a", 3.0, true); audio.bad() } else if (S.mode == "race") hud.message("${ev.e!!.d.name} リタイア", "#ffd23a", 2.0)
                 "flag" -> if (ev.e !== pl) hud.message("トップがチェッカー — この周でフィニッシュ", "#fff", 3.0)
                 "finish" -> { hud.message("チェッカーフラッグ  ${pl.pos}位", "#ffb347", 4.0, true); audio.best() }
@@ -387,7 +390,7 @@ class Game(context: Context) {
         val S = session ?: return; state = "results"; audio.silence(); input.enabled = false
         if (S.mode == "race") {
             val me = S.results.first { it.player }
-            store.addRace(RaceRecord(today(), S.laps, S.opts.weather, gridPos, me.pos, me.dnf, me.best))
+            store.addRace(RaceRecord(today(), if (S.timed) S.opts.minutes else S.laps, S.opts.weather, gridPos, me.pos, me.dnf, me.best))
         } else if (S.mode == "quali") {
             val me = S.results.first { it.player }
             store.saveQuali(QualiRecord(S.qualiResult!!, me.pos, me.best))
@@ -593,9 +596,11 @@ class Game(context: Context) {
         val items = arrayListOf<Item>()
         if (Brand.cars.isNotEmpty()) { items.add(Heading("車")); items.add(seg("car", l.car, Brand.cars, "opt")) }
         items.addAll(listOf(Heading("セッティング"), seg("setup", l.setup, setups, "opt"), Heading("タイヤ"), seg("tyre", l.tyre, tyreOpts(true), "opt"), Heading("天候"), seg("weather", l.weather, weathers, "opt")))
+        if (Rules.ENDURANCE) { val hs = listOfNotNull(if (mode == "race") SegOpt("cycle", "24時間", "午後4時スタート。レースの間に夜が来て、朝になる") else null, SegOpt("day", "昼"), SegOpt("dusk", "夕方"), SegOpt("night", "夜", "ヘッドライトで走る")); items.add(Heading("時刻")); items.add(seg("hour", if (mode != "race" && l.hour == "cycle") "day" else l.hour, hs, "opt")) }
         if (mode == "train") items.addAll(trainOptions(false))
         if (mode == "race") {
-            items.add(Heading("周回数")); items.add(seg("laps", l.laps, lapsList.map { n -> SegOpt(n, "${n}周", if (n == trk.fullLaps) "フルディスタンス" else "約${jsRound(n * trk.baseLap * 1.03 / 60)}分") }, "opt"))
+            if (Rules.ENDURANCE) { items.add(Heading("レースの長さ", "時間がきたら、トップが次にラインを通ったところでゴール")); items.add(seg("minutes", l.minutes, Rules.MINUTES.map { n -> SegOpt(n, "${n}分", "約${jsRound(n * 60 / (trk.baseLap * 1.03))}周・給油 ${Rules.stints(n) - 1}回が目安") }, "opt")) }
+            else { items.add(Heading("周回数")); items.add(seg("laps", l.laps, lapsList.map { n -> SegOpt(n, "${n}周", if (n == trk.fullLaps) "フルディスタンス" else "約${jsRound(n * trk.baseLap * 1.03 / 60)}分") }, "opt")) }
             items.add(Heading("スターティンググリッド")); items.add(seg("gridMode", l.gridMode, listOf(SegOpt("quali", "予選結果", if (q != null) "P${q.pos} スタート" else "未実施 (${DRIVERS.size / 2}番手)"), SegOpt("pole", "ポール"), SegOpt("mid", "${DRIVERS.size / 2}番手"), SegOpt("last", "最後尾")), "opt"))
         }
         if (mode == "race" || mode == "quali") { items.add(Heading("ライバルの強さ")); items.add(seg("difficulty", s.difficulty, DIFFICULTY.entries.map { SegOpt(it.key, it.value.name) }, "set")) }
@@ -647,7 +652,7 @@ class Game(context: Context) {
             Heading("セクターベスト", "ドライ: ${sec(false)}   ウェット: ${sec(true)}"),
             Heading("決勝リザルト"),
             Table(listOf(Cell("日付"), Cell("距離"), Cell("天候"), Cell("結果"), Cell("ベスト")),
-                races.map { r -> listOf(Cell(r.date), Cell("${r.laps}周"), Cell(WEATHERS[r.weather]?.name ?: ""), Cell("${r.grid}番手 → ${if (r.dnf) "リタイア" else "${r.pos}位"}"), Cell(fmtTime(r.best), t = true)) }, empty = "まだ決勝の記録がありません"),
+                races.map { r -> listOf(Cell(r.date), Cell(if (Rules.ENDURANCE) "${r.laps}分" else "${r.laps}周"), Cell(WEATHERS[r.weather]?.name ?: ""), Cell("${r.grid}番手 → ${if (r.dnf) "リタイア" else "${r.pos}位"}"), Cell(fmtTime(r.best), t = true)) }, empty = "まだ決勝の記録がありません"),
         ))
     }
     private fun pauseScreen(mode: String): Screen {
