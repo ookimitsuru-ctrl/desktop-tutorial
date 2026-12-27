@@ -21,6 +21,9 @@
     return m;
   };
 
+  // シオンの剣の冴え：ボスを倒すほど威力が上がる（仲間の魔力の成長と同じしくみ）
+  C.heroPow = function () { const h = H.D.balance.heroPow; return h.base + h.perBoss * Object.keys(H.P.bossKilled).length; };
+
   // 斬られた敵の反応：のけぞりと潰れ（描画側で使う）
   C.react = function (e, a, k) { e.hitT = 0.2; e.hitA = a; e.hitK = (e.isBoss ? 0.5 : 1) * k; };
   // 命中の手ごたえ：斬り跡・火花・のけぞり
@@ -53,7 +56,7 @@
     if (o.magic && elem === 'fire' && S.weather === 'rain') atk *= 0.8;
     let em = C.elemMul(elem, e);
     let crit = d.crit + (o.critBonus || 0);
-    let m = mult;
+    let m = o.magic ? mult : mult * C.heroPow();
     // 武技など
     const sk = d.skills;
     if (!o.magic) {

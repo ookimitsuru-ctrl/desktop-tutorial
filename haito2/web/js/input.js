@@ -18,6 +18,7 @@
     taps: [],               // UI 用のタップ
     ptr: { down: false, x: 0, y: 0, dy: 0, id: null, moved: 0 },
     stick: null,            // {id, cx, cy, x, y}
+    stickUp: { x: 0, y: 0, t: -1e9 }, // 最後に移動の指を離した場所
     buttons: [],            // タッチボタン配置
     lastDevice: 'touch',
     padPrev: {},
@@ -71,10 +72,9 @@
       { a: 'menu', x: R - m - 10, y: T + m + 10 + 54, r: 10, label: '≡' },
       { a: 'map', x: R - m - 34, y: T + m + 10 + 54, r: 10, label: '図' },
     ];
-    // アイテム4枠（右下の上段に横並び）
-    for (let i = 0; i < 4; i++) {
-      I.buttons.push({ a: 'i' + (i + 1), x: L + 72 + i * 31, y: B - m - 13, r: 13, item: i });
-    }
+    // アイテム4枠：画面下の中央。移動の親指から離す（横幅が狭い画面では、右のスキルボタンに重ならない所まで寄せる）
+    const step = v.uw >= 430 ? 31 : 28, half = step * 1.5 + 13, cx = Math.min((L + R) / 2, ax - 92 - 12 - 8 - half);
+    for (let i = 0; i < 4; i++) I.buttons.push({ a: 'i' + (i + 1), x: cx + (i - 1.5) * step, y: B - m - 13, r: 13, item: i });
     I.stickZone = { x0: L, x1: L + v.uw * 0.42, y0: T + 40, y1: B };
   };
 
@@ -103,10 +103,13 @@
       I.ptr = { down: true, x, y, sx: x, sy: y, dy: 0, id: e.pointerId, moved: 0 };
       return;
     }
-    const b = hitButton(x, y);
+    let b = hitButton(x, y);
+    // 移動していた指が離れてすぐ同じ場所に触れたときは、道具ではなく移動の続きとみなす
+    const again = !I.stick && performance.now() - I.stickUp.t < 300 && Math.hypot(x - I.stickUp.x, y - I.stickUp.y) < 24;
+    if (again && b && b.item !== undefined) b = null;
     if (b) { p.role = 'btn'; p.btn = b; setHeld(b.a, 'p' + e.pointerId, true); H.vibrate(8); return; }
     const z = I.stickZone;
-    if (z && x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && !I.stick) {
+    if (z && (again || (x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1)) && !I.stick) {
       p.role = 'stick';
       I.stick = { id: e.pointerId, cx: x, cy: y, x, y };
       return;
@@ -142,7 +145,7 @@
       if (I.ptr.moved < 8) I.taps.push({ x: p.x, y: p.y });
       I.ptr.down = false; I.ptr.id = null;
     } else if (p.role === 'btn') setHeld(p.btn.a, 'p' + e.pointerId, false);
-    else if (p.role === 'stick') I.stick = null;
+    else if (p.role === 'stick') { I.stick = null; I.stickUp = { x: p.x, y: p.y, t: performance.now() }; }
     delete I.pointers[e.pointerId];
   }
   cv.addEventListener('pointerup', end);

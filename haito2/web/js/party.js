@@ -146,7 +146,7 @@
   // ---- ステータス ---------------------------------------------------------------
   PA.atkBase = function (who) {
     const P = H.P, d = H.S.der;
-    if (who === 'hero') return d.atk;
+    if (who === 'hero') return d.atk * C.heroPow();
     return Math.max(d.atk, d.mag * (d.magMul || 1)) * 0.85 + P.lv * 2.5;
   };
   PA.power = function () { // ボス撃破数で魔法が成長する
@@ -218,7 +218,8 @@
       if (dp > 11 * T) { PA.place(a); E.burst(a.x, a.y - 10, a.def.col, 10, 60); return; }
       // 敵が近ければ距離を取る（魔法職は後ろに下がる）
       const foes = dead ? [] : enemiesNear(a, 9 * T);
-      if (foes.length) {
+      if (a.id === 'hero' && foes.length && dp < 8 * T) { tx = a.x; ty = a.y; } // 剣士は下がらず斬り込む（移動は heroAI）
+      else if (a.id !== 'hero' && foes.length) {
         const f = foes.reduce((b, e) => H.dist(a.x, a.y, e.x, e.y) < H.dist(a.x, a.y, b.x, b.y) ? e : b, foes[0]);
         const fd = H.dist(a.x, a.y, f.x, f.y);
         if (fd < 4.5 * T) { const ang = Math.atan2(a.y - f.y, a.x - f.x); tx = a.x + Math.cos(ang) * 30; ty = a.y + Math.sin(ang) * 30; }
@@ -432,13 +433,13 @@
       case 'sk_h1': {
         H.Vfx.whirl(pl, 2.4 * T);
         H.audio.sfx('swing2'); S.timers.push({ t: 0.17, fn: () => H.audio.sfx('swing2') });
-        for (const e of foesIn(pl.x, pl.y, 2.4 * T)) hitH(e, 1.6);
+        for (const e of foesIn(pl.x, pl.y, 2.4 * T)) hitH(e, 3.0);
         break;
       }
       case 'sk_h2': {
         const a = pl.face, len = 4.5 * T;
         const gx = pl.x, gy = pl.y, fcn = E.faceName(a);
-        for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && E.distToSeg(e.x, e.y, pl.x, pl.y, pl.x + Math.cos(a) * len, pl.y + Math.sin(a) * len) <= 0.9 * T + e.r) hitH(e, 2.3, { kb: 0.8 });
+        for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && E.distToSeg(e.x, e.y, pl.x, pl.y, pl.x + Math.cos(a) * len, pl.y + Math.sin(a) * len) <= 0.9 * T + e.r) hitH(e, 4.5, { kb: 0.8 });
         let moved = 0; while (moved < len - 4) { if (!E.moveWithCollide(pl, Math.cos(a) * 4, Math.sin(a) * 4)) break; moved += 4; }
         H.Vfx.lance(gx, gy, a, len, pl, fcn);
         pl.inv = Math.max(pl.inv, 0.35);
@@ -448,7 +449,7 @@
       case 'sk_h3': {
         H.Vfx.crush(pl.x + Math.cos(pl.face) * 22, pl.y + Math.sin(pl.face) * 17, 2.6 * T); H.audio.sfx('boom');
         for (const e of S.enemies) if (!e.dead && e.invisible <= 0 && E.inSector(pl.x, pl.y, pl.face, 150, 2.6 * T, e.x, e.y, e.r)) {
-          hitH(e, 3.4, { kb: 1.6 });
+          hitH(e, 8.0, { kb: 1.6 });
           if (e.isBoss) e.stun = Math.max(e.stun, 0.3); else e.stun = Math.max(e.stun, 1.3);
         }
         break;
