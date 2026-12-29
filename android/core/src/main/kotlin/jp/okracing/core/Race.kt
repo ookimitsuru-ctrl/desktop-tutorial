@@ -113,7 +113,9 @@ class Session(val T: Track, val line: RacingLine, val opts: SessionOpts) {
     /** 残り時間 [s] */
     val timeLeft: Double get() = max(0.0, limit - raceTime)
     /** いまの時刻 [時]。cycle では午後 4 時に始まり、レースの間に 24 時間がたつ */
-    val hour: Double get() = when (opts.hour) { "dusk" -> 18.7; "night" -> 23.0; "cycle" -> (16 + 24 * raceTime / (if (timed) limit else 600.0)) % 24; else -> 13.0 }
+    /** 時刻を外から決める (オープニングの映像用) */
+    var clock: Double? = null
+    val hour: Double get() = clock ?: when (opts.hour) { "dusk" -> 18.7; "night" -> 23.0; "cycle" -> (16 + 24 * raceTime / (if (timed) limit else 600.0)) % 24; else -> 13.0 }
     var time = 0.0; var raceTime = 0.0; var state = "pre"; var stateT = 0.0
     val events = ArrayList<GameEvent>()
     var lights = 0; var lightsOut = false; var goDelay = 0.0

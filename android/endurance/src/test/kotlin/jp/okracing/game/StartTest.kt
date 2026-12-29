@@ -22,7 +22,11 @@ import java.io.FileOutputStream
         val hud = Bitmap.createBitmap(1688, 780, Bitmap.Config.ARGB_8888); val ctx = Ctx2D(Canvas(hud)); val g = Game(RuntimeEnvironment.getApplication()).also { it.resize(844.0, 390.0, 2.0, Safe()) }
         fun frames(n: Int, f: () -> Unit = {}) { for (k in 0 until n) { f(); hud.eraseColor(0); g.frame(ctx, 1.0 / 60) } }
         fun save(n: String) { val d = File(System.getProperty("shotDir")!!).also { it.mkdirs() }; FileOutputStream(File(d, "$n.png")).use { hud.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-        assertEquals("title", g.screen)
+        // 起動すると映像が流れ、最後まで見ると選択画面に出る。どのキーでも飛ばせる
+        assertEquals("opening", g.screen); var n = 0
+        while (g.screen == "opening" && n < 60 * 90) { frames(1); n++; if (n % 180 == 90) save("opening-%04d".format(n)) }
+        println("映像 ${n / 60.0} 秒"); assertEquals("title", g.screen); assertTrue(n in 60 * 40..60 * 55)
+        g.playOpening(); frames(30); assertTrue(g.skipOpening()); assertFalse(g.skipOpening()); assertEquals("title", g.screen)
         frames(5); save("title")
         // 車の選択: 12 台とも絵がある
         assertEquals(12, Brand.cars.count { it.pic != null && it.pic!!.getPixel(144, 80) ushr 24 > 200 })

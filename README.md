@@ -276,8 +276,9 @@ gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の
 - タンクは 100 L で、ゴールまではもちません。ピットで、ゴールまでに足りる分の燃料を入れ、タイヤも選びます (「給油だけ」なら早く出られます)
 - 時刻は 昼 / 夕方 / 夜 / 24 時間。「24 時間」では午後 4 時に始まり、レースの間に夜が来て朝になります。夜は前照灯で路面を照らします
 - 車ごとに、出力・燃費・タイヤのもちが少しずつ違います。走る前の画面で、車の絵を見て 12 台から選びます
+- 起動すると約 48 秒のオープニングが流れます (6 チームの紹介 → 午後 4 時のスタート → 夕暮れ → 給油 → 夜 → 夜明け)。動画ではなく、選んだコースと車でゲームがその場で描く映像です。どこを触っても飛ばせ、選択画面の右上のボタンでもう一度見られます (`ProtoOpening.kt`)
 
-- **Android**: `release/EnduranceSix-0.2.apk` (Android 7.0 以上・OpenGL ES 3.0)
+- **Android**: `release/EnduranceSix-0.3.apk` (Android 7.0 以上・OpenGL ES 3.0)
 - **遊ぶ (公開版)**: https://ookimitsuru-ctrl.github.io/formula-simulator/endurance/ (`gradle :safari:enduranceSite` で作る `android/proto/build/site` の中身を、公開用リポジトリの `endurance/` に置く)
 - **ブラウザ**: `gradle :safari:endurance` で、全部入りの 1 枚の HTML (`android/proto/build/EnduranceSix.html`) を作ります
 

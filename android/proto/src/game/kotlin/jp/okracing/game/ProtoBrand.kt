@@ -16,8 +16,8 @@ object Brand {
     /** 遊ぶ人が乗る車: 6 チーム × 2 台。lineup の順番と同じ */
     val cars = carPics().mapIndexed { k, pic -> val d = lineup(k)[0]; val s = Rules.specs[d.team]; SegOpt(k, "${TEAMS[d.team].name} ${d.no}", "${s.engine}  ${s.note}", pic = pic) }
     fun pickCar(k: Int) { DRIVERS = lineup(k); CAR.fire = Rules.specs[DRIVERS[0].team].fire }
-    const val HAS_OPENING = false
-    fun opening(g: Game): Opening? = null
+    const val HAS_OPENING = true
+    fun opening(g: Game): Opening? = ProtoOpening(g)
     /** タイトルのカードで見せる車: 1 枚目は選んでいる車、2 枚目は 3 つ隣のチームの車 */
     fun standCar(k: Int): DriverInfo = if (k == 0) DRIVERS[0] else DRIVERS.first { it.team == (DRIVERS[0].team + 3) % 6 }
 }
