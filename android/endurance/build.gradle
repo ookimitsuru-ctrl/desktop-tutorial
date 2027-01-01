@@ -23,13 +23,18 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     // 起動の確認 (Robolectric):  gradle :endurance:testReleaseUnitTest -ProbolectricDir=<dir>
-    testOptions { unitTests { includeAndroidResources = true; all { it.maxHeapSize = '2g'; it.systemProperty 'shotDir', "${buildDir}/shots"; def d = project.findProperty('robolectricDir'); if (d) { it.systemProperty 'robolectric.offline', 'true'; it.systemProperty 'robolectric.dependency.dir', d } } } }
+    testOptions { unitTests { includeAndroidResources = true; all { it.maxHeapSize = '2g'; it.systemProperty 'shotDir', "${buildDir}/shots"; it.environment 'EGL_PLATFORM', 'surfaceless'; ['pvDir', 'pvMode', 'pvOnly'].each { n -> it.systemProperty n, project.findProperty(n) ?: '' }; if (project.findProperty('pvDir')) it.maxParallelForks = 3; def d = project.findProperty('robolectricDir'); if (d) { it.systemProperty 'robolectric.offline', 'true'; it.systemProperty 'robolectric.dependency.dir', d } } } }
     sourceSets.main {
         manifest.srcFile '../app/src/main/AndroidManifest.xml'; res.srcDirs = ['res']; assets.srcDirs = ['../proto/build/data']; resources.srcDirs = [layout.buildDirectory.dir('cars').get().asFile]
         kotlin.srcDirs = ['src/kotlin', '../app/src/main/java', '../core/src/main/kotlin', '../gfx/src/main/kotlin', '../proto/src/game/kotlin']; java.srcDirs = []
     }
+    sourceSets.test.kotlin.srcDir layout.buildDirectory.dir('desk').get().asFile   // PV の書き出しで使う、PC の画面なし OpenGL
 }
 tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach { exclude(differs) }
 def cars = tasks.register('cars', Copy) { dependsOn ':proto:cars'; from '../proto/build/cars.bin'; from('../proto/pics/cars.png') { rename { 'pics.png' } }; into layout.buildDirectory.dir('cars') }
-tasks.named('preBuild') { dependsOn cars, ':proto:data' }
-dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1' }
+// PNG への書き出し (java.awt) は Android のテストでは使えないので、その行だけ外す
+def desk = tasks.register('desk', Sync) { from('../pcgl/src/main/kotlin/jp/okracing/pcgl/LwjglGl.kt') { filter { String l -> l.contains('BufferedImage') ? '' : l } }; from '../app/src/test/java/jp/okracing/game/Desk.kt'; into layout.buildDirectory.dir('desk') }
+tasks.named('preBuild') { dependsOn cars, desk, ':proto:data' }
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.14.1'
+    ['lwjgl', 'lwjgl-egl', 'lwjgl-opengles'].each { testImplementation "org.lwjgl:$it:3.3.4" }; ['lwjgl', 'lwjgl-opengles'].each { testRuntimeOnly "org.lwjgl:$it:3.3.4:natives-linux" }
+}
