@@ -15,6 +15,7 @@ object Brand {
     /** 遊ぶ人が乗る車: 4 チーム × 2 台。左から lineup の順番と同じ */
     val cars = List(8) { k -> val d = lineup(k)[0]; SegOpt(k, TEAMS[d.team].name, "No.${d.no}") }
     fun pickCar(k: Int) { DRIVERS = lineup(k) }
+    const val ANTILAG = true
     private val images = arrayOfNulls<Bitmap>(8)
     /** 車を選ぶカードの絵 (ゲームの車から作ったもの。はじめて見せるときに読む) */
     fun carImage(k: Int): Bitmap? = images[k] ?: bakedCard(k).also { images[k] = it }

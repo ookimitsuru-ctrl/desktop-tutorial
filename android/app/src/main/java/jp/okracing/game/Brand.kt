@@ -16,6 +16,8 @@ object Brand {
     /** 走る前に選べる車 (選べないゲームでは空) */
     val cars = listOf<SegOpt>()
     fun pickCar(k: Int) { }
+    /** アクセルを離したときの排気の音: true = アンチラグ (連続した破裂)、false = アフターファイヤー */
+    const val ANTILAG = false
     /** 車を選ぶカードの絵 */
     fun carImage(k: Int): Bitmap? = null
     /** 起動したときの映像 (このゲームにはない) */

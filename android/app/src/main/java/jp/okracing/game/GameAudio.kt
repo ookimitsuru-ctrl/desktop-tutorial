@@ -187,6 +187,54 @@ private class Pop(noise: FloatArray) {
     }
 }
 
+/**
+ * アンチラグ: アクセルを離している間、排気管の中で燃料を燃やしてターボを回し続ける音。
+ * 回転に合わせた速さの不ぞろいな「ババババッ」に、燃え続ける低いうなりと、ターボの薄い笛の音を重ねる。
+ * 強さ (push) は 0〜1。0 になると新しい破裂はすぐ止まる。低めの音にするが、スマホで聞こえる 300Hz〜1.5kHz を芯にする。
+ */
+private class AntiLag(noise: FloatArray) {
+    private inner class Shot(noise: FloatArray) {
+        val nz = Noise(noise); val crack = Biquad("lowpass"); val body = Biquad("bandpass"); var amp = 0.0; var ph = 0.0; var t = 0; var on = false; val e = DoubleArray(4); val k = DoubleArray(4); var f0 = 0.0
+        fun start(level: Double, big: Double) {
+            amp = level; ph = 0.0; t = 0; on = true; e.fill(1.0); f0 = 105 + 35 * Math.random()
+            crack.setup(1500 + 900 * Math.random(), 0.0); body.setup((760 - 330 * big) * (0.85 + 0.3 * Math.random()), 0.9)
+            k[0] = 0.004 + 0.004 * big; k[1] = 0.007 + 0.009 * big; k[2] = 0.011 + 0.010 * big; k[3] = 0.010 + 0.010 * big; for (i in k.indices) k[i] = exp(-1 / (k[i] * SR))
+        }
+        fun sample(): Double {
+            val n = nz.next().toDouble(); for (i in e.indices) e[i] *= k[i]; ph += f0 * (1 + 1.2 * e[2]) / SR
+            val x = crack.run(n) * e[0] * 3.0 + body.run(n) * e[1] * 7 + sin(2 * PI * ph) * e[2] * 0.9; val a = if (t < 14) t / 14.0 else 1.0
+            if (++t > 500 && e[1] < 2e-3 && e[2] < 2e-3) on = false
+            env = max(env, a * e[3] * min(1.0, amp)); return tanh(x * 2.2) * a * amp
+        }
+    }
+    private val shots = Array(8) { Shot(noise) }; private val roar = Biquad("bandpass").also { it.setup(420.0, 0.7) }; private val hiss = Biquad("bandpass"); private val nz = Noise(noise); private val nz2 = Noise(noise)
+    private val lv = Param(0.0); private val spool = Param(0.0); private var ph = 0.0; private var gap = 0.0; private var was = false
+    private var env = 0.0
+    /** エンジン音を下げる割合: 離している間はずっと少し引かせ、破裂の一瞬はさらに下げる */
+    var duck = 0.0; private set
+    var count = 0; private set
+    fun reset() { lv.set(0.0, 0.03); was = false }
+    /** 1 ブロックごと: push 強さ、rpm 回転数、dt 秒 */
+    fun block(push: Double, rpm: Double, dt: Double) {
+        lv.set(push, if (push > lv.v) 0.02 else 0.05); spool.set(push, if (push > spool.v) 0.10 else 0.25); lv.step(); spool.step(); hiss.setup(3000 + 1500 * spool.v, 3.0)
+        val now = push > 0.07
+        if (now && !was) gap = 0.006 + 0.014 * Math.random(); was = now; if (!now) return
+        gap -= dt; if (gap > 0) return
+        val s = shots.firstOrNull { !it.on }; val big = Math.random().pow(1.6)
+        if (s != null) { s.start(ALS_LEVEL * (0.42 + 0.58 * push) * (0.50 + 0.50 * (0.35 * Math.random() + 0.65 * big)), big); count++ }
+        // 点火の間隔に合わせて 1 秒に 13〜25 回。ばらつかせ、ときどき 1 つ抜く (そろうと機械の音に聞こえる)
+        gap = (0.68 + 0.64 * Math.random()) / (13 + 12 * smooth01((rpm - 5000) / 6500)) * (if (Math.random() < 0.10) 1.9 else 1.0)
+    }
+    fun sample(): Double {
+        env = 0.0; var o = 0.0; for (s in shots) if (s.on) o += s.sample()
+        duck = ALS_BED * lv.v + (1 - ALS_BED * lv.v) * ALS_DUCK * env
+        if (lv.v > 1e-4) o += roar.run(nz.next().toDouble()) * lv.v * (0.25 + 0.75 * env) * 0.40
+        if (spool.v > 1e-4) { ph += (2500 + 1500 * spool.v) / SR; ph -= floor(ph); o += (sin(2 * PI * ph) * 0.012 + hiss.run(nz2.next().toDouble()) * 0.05) * spool.v }
+        return o
+    }
+}
+private const val ALS_LEVEL = 0.95; private const val ALS_BED = 0.66; private const val ALS_DUCK = 0.70   // アンチラグの音量、その間エンジン音を引かせる量、破裂の一瞬に下げる量
+
 /** エンジン 1 台ぶんの、ある時刻の状態 (ゲーム側 → 音声側)。id が変わったら別の車 (前の値からつながない) */
 private class EngState { var id = 0; var rpm = 0.0; var load = 0.0; var gain = 0.0; var pan = 0.0
     /** アフターファイヤー: fire = 鳴りやすさ (0〜1)、bang = アクセルを離した・シフトダウンした回数 */
@@ -278,8 +326,18 @@ class GameAudio {
     private var lastT = 0L; private var loadSm = Double.NaN; private var prevDown = false; private var dnT = 0.0
 
     // アフターファイヤー (ゲーム側)。hot = 排気にたまった燃え残り (高い回転で踏み込むほど増える)、fire = 鳴りやすさ
-    private var hot = 0.0; private var fire = 0.0; private var bang = 0; private var pressed = false
+    private var hot = 0.0; private var fire = 0.0; private var bang = 0; private var pressed = false; private var offT = 0.0
+    /** アンチラグ: hot = ターボの勢い。離している間はゆっくり落ち、その分だけ音も細っていく。踏むとすぐ止まる */
+    private fun updateAntiLag(session: Session, c: Car, dt: Double) {
+        if (session.player.pit != null || session.state == "countdown") { hot = 0.0; fire = 0.0; pressed = false; return }
+        val thr = c.throttle; val rf = smooth01((c.rpm * CAR.tone - 4200) / 4000); val w = if (thr > 0.4) thr * rf else 0.0
+        hot += (w - hot) * (1 - exp(-dt / (if (w > hot) 0.30 else 2.2)))
+        if (thr > 0.25) { pressed = true; offT = 0.0 } else if (thr < 0.15) { offT += dt; if (offT > 0.055) pressed = false }   // 小刻みな操作では鳴らし始めない
+        val want = if (pressed || hot < 0.10) 0.0 else min(1.0, hot * 1.15) * min(1.0, rf * 1.6)
+        fire = if (pressed) 0.0 else fire + (want - fire) * (1 - exp(-dt / 0.03))
+    }
     private fun updateFire(session: Session, c: Car, dt: Double, downShift: Boolean) {
+        if (Brand.ANTILAG) { updateAntiLag(session, c, dt); return }
         val thr = c.throttle; val rf = smooth01((c.rpm * CAR.tone - 5500) / 4500)
         if (session.player.pit != null || session.state == "countdown") { hot = 0.0; fire = 0.0; pressed = false; return }
         val w = if (thr > 0.5) thr * rf else 0.0
@@ -317,10 +375,12 @@ class GameAudio {
     fun release() { sink?.release(); sink = null; ready = false }
 
     // アフターファイヤー (音声側)。いつ鳴らすかは音の時計で決めるので、画面のコマ数に左右されない
-    private val pops by lazy { Array(8) { Pop(noise) } }
+    private val pops by lazy { Array(8) { Pop(noise) } }; private val als by lazy { AntiLag(noise) }
     private var bangSeen = 0; private var bangSync = true; private var popGap = 0.0; private var popDue = 0.0
     /** 鳴らした破裂音の数 (テスト用) */
     internal var popCount = 0; private set
+    /** アンチラグの強さ (テスト用) */
+    internal val antiLag get() = fire
     private fun pop(level: Double, big: Double, delayS: Double) { val p = pops.firstOrNull { !it.on } ?: return; p.start(level, big, delayS); popCount++ }
     private fun afterfire(st: EngState, dt: Double) {
         if (bangSync) { bangSync = false; bangSeen = st.bang }
@@ -356,7 +416,8 @@ class GameAudio {
             setEngine(e, e.follow(st.rpm, if (k == 0) 0.03 else 0.045), st.load, st.gain * cut, st.pan)
             if (e.snap) { e.snap = false; e.f1.v = e.f1.target; e.f2.v = e.f2.target; e.f3.v = e.f3.target; e.f4.v = e.f4.target; e.pan.v = e.pan.target }
         }
-        if (!line.empty) afterfire(line.out[0], dtB)
+        if (Brand.ANTILAG) { if (line.empty) als.reset(); val st = line.out[0]; als.block(if (line.empty) 0.0 else st.fire, st.rpm * CAR.tone, dtB); popCount = als.count }
+        else if (!line.empty) afterfire(line.out[0], dtB)
         for (e in engines) e.block(); for (c in chans) c.block(); master.step(); satG.step(); cleanG.step()
         while (true) { val v = pending.poll() ?: break; voices.add(v) }
         for (s in 0 until BLOCK) {
@@ -364,7 +425,8 @@ class GameAudio {
             for (e in engines) { val v = e.sample(); if (v != 0.0) { val p = e.pan.v; val a = (p + 1) * PI / 4; l += v * cos(a); r += v * sin(a) } }
             var mono = 0.0
             for (c in chans) mono += c.sample()
-            var pp = 0.0; var dk = 0.0; for (p in pops) if (p.on) { pp += p.sample(); dk = max(dk, p.env) }
+            var pp = 0.0; var dk = 0.0
+            if (Brand.ANTILAG) { pp = als.sample(); dk = als.duck / POP_DUCK } else for (p in pops) if (p.on) { pp += p.sample(); dk = max(dk, p.env) }
             var i = voices.size - 1
             while (i >= 0) { val vc = voices[i]; mono += vc.sample(); if (vc.done()) voices.removeAt(i); i-- }
             l = (l + mono) * master.v; r = (r + mono) * master.v
