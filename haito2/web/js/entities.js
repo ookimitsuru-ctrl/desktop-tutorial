@@ -71,6 +71,7 @@
     let def = (F.def[0] + F.def[1] * lvl) * (d.def || 1);
     let tier = isBoss ? d.tier : (opts.elite ? 'elite' : 'normal');
     hp *= H.D.balance.enemyHp || 1; // 攻撃を速くした分の調整
+    if (isBoss) hp *= H.D.balance.bossHp.base + H.D.balance.bossHp.perLv * lvl; // シオンと仲間の成長に合わせ、後のボスほど厚くする
     if (tier === 'elite') hp *= F.eliteHp;
     if (tier === 'wander') hp *= F.wanderHp;
     if (tier === 'mid') hp *= F.midHp;
