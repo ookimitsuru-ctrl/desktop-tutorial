@@ -14,6 +14,10 @@ vec3 beam(vec3 w, vec3 n) {
   return vec3(1.0, 0.94, 0.80) * min(s, 1.7);
 }
 """
+    /** 耐久レースだけ: 仕上げのコントラスト。明るい所を上げ、暗い所を締める。夜は黒がつぶれないように弱める */
+    private const val TONE = """
+vec3 tone(vec3 c) { c = clamp(c * (1.09 + 0.03 * u_night), 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.85 - 0.50 * u_night); return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.06); }
+"""
     private val NIGHT = Rules.ENDURANCE
     private fun String.on(a: String, b: String): String { if (!NIGHT) return this; check(a in this) { "シェーダーの差し替え先がない: $a" }; return replace(a, b) }
     private const val HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n"
@@ -44,7 +48,7 @@ in vec3 v_w; flat in vec3 v_n; in vec4 v_c; flat in int v_m;
 uniform vec3 u_eye, u_sun, u_sunC, u_ambT, u_ambG, u_hor, u_zen; uniform float u_fog, u_wet, u_clear, u_time, u_alpha;
 uniform sampler2D u_noise;
 out vec4 o;
-""" + (if (NIGHT) BEAM else "") + SKY + ("""
+""" + (if (NIGHT) BEAM + TONE else "") + SKY + ("""
 void main() {
   vec3 E = u_eye - v_w; float dist = length(E); vec3 V = E / dist; vec3 n = normalize(v_n); if (dot(n, V) < 0.0) n = -n;
   vec3 c = v_c.rgb; float gloss = 0.0, spec = 0.0, fres = 0.0;
@@ -69,6 +73,7 @@ void main() {
   float fog = 1.0 - exp(-dist * u_fog); if (v_m == 8) fog *= 0.35;
   o = vec4(mix(r, u_hor, clamp(fog, 0.0, 1.0)), u_alpha);
 }""").on("u_sunC * max(dot(n, u_sun), 0.0);", "u_sunC * max(dot(n, u_sun), 0.0); if (u_night > 0.01) { if (v_m == 8) c *= 1.0 - 0.9 * u_night; else L += beam(v_w, n) * u_night; }")
+        .on("o = vec4(mix(r, u_hor, clamp(fog, 0.0, 1.0)), u_alpha);", "o = vec4(tone(mix(r, u_hor, clamp(fog, 0.0, 1.0))), u_alpha);")
 
     /** 空: 画面いっぱいの三角形 1 枚 */
     val skyVs = HEAD + """
@@ -76,7 +81,7 @@ uniform vec3 u_f, u_r, u_u; out vec3 v_d;
 void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); v_d = u_f + u_r * p.x + u_u * p.y; gl_Position = vec4(p, 1.0, 1.0); }"""
     val skyFs = (HEAD + """
 in vec3 v_d; uniform vec3 u_sun, u_sunC, u_hor, u_zen; uniform float u_clear; out vec4 o;
-""" + SKY + """void main() { o = vec4(skyCol(normalize(v_d)), 1.0); }""").on("out vec4 o;", "uniform float u_night; out vec4 o;")
+""" + SKY + """void main() { o = vec4(skyCol(normalize(v_d)), 1.0); }""").on("out vec4 o;", "uniform float u_night; $TONE out vec4 o;").on("vec4(skyCol(normalize(v_d)), 1.0)", "vec4(tone(skyCol(normalize(v_d))), 1.0)")
         .on("1.0); }", "1.0); if (u_night > 0.3) { vec3 d = normalize(v_d); if (d.y > 0.02) { vec2 q = d.xz / (d.y + 0.35) * 70.0; vec2 c = floor(q); float h = fract(sin(dot(c, vec2(12.99, 78.23))) * 43758.5); if (h > 0.965) { float r = length(q - c - 0.5); o.rgb += vec3(0.9, 0.93, 1.0) * (1.0 - smoothstep(0.05, 0.22, r)) * (h - 0.965) * 26.0 * (u_night - 0.3) * u_clear; } } } }")
 
     /** 影: 一色で塗る (重なりはステンシルで 1 回だけ) */
