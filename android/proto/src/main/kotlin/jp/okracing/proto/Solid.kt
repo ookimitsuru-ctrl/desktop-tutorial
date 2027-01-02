@@ -110,6 +110,18 @@ class Solid {
     fun paint(view: View, poly: DoubleArray, c: Int, mat: Int = Mat.PAINT, layer: Int = Layer.BASE, face: Double = 0.3, sel: (Tri) -> Boolean) { val add = ArrayList<Tri>(); split(view, poly, { !(it.c == c && it.mat == mat && it.layer == layer) && sel(it) }, false, face) { q, v -> add.add(Tri(v, q.part, c, mat, layer)) }; t.addAll(add) }
     /** 切り抜き */
     fun cut(view: View, poly: DoubleArray, face: Double = 0.3, sel: (Tri) -> Boolean) = split(view, poly, sel, false, face) { _, _ -> }
+    /** くぼみ: 多角形の中の面を奥へ depth だけ沈めて底にし、縁に壁を立てる */
+    fun sink(view: View, poly: DoubleArray, depth: Double, c: Int, face: Double, part: Int, sel: (Tri) -> Boolean) {
+        val top = ArrayList<Tri>(); split(view, poly, sel, false, face) { q, v -> top.add(Tri(v, q.part, c, Mat.MATTE)) }; val n = poly.size / 2
+        fun low(a: DoubleArray, o: Int) = doubleArrayOf(a[o] - view.nx * depth, a[o + 1] - view.ny * depth, a[o + 2] - view.nh * depth)
+        var mx = 0.0; var my = 0.0; var mh = 0.0; for (q in top) { mx += q.v[0] / top.size; my += q.v[1] / top.size; mh += q.v[2] / top.size }
+        fun on(a: DoubleArray, o: Int, k: Int): Boolean { val w = (k + 1) % n; val eu = poly[w * 2] - poly[k * 2]; val ev = poly[w * 2 + 1] - poly[k * 2 + 1]; val l = hypot(eu, ev); return l > 1e-9 && abs(eu * (view.v(a, o) - poly[k * 2 + 1]) - ev * (view.u(a, o) - poly[k * 2])) / l < 1e-6 }
+        val p0 = this.part; val c0 = this.c; val m0 = mat; this.part = KEEP; this.c = c; mat = Mat.MATTE
+        for (q in top) { val a = q.v; for (i in 0..2) { val o = i * 6; val e = (i + 1) % 3 * 6; if ((0 until n).any { on(a, o, it) && on(a, e, it) }) { val from = t.size; val u = doubleArrayOf(a[o], a[o + 1], a[o + 2]); val w = doubleArrayOf(a[e], a[e + 1], a[e + 2]); quad(u, w, low(a, e), low(a, o))
+            for (z in from until t.size) { val r = t[z]; if (r.v[3] * (mx - r.v[0]) + r.v[4] * (my - r.v[1]) + r.v[5] * (mh - r.v[2]) < 0) t[z] = Tri(r.v.copyOfRange(0, 6) + r.v.copyOfRange(12, 18) + r.v.copyOfRange(6, 12), r.part, r.c, r.mat).also { f -> for (k in 0..2) for (j in 3..5) f.v[k * 6 + j] *= -1.0 } } } } }
+        this.part = p0; this.c = c0; mat = m0
+        for (q in top) { val a = q.v; val f = a.copyOf(); for (k in 0..2) { val l = low(a, k * 6); for (j in 0..2) f[k * 6 + j] = l[j] }; t.add(Tri(f, part, c, Mat.MATTE)) }
+    }
     /** 貼り付け: 面に沿った薄い一枚を少し浮かせて足す (元の面は切らない) */
     fun stick(view: View, poly: DoubleArray, c: Int, mat: Int = Mat.PAINT, lift: Double = 0.004, face: Double = 0.3, sel: (Tri) -> Boolean) {
         val add = ArrayList<Tri>()
@@ -127,6 +139,7 @@ class Solid {
         return if (y < 0) or else y
     }
     companion object {
+        private const val KEEP = 7
         fun cross(a: DoubleArray, b: DoubleArray, d: DoubleArray): DoubleArray { val ux = b[0] - a[0]; val uy = b[1] - a[1]; val uh = b[2] - a[2]; val vx = d[0] - a[0]; val vy = d[1] - a[1]; val vh = d[2] - a[2]; return doubleArrayOf(uy * vh - uh * vy, uh * vx - ux * vh, ux * vy - uy * vx) }
     }
 }

@@ -40,10 +40,10 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     private fun st(a: Double, b: Double, v: Double): Double { val t = ((v - a) / (b - a)).coerceIn(0.0, 1.0); return t * t * (3 - 2 * t) }
 
     companion object {
-        const val BODY = 1; const val CAN = 2; const val KIT = 3; const val WING = 4; const val IN = 5
+        const val BODY = 1; const val CAN = 2; const val KIT = 3; const val WING = 4; const val IN = 5; const val LAMP_IN = 6
         /** 1 台目と 2 台目で違う面 (ゼッケンと、2 台目の屋根の黄色い帯) */
         const val NUM = 20
-        const val BLACK = 0x111216; const val TRIM = 0x1d1f23; const val GLASS = 0x10161c; const val LAMP = 0xe6eef2; const val STEEL = 0x8b9097
+        const val BLACK = 0x111216; const val TRIM = 0x1d1f23; const val GLASS = 0x10161c; const val LAMP = 0xf7f5ee; const val STEEL = 0x8b9097
         /** 走行中に色を変える面の目印: ブレーキランプと、赤熱するブレーキの円盤 */
         const val BRAKE = 0xb3141a; const val DISC = 0x3a3533
         const val RF = 0.325; const val RR = 0.355; const val GAP = 0.036
@@ -57,15 +57,19 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     private val ds = if (far) doubleArrayOf(.5, 1.0) else doubleArrayOf(.3, .66, 1.0)
     private val xs: List<Double> = run {
         val f = k.front; val r = k.rear
-        val a = if (far) listOf(f, f - .06, f - .25, ax + .42, ax + .2, ax, ax - .36, ax - .75, 0.0, -.55, -ax + .45, -ax, -ax - .42, r + .1, r)
-        else listOf(f, f - .02, f - .06, f - .13, f - .24, f - .38, ax + .48, ax + .37, ax + .22, ax + .08, ax - .08, ax - .22, ax - .37, ax - .48, ax - .62, ax - .8, .30, .05, -.2, -.45, -.68, -ax + .50, -ax + .39, -ax + .22, -ax + .05, -ax - .1, -ax - .25, -ax - .40, -ax - .55, r + .28, r + .12, r)
+        val a = if (far) listOf(f, f - .06, f - .25, ax + .42, ax + .2, ax, ax - .36, ax - .75, 0.0, -.55, -ax + .45, -ax, -ax - .42, r + .12, r)
+        else listOf(f, f - .02, f - .06, f - .13, f - .24, f - .38, ax + .48, ax + .37, ax + .22, ax + .08, ax - .08, ax - .22, ax - .37, ax - .48, ax - .62, ax - .8, .30, .05, -.2, -.45, -.68, -ax + .50, -ax + .39, -ax + .22, -ax + .05, -ax - .1, -ax - .25, -ax - .40, -ax - .55, r + .28, r + .18, r + .11, r + .05, r)
         a.filter { it == r || it > r + .036 }.sortedDescending().fold(ArrayList<Double>()) { o, x -> if (o.isEmpty() || o.last() - x > .035 || x > f - .1) o.add(x); o }
     }
     /** 上面の高さ。v は中央 0 〜 側面 1 */
     private fun top(x: Double, v: Double): Double {
         // タイヤの上では、内側の斜面をタイヤより中央寄りに収める (上から車輪の穴が見えないように)
         val wt = max(1 - st(.40, .85, abs(x - ax)), 1 - st(.40, .85, abs(x + ax))); val vb = mix(k.valley1(x), min(k.valley1(x), if (x > 0) .635 else .585), wt); val va = mix(k.valley0(x), min(k.valley0(x), vb - .20), wt)
-        val g = st(va, vb, v); val f = k.fender(x) - .028 * st(ax - .7, ax - .3, x) * (1 - st(ax + .35, ax + .8, x)); val c = k.center(x); val r = min(k.round, (f - .12) * .7); val u = ((v - k.roundAt) / (1 - k.roundAt)).coerceIn(0.0, 1.0)
+        val q = RR + GAP; val dx = abs(x + ax); val arch = if (dx < q) RR + sqrt(q * q - dx * dx) else 0.0   // 後輪の穴の高さ。カウルはいつもこれより上
+        val g = st(va, vb, v); val f = max(k.fender(x) - .028 * st(ax - .7, ax - .3, x) * (1 - st(ax + .35, ax + .8, x)), if (dx < q) arch + .032 else 0.0); val c = k.center(x)
+        // 後輪のすぐ後ろで低く落ちるカウルでも、角の丸みがタイヤの穴より下へ行かないように
+        val r0 = min(k.round, (f - .12) * .7); val r = if (dx < q && x < -ax) min(r0, max(.02, f - arch - .022)) else r0
+        val u = ((v - k.roundAt) / (1 - k.roundAt)).coerceIn(0.0, 1.0)
         return c + (f - c) * g - r * (1 - sqrt(1 - u * u))
     }
     private fun bot(x: Double) = .085 + .10 * st(-ax - .36, k.rear, x).let { if (x < -ax - .36) ((-ax - .36 - x) / (-ax - .36 - k.rear)).coerceIn(0.0, 1.0) else 0.0 }
@@ -74,7 +78,7 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     private fun sec(x: Double, j: Int): DoubleArray {
         val w = k.half(x)
         if (j < vs.size) return p(bowed(x, vs[j]), w * vs[j], top(x, vs[j]))
-        val d = ds[j - vs.size]; val e = top(x, 1.0); return p(bowed(x, 1.0), w - k.tuck(x) * d * d, mix(e, min(bot(x), e - .02), d))
+        val d = ds[j - vs.size]; val e = top(x, 1.0); return p(bowed(x, 1.0) - k.kick * sin(PI * min(1.0, d * 1.05)) * st(k.rear + .16, k.rear, x), w - k.tuck(x) * d * d, mix(e, min(bot(x), e - .02), d))
     }
     fun deck(x: Double, y: Double) = top(x, (y / k.half(x)).coerceIn(0.0, 1.0))
     private val nj = vs.size + ds.size
@@ -96,7 +100,8 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
         m.part = KIT
         for (j in 0 until vs.size - 1) { val a = sec(k.rear, j); val b = sec(k.rear, j + 1); val lo = bot(k.rear) + .02
             fun d(s: DoubleArray, h: Double, dx: Double) = p(s[0] + dx, s[1] * .995, h)
-            m.mat = Mat.MATTE; m.c = BLACK; m.quad(d(a, a[2], .03), d(b, b[2], .03), d(b, lo, .10), d(a, lo, .10), p(0.0, 0.0, .4)) }
+            val mid = .46; val ma = mix(a[2], lo, mid); val mb = mix(b[2], lo, mid)
+            m.mat = Mat.MATTE; m.c = BLACK; m.quad(d(a, a[2], .012), d(b, b[2], .012), d(b, mb, .03 - k.kick), d(a, ma, .03 - k.kick), p(0.0, 0.0, .4)); m.quad(d(a, ma, .03 - k.kick), d(b, mb, .03 - k.kick), d(b, lo, .08), d(a, lo, .08), p(0.0, 0.0, .4)) }
         // 床
         m.mat = Mat.MATTE; m.c = BLACK
         for (i in 0 until xs.size - 1) { val a = sec(xs[i], nj - 1); val b = sec(xs[i + 1], nj - 1); m.quad(p(a[0], 0.0, a[2]), a, b, p(b[0], 0.0, b[2]), p(a[0], 0.0, 1.0)) }
@@ -162,6 +167,25 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
         for (i in 0 until n) { val j = (i + 1) % n; fun q(i: Int, yy: Double) = p(g[i * 2], yy, g[i * 2 + 1])
             m.c = c; if (i in 1 until n - 1) m.tri(q(0, y + t), q(i, y + t), q(i + 1, y + t), o); if (!far) m.quad(q(i, y - t), q(j, y - t), q(j, y + t), q(i, y + t), o); m.c = inner; if (i in 1 until n - 1) m.tri(q(0, y - t), q(i, y - t), q(i + 1, y - t), o) }
     }
+    /** (x, y) の車体か屋根の背の、上の面の高さ */
+    fun surf(x: Double, y: Double): Double { val d = deck(x, y); if (x > can0 || x < can1) return d; val w = canW(x); if (y >= w) return d
+        val b = deck(x, w * .8) - .02; val t = max(canH(x), b + .001); val c = (y / w).pow(1 / k.canSq); return max(d, b + (t - b) * sqrt(1 - c * c).pow(k.canSq * .92)) }
+    /** 空気の取り入れ口の筒。前から後ろへ x, 半分の幅, 上の高さ の並び。yc=0 なら真ん中 (右半分だけ作る)。前の口は縁を残して黒く奥まる。sq は角張り (1=丸 0.6=箱) */
+    fun pod(yc: Double, c: Int, sq: Double, mouth: Double, vararg g: Double) {
+        val k1 = g.size / 3; val n = if (far) 4 else 8; val a0 = 0.0; val a1 = if (yc == 0.0) PI / 2 else PI
+        fun pt(i: Int, a: Double, e: Double = 1.0, dx: Double = 0.0): DoubleArray { val x = g[i * 3]; val w = g[i * 3 + 1]; val b = surf(x, yc) - .05; val t = max(g[i * 3 + 2], b + .002); val co = cos(a); val si = sin(a).coerceAtLeast(0.0)
+            return p(x + dx, yc + sign(co) * w * e * abs(co).pow(sq), b + (t - b - (1 - e) * w) * si.pow(sq)) }
+        m.part = KIT; m.mat = Mat.PAINT; m.c = c; val from = m.t.size
+        for (i in 0 until k1 - 1) for (j in 0 until n) { val a = mix(a0, a1, j / n.toDouble()); val b = mix(a0, a1, (j + 1) / n.toDouble()); m.quad(pt(i, a), pt(i + 1, a), pt(i + 1, b), pt(i, b), p((g[i * 3] + g[i * 3 + 3]) / 2, yc, g[i * 3 + 2] - .15)) }
+        m.smooth(50.0, from)
+        for (j in 0 until n) { val a = mix(a0, a1, j / n.toDouble()); val b = mix(a0, a1, (j + 1) / n.toDouble()); val f = p(g[0] - .5, yc, g[2] - .05)
+            m.mat = Mat.PAINT; m.c = c; m.quad(pt(0, a), pt(0, b), pt(0, b, mouth), pt(0, a, mouth), f); m.mat = Mat.MATTE; m.c = BLACK; m.tri(pt(0, a, mouth, -.012), pt(0, b, mouth, -.012), p(g[0] - .012, yc, surf(g[0], yc) - .05), f) }
+    }
+    /** 羽根を支える細い棒 (x, h の並びを順につなぐ) */
+    fun stay(y: Double, r: Double, c: Int, vararg g: Double) { m.part = KIT; m.mat = Mat.PAINT; m.c = c; for (i in 0 until g.size / 4) m.rod(p(g[i * 4], y, g[i * 4 + 1]), p(g[i * 4 + 2], y, g[i * 4 + 3]), r, if (far) 3 else 5) }
+    /** 上面のだ円の穴と、三角の空気口 (前がとがる) */
+    fun slot(x: Double, y: Double, l: Double, w: Double, c: Int = BLACK) { if (far) return; m.paint(View.TOP, DoubleArray(24) { val a = (it / 2) * PI / 6; if (it % 2 == 0) y + cos(a) * w else x + sin(a) * l / 2 }, c, Mat.MATTE, face = .1, sel = isSkin) }
+    fun naca(x: Double, y: Double, l: Double, w: Double, c: Int) { if (far) return; m.paint(View.TOP, doubleArrayOf(y - w * .25, x, y + w * .25, x, y + w, x - l, y - w, x - l), c, Mat.PAINT, face = .1, sel = isSkin); m.paint(View.TOP, doubleArrayOf(y - w * .9, x - l * .86, y + w * .9, x - l * .86, y + w, x - l, y - w, x - l), BLACK, Mat.MATTE, face = .1, sel = isSkin) }
     fun block(x: Double, y: Double, h: Double, lx: Double, ly: Double, lh: Double, c: Int, mat: Int = Mat.PAINT, part: Int = KIT, sx: Double = 1.0, sy: Double = 1.0, dx: Double = 0.0) { val x = if (part == KIT && h > .9) x + k.cabin else x; m.part = part; m.mat = mat; m.c = c; m.box(x, y, h, lx, ly, lh, sx, sy, dx) }
     /** 上から見た右半分の多角形 (y, x の並び) を塗る */
     /** 白い破線。(u0, v0) から (u1, v1) まで。top なら u = 左右・v = 前後、そうでなければ u = 前後・v = 高さ */
@@ -177,16 +201,22 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     fun frontP(c: Int, vararg g: Double, mat: Int = Mat.PAINT) = m.paint(View.FRONT, DoubleArray(g.size) { if (it % 2 == 0) -g[it] else g[it] }, c, mat, face = .25) { isBody(it) && it.v[0] > ax }
     /** 上面の細い溝 (黒い線の並び)。タイヤの上の熱抜きなど */
     fun louver(y0: Double, y1: Double, x0: Double, x1: Double, n: Int) { if (far) return; for (i in 0 until n) { val x = mix(x0, x1, (i + .5) / n); val d = abs(x1 - x0) / n * .28; topP(BLACK, y0, x - d, y1, x - d - .012, y1, x + d - .012, y0, x + d, mat = Mat.MATTE) } }
-    /** 前照灯: 透明なおおいの下の黒いくぼみと、丸い灯を y, x, 半径で */
-    fun lamp(cover: DoubleArray, vararg r: Double) { topP(0x23272c, *DoubleArray(cover.size) { if (it % 2 == 0) cover[it] else min(cover[it], nose(cover[it - 1]) - .055) }, mat = Mat.GLASS, face = .35); if (far) return
-        for (i in 0 until r.size / 3) { val n = 12; for ((e, c) in listOf(1.0 to STEEL, .78 to LAMP)) topP(c, *DoubleArray(n * 2) { val a = (it / 2) * 2 * PI / n; if (it % 2 == 0) r[i * 3] + cos(a) * r[i * 3 + 2] * e else r[i * 3 + 1] + sin(a) * r[i * 3 + 2] * e * 1.15 }, mat = Mat.GLASS, face = .35) } }
+    /** 前照灯: 無色透明なおおいの奥にくぼんだ灯室と、丸い灯を y, x, 半径で。おおいは色も映り込みも付けず、細い縁だけで見せる */
+    fun lamp(cover: DoubleArray, vararg r: Double) = lampOn(View.TOP, DoubleArray(cover.size) { if (it % 2 == 0) cover[it] else min(cover[it], nose(cover[it - 1]) - .055) }, r, 1.15, .35) { isBody(it) }
     /** 鼻先の前を向いた面に置く前照灯。y, h で書く */
-    fun lampF(cover: DoubleArray, vararg r: Double) { frontP(0x15171b, *cover, mat = Mat.GLASS); if (far) return
-        for (i in 0 until r.size / 3) { val n = 12; for ((e, c) in listOf(1.0 to STEEL, .8 to LAMP)) frontP(c, *DoubleArray(n * 2) { val a = (it / 2) * 2 * PI / n; if (it % 2 == 0) r[i * 3] + cos(a) * r[i * 3 + 2] * e else r[i * 3 + 1] + sin(a) * r[i * 3 + 2] * e }, mat = Mat.GLASS) } }
+    fun lampF(cover: DoubleArray, vararg r: Double) = lampOn(View.FRONT, DoubleArray(cover.size) { if (it % 2 == 0) -cover[it] else cover[it] }, DoubleArray(r.size) { if (it % 3 == 0) -r[it] else r[it] }, 1.0, .25) { isBody(it) && it.v[0] > ax }
+    private fun lampOn(v: View, g: DoubleArray, r: DoubleArray, tall: Double, face: Double, sel: (Tri) -> Boolean) {
+        if (far) { m.paint(v, g, 0x77787a, Mat.MATTE, face = face, sel = sel); return }
+        val q = g.size / 2; var mu = 0.0; var mv = 0.0; for (i in 0 until q) { mu += g[i * 2] / q; mv += g[i * 2 + 1] / q }
+        fun near(t: Double) = DoubleArray(g.size) { if (it % 2 == 0) mix(mu, g[it], t) else mix(mv, g[it], t) }
+        m.paint(v, g, 0x3a3b3d, Mat.MATTE, face = face, sel = sel); val hole = near(.93)
+        m.sink(v, hole, .05, 0x86878a, face, LAMP_IN, sel)
+        for (i in 0 until r.size / 3) { val n = 14; for ((e, c) in listOf(1.0 to 0xc4c4c2, .80 to LAMP)) m.paint(v, DoubleArray(n * 2) { val a = (it / 2) * 2 * PI / n; if (it % 2 == 0) r[i * 3] + cos(a) * r[i * 3 + 2] * e else r[i * 3 + 1] + sin(a) * r[i * 3 + 2] * e * tall }, c, if (c == LAMP) Mat.GLOW else Mat.MATTE, face = -2.0, sel = { it.part == LAMP_IN && it.layer == Layer.BASE }) }
+    }
     fun mirror(x: Double, y: Double, h: Double, bx: Double, by: Double, bh: Double, c: Int) { val x = x + k.cabin; val bx = bx + k.cabin; m.part = KIT; m.mat = Mat.PAINT; m.c = c; if (!far) m.rod(p(bx, by, bh), p(x, y - .02, h - .02), .012, 5); val f = m.t.size
         m.ball(x, y, h, .07, .095, .055, if (far) 5 else 10, if (far) 3 else 6) { a, _ -> if (a < -.8) STEEL else c }; m.smooth(60.0, f) }
     fun line(vararg g: Double) { if (far) return; for (i in 0 until g.size / 2 - 1) { val x0 = g[i * 2]; val h0 = g[i * 2 + 1]; val x1 = g[i * 2 + 2]; val h1 = g[i * 2 + 3]; val l = hypot(x1 - x0, h1 - h0); val nx = -(h1 - h0) / l * .0035; val nh = (x1 - x0) / l * .0035
-        m.stick(View.RIGHT, doubleArrayOf(x0 - nx, h0 - nh, x1 - nx, h1 - nh, x1 + nx, h1 + nh, x0 + nx, h0 + nh), TRIM, Mat.MATTE, .002, .1, isSkin) } }
+        m.stick(View.RIGHT, doubleArrayOf(x0 - nx, h0 - nh, x1 - nx, h1 - nh, x1 + nx, h1 + nh, x0 + nx, h0 + nh), TRIM, Mat.MATTE, .002, .1) { isSkin(it) && it.v[1] > .35 } } }
 
     /** 計器・ハンドル・座席・運転手 (右ハンドル)。左右を写したあとに足す */
     private fun crew() {
@@ -222,8 +252,8 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     /** 尾灯・排気管・下の跳ね上げ板 */
     private fun tail() {
         val r = k.rear; m.part = KIT
-        for (s in doubleArrayOf(1.0)) { val h = k.tailLamp; block(r + .025, .70 * s, h, .03, .22, .055, BRAKE, Mat.GLOW); if (!far) { block(r + .03, .50 * s, h, .02, .10, .05, 0xe07a1a, Mat.GLOW); for (y in doubleArrayOf(.22, .46, .70)) { m.mat = Mat.MATTE; m.c = TRIM; m.quad(p(r + .35, y, .10), p(r - .02, y, .17), p(r - .02, y, .33), p(r + .35, y, .33)) }
-            m.mat = Mat.PAINT; m.c = STEEL; m.rod(p(r + .3, .17, .40), p(r - .03, .17, .42), .045, 8); block(r - .022, .17, .42, .012, .055, .055, BLACK, Mat.MATTE) } }
+        for (s in doubleArrayOf(1.0)) { val h = k.tailLamp; val kx = k.kick * .85; block(r + .025 - kx, .70 * s, h, .03, .22, .055, BRAKE, Mat.GLOW); if (!far) { block(r + .03 - kx, .50 * s, h, .02, .10, .05, 0xe07a1a, Mat.GLOW); for (y in doubleArrayOf(.22, .46, .70)) { m.mat = Mat.MATTE; m.c = TRIM; m.quad(p(r + .35, y, .10), p(r - .02, y, .17), p(r - .02, y, .33), p(r + .35, y, .33)) }
+            m.mat = Mat.PAINT; m.c = STEEL; val eh = min(.42, deck(r, .17) - .085); m.rod(p(r + .3, .17, eh - .02), p(r - .03 - k.kick, .17, eh), .045, 8); block(r - .022 - k.kick, .17, eh, .012, .055, .055, BLACK, Mat.MATTE) } }
     }
 
     fun build(): CarMesh {
