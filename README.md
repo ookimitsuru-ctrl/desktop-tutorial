@@ -278,7 +278,7 @@ gradle :dtm:testReleaseUnitTest -ProbolectricDir=<dir>   # アプリの起動の
 - 車ごとに、出力・燃費・タイヤのもちが少しずつ違います。走る前の画面で、車の絵を見て 12 台から選びます
 - 起動すると約 48 秒のオープニングが流れます (6 チームの紹介 → 午後 4 時のスタート → 夕暮れ → 給油 → 夜 → 夜明け)。動画ではなく、選んだコースと車でゲームがその場で描く映像です。どこを触っても飛ばせ、選択画面の右上のボタンでもう一度見られます (`ProtoOpening.kt`)
 
-- **Android**: `release/EnduranceSix-0.5.apk` (Android 7.0 以上・OpenGL ES 3.0)
+- **Android**: `release/EnduranceSix-0.6.apk` (Android 7.0 以上・OpenGL ES 3.0)
 - **遊ぶ (公開版)**: https://ookimitsuru-ctrl.github.io/formula-simulator/endurance/ (`gradle :safari:enduranceSite` で作る `android/proto/build/site` の中身を、公開用リポジトリの `endurance/` に置く)
 - **ブラウザ**: `gradle :safari:endurance` で、全部入りの 1 枚の HTML (`android/proto/build/EnduranceSix.html`) を作ります
 - **PV (45 秒)**: 作り方は `tools/pv-endurance.py` の先頭にあります。場面は `android/endurance/src/test/kotlin/jp/okracing/game/PvTest.kt` が、実際のゲームを動かして書き出します

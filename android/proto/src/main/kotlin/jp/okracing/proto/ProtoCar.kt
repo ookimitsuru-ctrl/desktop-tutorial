@@ -57,7 +57,7 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     private val ds = if (far) doubleArrayOf(.5, 1.0) else doubleArrayOf(.3, .66, 1.0)
     private val xs: List<Double> = run {
         val f = k.front; val r = k.rear
-        val a = if (far) listOf(f, f - .06, f - .25, ax + .42, ax + .2, ax, ax - .36, ax - .75, 0.0, -.55, -ax + .45, -ax, -ax - .42, r + .12, r)
+        val a = if (far) listOf(f, f - .06, f - .25, ax + .44, ax + .32, ax + .12, ax - .12, ax - .32, ax - .44, ax - .8, 0.0, -.55, -ax + .45, -ax + .32, -ax + .12, -ax - .12, -ax - .32, r + .12, r)
         else listOf(f, f - .02, f - .06, f - .13, f - .24, f - .38, ax + .48, ax + .37, ax + .22, ax + .08, ax - .08, ax - .22, ax - .37, ax - .48, ax - .62, ax - .8, .30, .05, -.2, -.45, -.68, -ax + .50, -ax + .39, -ax + .22, -ax + .05, -ax - .1, -ax - .25, -ax - .40, -ax - .55, r + .28, r + .18, r + .11, r + .05, r)
         a.filter { it == r || it > r + .036 }.sortedDescending().fold(ArrayList<Double>()) { o, x -> if (o.isEmpty() || o.last() - x > .035 || x > f - .1) o.add(x); o }
     }
@@ -65,18 +65,23 @@ class ProtoCar(val k: Proto, val far: Boolean = false, /** 同じチームの何
     private fun top(x: Double, v: Double): Double {
         // タイヤの上では、内側の斜面をタイヤより中央寄りに収める (上から車輪の穴が見えないように)
         val wt = max(1 - st(.40, .85, abs(x - ax)), 1 - st(.40, .85, abs(x + ax))); val vb = mix(k.valley1(x), min(k.valley1(x), if (x > 0) .635 else .585), wt); val va = mix(k.valley0(x), min(k.valley0(x), vb - .20), wt)
-        val q = RR + GAP; val dx = abs(x + ax); val arch = if (dx < q) RR + sqrt(q * q - dx * dx) else 0.0   // 後輪の穴の高さ。カウルはいつもこれより上
-        val g = st(va, vb, v); val f = max(k.fender(x) - .028 * st(ax - .7, ax - .3, x) * (1 - st(ax + .35, ax + .8, x)), if (dx < q) arch + .032 else 0.0); val c = k.center(x)
-        // 後輪のすぐ後ろで低く落ちるカウルでも、角の丸みがタイヤの穴より下へ行かないように
-        val r0 = min(k.round, (f - .12) * .7); val r = if (dx < q && x < -ax) min(r0, max(.02, f - arch - .022)) else r0
+        val arch = hole(bowed(x, v)); val near = arch > 0   // タイヤの穴の高さ。カウルはいつもこれより上
+        val g = st(va, vb, v); val f = max(k.fender(x) - .028 * st(ax - .7, ax - .3, x) * (1 - st(ax + .35, ax + .8, x)), if (near) arch + cover else 0.0); val c = k.center(x)
+        // 角の丸みも、タイヤの穴より下へは行かないように
+        val r0 = min(k.round, (f - .12) * .7); val r = if (near) min(r0, max(.008, f - arch - cover * .6)) else r0
         val u = ((v - k.roundAt) / (1 - k.roundAt)).coerceIn(0.0, 1.0)
         return c + (f - c) * g - r * (1 - sqrt(1 - u * u))
     }
+    /** タイヤの穴の上の縁の高さ (穴の外なら 0) と、その上にかぶせる厚み */
+    private fun hole(x: Double): Double { for ((c, wr) in listOf(ax to RF, -ax to RR)) { val q = wr + GAP; val d = abs(x - c); if (d < q) return wr + sqrt(q * q - d * d) }; return 0.0 }
+    private val cover = if (far) .06 else .034
+    /** 上から見た半分の幅。タイヤの所では、タイヤの外側より狭くしない */
+    private fun wide(x: Double, v: Double): Double { val b = bowed(x, v); val w = k.half(x); return if (abs(b - ax) < RF + GAP + (if (far) .2 else .09)) max(w, k.half(ax) - .008) else if (abs(b + ax) < RR + GAP + (if (far) .2 else .09)) max(w, k.half(-ax) - .008) else w }
     private fun bot(x: Double) = .085 + .10 * st(-ax - .36, k.rear, x).let { if (x < -ax - .36) ((-ax - .36 - x) / (-ax - .36 - k.rear)).coerceIn(0.0, 1.0) else 0.0 }
     /** 前の縁を上から見て丸くするための後退 */
     private fun bowed(x: Double, v: Double) = x - k.bow * v * v * v * st(k.front - .95, k.front, x)
     private fun sec(x: Double, j: Int): DoubleArray {
-        val w = k.half(x)
+        val w = wide(x, if (j < vs.size) vs[j] else 1.0)
         if (j < vs.size) return p(bowed(x, vs[j]), w * vs[j], top(x, vs[j]))
         val d = ds[j - vs.size]; val e = top(x, 1.0); return p(bowed(x, 1.0) - k.kick * sin(PI * min(1.0, d * 1.05)) * st(k.rear + .16, k.rear, x), w - k.tuck(x) * d * d, mix(e, min(bot(x), e - .02), d))
     }

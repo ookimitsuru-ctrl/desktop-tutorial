@@ -11,11 +11,26 @@ private fun ng(s: String) = synchronized(CAR) { bad++; println("NG  $s") }
 fun main(a: Array<String>) {
     val w = a.toSet().ifEmpty { setOf("rules", "board", "lap", "player", "race") }; val defs = listOf("main", "original").flatMap { loadDefs(it) }
     if ("rules" in w) { println("車だけの重さ ${CAR.carMass} kg (規定 ${Regulation.MASS} kg 超)、タンク ${Rules.TANK_L} L (規定 ${Regulation.TANK_L} L 以下)"); if (CAR.carMass <= Regulation.MASS || Rules.TANK_L > Regulation.TANK_L) ng("重さかタンクが規定に合わない") }
-    if ("board" in w) board()
+    if ("board" in w) { board(); fender() }
     if ("lap" in w) defs.parallelStream().forEach { lap(it) }
     if ("player" in w) defs.parallelStream().forEach { player(it) }
     if ("race" in w) for (m in listOf(10, 30)) defs.filter { d -> defs.none { it.id in w } || d.id in w }.parallelStream().forEach { race(it, m, if (m == 30) "change" else "dry") }
     if (bad > 0) { println("不合格 $bad 項目"); kotlin.system.exitProcess(1) }; println("すべて合格")
+}
+
+/** タイヤとタイヤの穴の上を、車体がすべておおっているか (真上から見て、おおわれていない点を数える)。遠く用の形も見る */
+private fun fender() {
+    for (k in Protos.all) for (far in listOf(false, true)) { val c = ProtoCar(k, far).build(); val ts = c.body.t.filter { it.part == ProtoCar.BODY && it.layer == Layer.BASE }; var all = 0; val open = IntArray(2); var low = 9.0
+        for ((n, w) in listOf(c.wheels[1] to 0, c.wheels[3] to 1).map { it.second to it.first }) { val r = (if (n == 0) ProtoCar.RF else ProtoCar.RR) + ProtoCar.GAP * .9
+            for (i in -18..18) for (j in 0..14) { val x = w[0] + r * i / 18.5; val y = w[1] - .15 + .30 * j / 14; val h = w[2] + sqrt(r * r - (x - w[0]) * (x - w[0])); all++
+                val t = ts.maxOf { over(it.v, x, y) }; low = min(low, t - h); if (t < h) open[n]++ } }
+        println("タイヤの上のおおい ${k.name}${if (far) " (遠く用)" else ""}: おおわれていない点 前 ${open[0]} 後 ${open[1]} / $all、いちばん薄い所 ${(low * 1000).roundToInt()} mm"); if (open.sum() > 0) ng("タイヤがはみ出す ${k.name}") }
+}
+/** (x, y) の真上から見た面の高さ (なければ -9) */
+private fun over(v: DoubleArray, x: Double, y: Double): Double {
+    val d = (v[7] - v[13]) * (v[0] - v[12]) + (v[12] - v[6]) * (v[1] - v[13]); if (abs(d) < 1e-9) return -9.0
+    val a = ((v[7] - v[13]) * (x - v[12]) + (v[12] - v[6]) * (y - v[13])) / d; val b = ((v[13] - v[1]) * (x - v[12]) + (v[0] - v[12]) * (y - v[13])) / d; val c = 1 - a - b
+    return if (a < -1e-9 || b < -1e-9 || c < -1e-9) -9.0 else a * v[2] + b * v[8] + c * v[14]
 }
 
 /** 車載カメラの前 (左右 25 度、水平の少し上から 25 度) を、自分の車がふさいでいないか */
